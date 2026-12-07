@@ -17,6 +17,7 @@ TEAMS = (
 )
 SPEED = 5.0
 MAX_POPULATION = 100
+DELIVERY_FLASH = 22
 
 
 class Race:
@@ -28,7 +29,8 @@ class Race:
         self.ants = []
         self.scores = [0] * len(TEAMS)
         self.maps = [np.zeros((HEIGHT, WIDTH), dtype=np.float32) for _ in TEAMS]
-        self.pulses = [0] * len(TEAMS)
+        self.last_delivery = [-DELIVERY_FLASH] * len(TEAMS)
+        self.delivery_batch = [0] * len(TEAMS)
         self.tick = 0
         self.event = None
         self.lead_changes = 0
@@ -83,6 +85,15 @@ class Race:
         best = max(self.scores)
         return tuple(i for i, score in enumerate(self.scores) if score == best)
 
+    def lead_margin(self):
+        """Unique leader's advantage over second place, or zero for a tie."""
+        first, second, *_ = sorted(self.scores, reverse=True)
+        return first - second
+
+    def delivery_flash(self, team):
+        age = self.tick - self.last_delivery[team]
+        return (self.delivery_batch[team], age) if age < DELIVERY_FLASH else (0, age)
+
     def step(self):
         self.tick += 1
         old_combat = [c["ants_captured"] for c in self.nests]
@@ -98,14 +109,16 @@ class Race:
                 # Captured ants give the nest a growth bonus, but not a Reel point.
                 # Raided food counts when a worker carries it home.
                 self.scores[i] += 1
-                self.pulses[i] = 14
+                if self.tick - self.last_delivery[i] >= 9:
+                    self.delivery_batch[i] = 0
+                self.delivery_batch[i] += 1
+                self.last_delivery[i] = self.tick
 
         for i, nest in enumerate(self.nests):
             while nest["resources_returned"] >= 5 and len(nest["ants"]) < MAX_POPULATION:
                 nest["resources_returned"] -= 5
                 self._spawn(nest, soldier=random.random() >= .76)
             np.maximum(diffuse_pheromones_cpu(self.maps[i], .032) - 1.0, 0, out=self.maps[i])
-            self.pulses[i] = max(0, self.pulses[i] - 1)
 
         leaders = self.leaders()
         if len(leaders) == 1 and leaders[0] != self.previous_leader:

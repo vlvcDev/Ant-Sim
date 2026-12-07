@@ -8,12 +8,13 @@ from pathlib import Path
 import numpy as np
 import pygame as pg
 
-from reel_race import HEIGHT, TEAMS, WIDTH
+from ant import WorkerAnt
+from reel_race import DELIVERY_FLASH, HEIGHT, TEAMS, WIDTH
 
 SIZE = 540, 960
-CELL = 8
-FIELD = pg.Rect(32, 194, WIDTH * CELL, HEIGHT * CELL)
-MIDDLE = FIELD.centerx
+CELL = SIZE[0] // WIDTH
+FIELD = pg.Rect(0, 155, WIDTH * CELL, HEIGHT * CELL)
+MIDDLE = 248
 INK = (11, 16, 31)
 PANEL = (18, 26, 45)
 RIM = (50, 67, 98)
@@ -107,7 +108,6 @@ class Art:
         self.darkener.set_alpha(177)
 
     def cave(self, s, race, tick):
-        panel(s, FIELD.inflate(8, 8), stroke=(74, 98, 134), radius=4)
         s.blit(self.terrain, FIELD)
         trails = np.zeros((WIDTH, HEIGHT, 3), dtype=np.float32)
         for grid, (_, color) in zip(race.maps, TEAMS):
@@ -124,64 +124,87 @@ class Art:
             remaining = deposit["value"] / deposit["initial"]
             pg.draw.rect(s, (23, 60, 62), (x - 1, y - 1, size - 2, size - 2))
             pg.draw.rect(s, (53, 105, 99), (x - 1, y - 1, size - 2, size - 2), 1)
-            for j, (ox, oy, scale) in enumerate([(5, 10, 1), (11, 7, 1), (11, 16, 1), (4, 17, 1)]):
-                if j < math.ceil(remaining * (4 if size >= 24 else 2)):
+            for j, (ox, oy, scale) in enumerate([(6, 12, 1), (13, 8, 1), (17, 20, 1), (7, 21, 1)]):
+                if j < math.ceil(remaining * (4 if size >= 30 else 2)):
                     gem(s, x + ox, y + oy, scale)
             if (tick + x + y) % 53 < 6 and remaining > .5:
                 pg.draw.line(s, ORE_LIGHT, (x + 7, y + 1), (x + 12, y + 1))
 
+        active = set(race.leaders()) if any(race.scores) else set()
         for nest in race.nests:
+            i = nest["id"]
             x, y = nest["position"]
             x, y = FIELD.x + x * CELL, FIELD.y + y * CELL
-            c = nest["color"]
-            pg.draw.rect(s, mix(INK, c, .3), (x - 2, y - 2, 28, 28))
-            pg.draw.rect(s, mix(INK, c, .8), (x - 2, y - 2, 28, 28), 1)
-            nest_icon(s, x + 3, y + 7, c, 2)
-            pulse = race.pulses[nest["id"]]
-            if pulse > 0:
-                span = (14 - pulse) // 2
-                pg.draw.rect(s, mix(RIM, c, pulse / 14),
-                             (x - 3 - span, y - 3 - span, 30 + 2 * span, 30 + 2 * span), 1)
+            color = nest["color"]
+            size = nest["size"] * CELL
+            deliveries, age = race.delivery_flash(i)
+            pg.draw.rect(s, mix(INK, color, .30), (x - 2, y - 2, size + 4, size + 4))
+            pg.draw.rect(s, color, (x - 2, y - 2, size + 4, size + 4), 3 if i in active else 1)
+            nest_icon(s, x + 2, y + 7, color, 3)
+            if deliveries:
+                span = 3 + age // 2
+                strength = 1 - age / DELIVERY_FLASH
+                pg.draw.rect(s, mix(RIM, color, strength),
+                             (x - span, y - span, size + 2 * span, size + 2 * span), 2)
 
         old_clip = s.get_clip()
         s.set_clip(FIELD)
+        # One simple silhouette per ant. A bright center means it is carrying ore.
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
             color = ant.colony["color"]
-            pg.draw.rect(s, (4, 11, 22), (x - 3, y - 3, 9, 8))
-            pg.draw.rect(s, color, (x - 2, y - 1, 7, 3))
-            pg.draw.rect(s, mix(color, WHITE, .55), (x, y - 2, 2, 5))
-            if ant.has_resource:
-                s.fill(ORE_LIGHT, (x + 3, y - 2, 3, 3))
+            pg.draw.circle(s, INK, (x, y), 5)
+            pg.draw.circle(s, color, (x, y), 4)
+            if isinstance(ant, WorkerAnt) and ant.has_resource:
+                pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+        for nest in race.nests:
+            deliveries, age = race.delivery_flash(nest["id"])
+            if deliveries:
+                x, y = nest["position"]
+                x = min(476, max(33, x * CELL + 15))
+                y = FIELD.y + max(4, y * CELL - 30 - age // 2)
+                color = nest["color"]
+                panel(s, (x - 24, y, 48, 29), color, INK, radius=6)
+                text(s, f"+{deliveries}", x, y + 2, 20, WHITE, "mono", "center")
         s.set_clip(old_clip)
 
     def hud(self, s, race, elapsed, seconds):
-        gem(s, 43, 71, 2)
-        text(s, "ANT ARENA", 60, 52, 28)
-        text(s, "FOOD RACE", 462, 62, 15, MUTED, "mono", "right")
         leaders = race.leaders() if any(race.scores) else ()
-        for i, (name, color) in enumerate(TEAMS):
-            x = FIELD.x + i * 110
-            current = i in leaders
-            panel(s, (x, 104, 102, 69), stroke=color if current else RIM,
-                  bg=mix(PANEL, color, .10) if current else PANEL, radius=8)
-            pg.draw.rect(s, color, (x + 10, 117, 8, 8))
-            text(s, name, x + 23, 112, 13, color, "mono")
-            text(s, race.scores[i], x + 10, 131, 27)
-            if current:
-                text(s, "•", x + 84, 136, 16, color)
-        fraction = max(0, 1 - elapsed / seconds)
-        pg.draw.rect(s, PANEL, (32, 770, FIELD.width, 5), border_radius=2)
-        pg.draw.rect(s, ORE if fraction > .24 else TEAMS[1][1],
-                     (32, 770, round(FIELD.width * fraction), 5), border_radius=2)
-        text(s, f"00:{math.ceil(seconds * fraction):02d}", 462, 787, 21, WHITE, "mono", "right")
-        event = race.event
-        if event and race.tick - event[0] < 50:
-            _, action, team = event
-            name, color = TEAMS[team]
-            text(s, f"{name}  {action}", 32, 790, 15, color, "mono")
+        if len(leaders) == 1:
+            name, color = TEAMS[leaders[0]]
+            title = f"{name} LEADS +{race.lead_margin()}"
+        elif leaders:
+            color = ORE
+            title = f"{len(leaders)}-WAY TIE FOR FIRST"
         else:
-            text(s, "MOST FOOD BROUGHT HOME WINS", 32, 790, 14, MUTED, "mono")
+            color = MUTED
+            title = "ANT ARENA"
+        fraction = max(0, 1 - elapsed / seconds)
+        text(s, title, 20, 28, 29, color)
+        text(s, f"00:{math.ceil(seconds * fraction):02d}", 478, 33, 22, WHITE, "mono", "right")
+
+        for i, (name, color) in enumerate(TEAMS):
+            x = 20 + i * 116
+            current = i in leaders
+            deliveries, age = race.delivery_flash(i)
+            bg = mix(PANEL, color, .15) if current else PANEL
+            if deliveries:
+                bg = mix(bg, color, .32 * (1 - age / DELIVERY_FLASH))
+            panel(s, (x, 71, 110, 70), stroke=color if current or deliveries else RIM,
+                  bg=bg, radius=8)
+            pg.draw.rect(s, color, (x + 10, 86, 10, 10))
+            text(s, name, x + 27, 80, 16, color, "mono")
+            text(s, race.scores[i], x + 9, 99, 30)
+            if deliveries:
+                text(s, f"+{deliveries}", x + 101, 110, 16, color, "mono", "right")
+
+        pg.draw.rect(s, RIM, (0, FIELD.y - 5, SIZE[0], 5))
+        pg.draw.rect(s, ORE if fraction > .24 else TEAMS[1][1],
+                     (0, FIELD.y - 5, round(SIZE[0] * fraction), 5))
+        # Pin the scoring key over the bottom of the cave, above caption controls.
+        panel(s, (104, 795, 288, 37), RIM, INK, radius=8)
+        gem(s, 127, 816, 1)
+        text(s, "ORE TO NEST = +1", MIDDLE + 5, 804, 17, WHITE, "mono", "center")
 
     def opening(self, s, tick):
         s.blit(self.darkener, (0, 0))
@@ -197,10 +220,11 @@ class Art:
             panel(s, (x, y, 185, 50), color, mix(PANEL, color, strength), 9)
             nest_icon(s, x + 14, y + 17, color, 3)
             text(s, name, x + 55, y + 13, 20, color, "mono")
-        text(s, f"RACE STARTS IN  {3 - tick // 30}", MIDDLE, 605, 18, WHITE, "mono", "center")
+        text(s, "BRING ORE HOME TO SCORE", MIDDLE, 580, 15, ORE, "mono", "center")
+        text(s, f"RACE STARTS IN  {3 - tick // 30}", MIDDLE, 618, 18, WHITE, "mono", "center")
         for i in range(3):
             pg.draw.rect(s, ORE if i <= tick // 30 else RIM,
-                         (MIDDLE - 44 + i * 32, 647, 24, 4), border_radius=2)
+                         (MIDDLE - 44 + i * 32, 655, 24, 4), border_radius=2)
 
     def result(self, s, race, tick):
         s.blit(self.darkener, (0, 0))
@@ -216,7 +240,8 @@ class Art:
         text(s, "FINAL RESULTS", MIDDLE, 342, 16, MUTED, "mono", "center")
         text(s, winner, MIDDLE, 366, 62, color, "heavy", "center")
         if len(leading) == 1:
-            text(s, "WINS THE FOOD RACE", MIDDLE, 436, 22, WHITE, "heavy", "center")
+            text(s, f"WINS BY {race.lead_margin()}  ·  {race.scores[leading[0]]} ORE HOME",
+                 MIDDLE, 438, 21, WHITE, "heavy", "center")
         else:
             names = " / ".join(TEAMS[i][0] for i in leading)
             text(s, names, MIDDLE, 438, 15, WHITE, "mono", "center")

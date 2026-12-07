@@ -46,14 +46,17 @@ the CPU and does not need CuPy, CUDA, or a display. Install FFmpeg (with
 
 ```sh
 python -m pip install pygame numpy numba
-python render_reel.py --seed 18 --output ant-arena-v1.mp4
+python render_reel.py --seed 18 --output ant-arena.mp4
 ```
 
 The opening card gives viewers three seconds to pick a colony. Over the next
 23 seconds, the four colonies race to bring food home. Each worker delivery
 adds one point, even after the nest spends that food to spawn ants. Soldiers'
 captures may help the nest grow, but aren't Reel points. Equal high scores are
-declared a tie. The last four seconds show the result.
+declared a tie. The HUD shows the current leader's margin, measured against
+second place. Workers carrying ore have a bright center; a pulse and a
+`+1` (or a combined total for quick deliveries) mark the delivery at both
+the nest and the scoreboard. The last four seconds show the result.
 
 Change `--seed` to generate a different cave and race. Use `--silent` if you
 plan to add your own audio. The export refuses to overwrite an existing file.

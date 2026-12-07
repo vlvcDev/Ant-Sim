@@ -1,7 +1,7 @@
 import unittest
 
 from ant import SoldierAnt, WorkerAnt
-from reel_race import Race
+from reel_race import DELIVERY_FLASH, Race
 
 
 class RaceTests(unittest.TestCase):
@@ -14,6 +14,10 @@ class RaceTests(unittest.TestCase):
         nest["resources_returned"] = 4
         race.step()
         self.assertEqual(race.scores, [1, 0, 0, 0])
+        self.assertEqual(race.delivery_flash(0), (1, 0))
+        self.assertEqual(race.lead_margin(), 1)
+        race.tick += DELIVERY_FLASH
+        self.assertEqual(race.delivery_flash(0)[0], 0)
         self.assertEqual(nest["resources_returned"], 0)
         self.assertEqual(len(nest["ants"]), 17)
 
@@ -25,6 +29,7 @@ class RaceTests(unittest.TestCase):
         race.step()
         self.assertEqual(race.scores, [0, 0, 0, 0])
         self.assertEqual(race.nests[0]["resources_returned"], 4)
+        self.assertEqual(race.delivery_flash(0)[0], 0)
 
     def test_seed_replays_full_race_and_scores_never_drop(self):
         def replay():
@@ -43,6 +48,7 @@ class RaceTests(unittest.TestCase):
         race = Race(18)
         race.scores[:] = [4, 9, 9, 3]
         self.assertEqual(race.leaders(), (1, 2))
+        self.assertEqual(race.lead_margin(), 0)
 
 
 if __name__ == "__main__":
