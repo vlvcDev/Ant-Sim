@@ -1,6 +1,8 @@
+from dataclasses import replace
 from itertools import combinations
 import random
 import unittest
+from unittest.mock import patch
 
 from reel_race import Race
 from reel_roster import (
@@ -55,6 +57,12 @@ class RosterTests(unittest.TestCase):
         race = Race(30)
         for _ in range(690):
             race.step()
-        self.assertEqual(race.scores, [88, 18, 48, 96])
+        scores = race.scores.copy()
+        recolored = tuple(replace(team, color=(1, 2, 3)) for team in race.teams)
+        with patch("reel_race.make_roster", return_value=recolored):
+            another = Race(30)
+            for _ in range(690):
+                another.step()
+        self.assertEqual(another.scores, scores)
         self.assertEqual([nest["color"] for nest in race.nests],
                          [team.color for team in race.teams])

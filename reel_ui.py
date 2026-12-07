@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pygame as p
 
-from reel_art import CELL, FIELD, ORE, gem, nest_icon
+from reel_art import CELL, FIELD, ORE, nest_icon
 
 INK = (7, 12, 24)
 PAPER = (255, 243, 211)
@@ -199,9 +199,6 @@ class ReelUI:
             txt(s, str(score), x, 142, 42, style="Black")
             if i in leaders:
                 line(s, team.color, (x, 196), (x+103, 196), 4)
-        rect(s, INK, (30, 791, 275, 39))
-        gem(s, 47, 816, 1)
-        txt(s, "Ore brought home = +1", 64, 797, 20)
 
     def result(self, s, race):
         leaders = race.leaders()

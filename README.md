@@ -68,6 +68,10 @@ postfix: `Spud` + empty + `sworth` gives `Spudsworth`; `Spud` + space +
 full names, while the scoreboard uses each ant's unique prefix. Reusing a
 seed preserves both the roster and the race.
 
-Change `--seed` for a different lineup and cave. Use `--silent` if you
+Change `--seed` for a different lineup, starting positions, and ore layout.
+By default the seed picks one of three layouts: scattered small sites,
+two rich pockets with a few smaller sites, or a single large center deposit.
+Use `--layout motherlode` to force the center-only race, or choose
+`--layout scatter` or `--layout pockets`. Use `--silent` if you
 plan to add your own audio. The export refuses to overwrite an existing file.
 The original desktop simulation still runs with `python main.py`.

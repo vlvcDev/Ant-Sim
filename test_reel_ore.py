@@ -9,7 +9,7 @@ from reel_race import Race
 
 class OreArtTests(unittest.TestCase):
     def test_style_has_all_minerals_without_mutating_gameplay(self):
-        race = Race(30)
+        race = Race(30, "scatter")
         originals = [deposit.copy() for deposit in race.food]
         before = random.getstate()
         styles = site_styles(30, race.food)

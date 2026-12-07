@@ -1,22 +1,25 @@
-"""A seeded Ant-Sim match with a fixed arena and monotonic delivery scores."""
+"""A seeded Ant-Sim match with variable arenas and monotonic delivery scores."""
 
+import math
 import random
 
 import numpy as np
 
 from ant import SoldierAnt, WorkerAnt
-from map_gen import can_place_structure, ensure_connectivity, generate_cave_map, place_structure
+from map_gen import (
+    can_place_structure, carve_path, flood_fill_iterative, generate_cave_map, place_structure,
+)
 from pheromones import diffuse_pheromones_cpu
+from reel_layout import CENTER, HEIGHT, WIDTH, make_layout
 from reel_roster import make_roster
 
-WIDTH, HEIGHT = 54, 96
 SPEED = 5.0
 MAX_POPULATION = 100
 DELIVERY_FLASH = 22
 
 
 class Race:
-    def __init__(self, seed):
+    def __init__(self, seed, layout="auto"):
         random.seed(seed)
         self.teams = make_roster(seed)
         self.cave = generate_cave_map(WIDTH, HEIGHT, fill_prob=0.44)
@@ -31,9 +34,10 @@ class Race:
         self.event = None
         self.lead_changes = 0
         self.previous_leader = None
-        corners = [(10, 23), (42, 23), (10, 73), (42, 73)]
-        for i, (team, (x, y)) in enumerate(zip(self.teams, corners)):
-            position = self._site(x, y, 3)
+        self.layout, starts, deposits = make_layout(seed, layout)
+        motherlode = self.layout == "motherlode"
+        for i, (team, (x, y)) in enumerate(zip(self.teams, starts)):
+            position = (x, y) if motherlode else self._site(x, y, 3)
             place_structure(self.cave, *position, 3, 2)
             self.nests.append({
                 "id": i, "position": position, "size": 3, "color": team.color,
@@ -42,13 +46,17 @@ class Race:
                                "deposit_amount": 44, "can_steal": True,
                                "resources_stolen": 0},
             })
-        for x, y in corners:
-            self._add_food(x + (5 if x < WIDTH / 2 else -5), y, 2, 35)
-        # Keep nests and their closest ore away from the overlay areas.
-        for x, y in [(23, 24), (28, 36), (12, 39), (43, 43), (22, 49),
-                     (32, 57), (19, 73), (34, 75), (26, 82)]:
-            self._add_food(x, y, 3, 48)
-        ensure_connectivity(self.cave, self.nests, self.food)
+        for x, y, size, value in deposits:
+            self._add_food(x, y, size, value, exact=motherlode)
+        if motherlode:
+            # Give every starting nest an open approach to the only resource.
+            cx, cy = CENTER
+            for nest in self.nests:
+                x, y = nest["position"]
+                for offset in (-1, 0, 1):
+                    carve_path(self.cave, (x + 1, y + 1 + offset), (cx, cy + offset))
+        else:
+            self._connect_sites()
         self.rivals = [[n for n in self.nests if n is not nest] for nest in self.nests]
         for colony in self.nests:
             for i in range(16):
@@ -62,19 +70,36 @@ class Race:
             raise RuntimeError("No place for a nest or ore deposit in this cave")
         return min(options, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)
 
-    def _add_food(self, x, y, size, value):
-        position = self._site(x, y, size)
+    def _connect_sites(self):
+        """Make nests and ore mutually reachable without flattening the cave."""
+        base_x, base_y = self.nests[0]["position"]
+        for site in self.nests[1:] + self.food:
+            x, y = site["position"]
+            reached = [row[:] for row in self.cave]
+            flood_fill_iterative(reached, base_x, base_y, (0, 2, 3), -1)
+            if reached[y][x] != -1:
+                carve_path(self.cave, (x, y), (base_x, base_y))
+
+    def _add_food(self, x, y, size, value, *, exact=False):
+        position = (x, y) if exact else self._site(x, y, size)
         place_structure(self.cave, *position, size, 3)
         self.food.append({"position": position, "size": size,
                           "value": value, "initial": value})
 
     def _spawn(self, colony, *, soldier):
         x, y = colony["position"]
-        args = (x + 1.5, y + 1.5, random.uniform(0, 360))
+        angle = random.uniform(0, 360)
+        if self.layout == "motherlode" and self.tick == 0:
+            cx, cy = CENTER
+            facing = math.degrees(math.atan2(cy - y - 1.5, cx - x - 1.5))
+            angle = facing + (angle / 6 - 30)
+        args = (x + 1.5, y + 1.5, angle)
         if soldier:
             ant = SoldierAnt(*args, colony=colony, speed=SPEED, ants=self.ants)
         else:
             ant = WorkerAnt(*args, colony=colony, speed=SPEED)
+            if self.layout == "motherlode":
+                ant.sensor_distance = 6.0
         self.ants.append(ant)
         colony["ants"].append(ant)
 

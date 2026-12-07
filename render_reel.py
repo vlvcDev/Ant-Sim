@@ -19,6 +19,7 @@ import numpy as np
 import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
+from reel_layout import LAYOUTS
 from reel_race import Race
 from reel_ui import ReelUI
 
@@ -64,7 +65,7 @@ def soundtrack(path):
         wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
 
 
-def render(output, seed, *, silent=False):
+def render(output, seed, *, silent=False, layout="auto"):
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("FFmpeg must be installed and on PATH.")
     if output.suffix.lower() != ".mp4":
@@ -75,7 +76,7 @@ def render(output, seed, *, silent=False):
     pg.init()
     pg.display.set_mode((1, 1))
     try:
-        race = Race(seed)
+        race = Race(seed, layout)
         art = Art(race, seed)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
@@ -126,10 +127,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seed", type=int, default=30, help="seed for the cave and simulation")
     parser.add_argument("--output", type=Path, default=Path("ant-arena.mp4"))
+    parser.add_argument("--layout", choices=("auto", *LAYOUTS), default="auto",
+                        help="choose an arena layout or let the seed decide")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
-        scores = render(options.output, options.seed, silent=options.silent)
+        scores = render(options.output, options.seed, silent=options.silent, layout=options.layout)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     print(f"{options.output} (seed {options.seed}): " +
