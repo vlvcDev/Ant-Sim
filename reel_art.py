@@ -1,6 +1,5 @@
 """Pixel cave art, race HUD, and opening and result cards."""
 
-import math
 import random
 from functools import lru_cache
 from pathlib import Path
@@ -9,6 +8,7 @@ import numpy as np
 import pygame as pg
 
 from ant import WorkerAnt
+from reel_ore import draw_site, site_styles
 from reel_race import DELIVERY_FLASH, HEIGHT, WIDTH
 
 SIZE = 540, 960
@@ -84,6 +84,7 @@ class Art:
     def __init__(self, race, seed):
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
+        self.ore_styles = site_styles(seed, race.food)
         rock, floor = (40, 54, 77), (15, 28, 44)
         for y, row in enumerate(race.cave):
             for x, tile in enumerate(row):
@@ -109,17 +110,11 @@ class Art:
         s.blit(self.trail_pixels, FIELD, special_flags=pg.BLEND_RGB_ADD)
 
         for deposit in race.food:
-            x, y = deposit["position"]
-            x, y = FIELD.x + x * CELL + 2, FIELD.y + y * CELL + 2
-            size = deposit["size"] * CELL
-            remaining = deposit["value"] / deposit["initial"]
-            pg.draw.rect(s, (23, 60, 62), (x - 1, y - 1, size - 2, size - 2))
-            pg.draw.rect(s, (53, 105, 99), (x - 1, y - 1, size - 2, size - 2), 1)
-            for j, (ox, oy, scale) in enumerate([(6, 12, 1), (13, 8, 1), (17, 20, 1), (7, 21, 1)]):
-                if j < math.ceil(remaining * (4 if size >= 30 else 2)):
-                    gem(s, x + ox, y + oy, scale)
-            if (tick + x + y) % 53 < 6 and remaining > .5:
-                pg.draw.line(s, ORE_LIGHT, (x + 7, y + 1), (x + 12, y + 1))
+            position = deposit["position"]
+            x, y = position
+            half_size = deposit["size"] * CELL // 2
+            center = FIELD.x + x * CELL + half_size, FIELD.y + y * CELL + half_size
+            draw_site(s, deposit, center, CELL, self.ore_styles[position], tick)
 
         active = set(race.leaders()) if any(race.scores) else set()
         for nest in race.nests:

@@ -57,7 +57,9 @@ captures may help the nest grow, but aren't Reel points. Equal high scores are
 declared a tie. The HUD shows the current leader's margin, measured against
 second place. Workers carrying ore have a bright center; a pulse and a
 `+1` (or a combined total for quick deliveries) mark the delivery at both
-the nest and the scoreboard. The last four seconds show the result.
+the nest and the scoreboard. Deposits use seeded quartz, amber, rose, or jade
+outcrops; smaller shards disappear first as the ore runs out. Their color and
+shape are cosmetic. The last four seconds show the result.
 
 Each seed rolls a four-team palette and a mix of straight-faced and goofy
 names. A name joins a required prefix, an optional space, and an optional
