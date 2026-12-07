@@ -15,15 +15,18 @@ PALETTE = (
     (252, 111, 225), (255, 146, 188),
 )
 
-REGULAR = (
-    ("Ada", "Mira", "Rowan", "Iris", "Jules", "Nora", "Quinn", "Theo"),
-    ("Flint", "Reed", "Vale", "Wren", "Ash", "Ferris", "Arden", "Moss"),
-    ("Stone", "Wells", "North", "Banks", "Gray", "Lane", "Brooks", "Pike"),
+REGULAR_PREFIXES = ("Flint", "Reed", "Vale", "Wren", "Ash", "Ferris", "Arden", "Moss")
+GOOFY_PREFIXES = ("Crumb", "Beans", "Tater", "Pickle", "Noodle", "Nugget", "Wobble", "Spud")
+
+# Each ending specifies the middle slot and postfix together, so the
+# capitalization and spacing of compounds and standalone names stay natural.
+REGULAR_ENDINGS = (
+    ("", ""), ("", "wick"), ("", "wood"), ("", "well"), ("", "ridge"),
+    (" ", "Stone"), (" ", "Wells"), (" ", "North"), (" ", "Brooks"), (" ", "Gray"),
 )
-GOOFY = (
-    ("Sir", "Doctor", "Captain", "Auntie", "Baron", "Major", "Tiny", "Chief"),
-    ("Crumb", "Beans", "Tater", "Pickle", "Noodle", "Nugget", "Wobble", "Spud"),
-    ("McSnack", "Boots", "Zooms", "Jr.", "III", "Pants", "Wiggles", "No-Socks"),
+GOOFY_ENDINGS = (
+    ("", ""), ("", "sworth"), ("", "boots"), ("", "snout"), ("", "pants"),
+    (" ", "McSnack"), (" ", "Jr."), (" ", "III"), (" ", "No-Socks"), (" ", "the Bold"),
 )
 
 
@@ -35,11 +38,11 @@ class Team:
 
     @property
     def name(self):
-        return " ".join(self.parts)
+        return "".join(self.parts).rstrip()
 
     @property
     def callsign(self):
-        return self.parts[1]
+        return self.parts[0]
 
 
 def hue_distance(a, b):
@@ -59,12 +62,12 @@ def make_roster(seed):
     colors = list(rng.choice(PALETTE_COMBOS))
     rng.shuffle(colors)
     styles = set(rng.sample(range(TEAM_COUNT), rng.randrange(1, TEAM_COUNT)))
-    regular_calls = iter(rng.sample(REGULAR[1], TEAM_COUNT))
-    goofy_calls = iter(rng.sample(GOOFY[1], TEAM_COUNT))
+    regular_calls = iter(rng.sample(REGULAR_PREFIXES, TEAM_COUNT))
+    goofy_calls = iter(rng.sample(GOOFY_PREFIXES, TEAM_COUNT))
     roster = []
     for i, color in enumerate(colors):
         goofy = i in styles
-        parts = GOOFY if goofy else REGULAR
-        callsign = next(goofy_calls if goofy else regular_calls)
-        roster.append(Team((rng.choice(parts[0]), callsign, rng.choice(parts[2])), color, goofy))
+        prefix = next(goofy_calls if goofy else regular_calls)
+        middle, postfix = rng.choice(GOOFY_ENDINGS if goofy else REGULAR_ENDINGS)
+        roster.append(Team((prefix, middle, postfix), color, goofy))
     return tuple(roster)

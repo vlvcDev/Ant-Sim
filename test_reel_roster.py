@@ -3,7 +3,10 @@ import random
 import unittest
 
 from reel_race import Race
-from reel_roster import GOOFY, REGULAR, hue_distance, make_roster
+from reel_roster import (
+    GOOFY_ENDINGS, GOOFY_PREFIXES, REGULAR_ENDINGS, REGULAR_PREFIXES,
+    Team, hue_distance, make_roster,
+)
 from reel_ui import ATLAS
 
 
@@ -23,10 +26,27 @@ class RosterTests(unittest.TestCase):
                 self.assertTrue(all(hue_distance(a.color, b.color) >= 0.115
                                     for a, b in combinations(teams, 2)))
                 for team in teams:
-                    expected = GOOFY if team.goofy else REGULAR
-                    self.assertEqual(len(team.parts), 3)
-                    self.assertTrue(all(part in bank for part, bank in zip(team.parts, expected)))
+                    prefix, middle, postfix = team.parts
+                    prefixes = GOOFY_PREFIXES if team.goofy else REGULAR_PREFIXES
+                    endings = GOOFY_ENDINGS if team.goofy else REGULAR_ENDINGS
+                    self.assertIn(prefix, prefixes)
+                    self.assertIn((middle, postfix), endings)
+                    self.assertEqual(team.callsign, prefix)
                     self.assertTrue(set(team.callsign.upper()) <= ATLAS.keys())
+
+    def test_empty_and_space_slots(self):
+        examples = {
+            ("Spud", "", ""): "Spud",
+            ("Spud", " ", ""): "Spud",
+            ("Spud", "", "sworth"): "Spudsworth",
+            ("Spud", " ", "Jr."): "Spud Jr.",
+        }
+        for parts, expected in examples.items():
+            self.assertEqual(Team(parts, (1, 2, 3), True).name, expected)
+        shapes = {(middle, bool(postfix))
+                  for seed in range(100)
+                  for _, middle, postfix in (t.parts for t in make_roster(seed))}
+        self.assertEqual(shapes, {("", False), ("", True), (" ", True)})
 
     def test_cosmetics_do_not_advance_match_rng(self):
         before = random.getstate()

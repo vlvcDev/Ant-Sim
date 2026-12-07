@@ -60,9 +60,11 @@ second place. Workers carrying ore have a bright center; a pulse and a
 the nest and the scoreboard. The last four seconds show the result.
 
 Each seed rolls a four-team palette and a mix of straight-faced and goofy
-three-part names. The opener shows the full names, and the scoreboard uses
-the unique middle part as a short callsign. Reusing a seed preserves both
-the roster and the race.
+names. A name joins a required prefix, an optional space, and an optional
+postfix: `Spud` + empty + `sworth` gives `Spudsworth`; `Spud` + space +
+`Jr.` gives `Spud Jr.`; an empty ending gives `Spud`. The opener shows
+full names, while the scoreboard uses each ant's unique prefix. Reusing a
+seed preserves both the roster and the race.
 
 Change `--seed` for a different lineup and cave. Use `--silent` if you
 plan to add your own audio. The export refuses to overwrite an existing file.
