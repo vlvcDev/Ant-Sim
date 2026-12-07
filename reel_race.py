@@ -7,14 +7,9 @@ import numpy as np
 from ant import SoldierAnt, WorkerAnt
 from map_gen import can_place_structure, ensure_connectivity, generate_cave_map, place_structure
 from pheromones import diffuse_pheromones_cpu
+from reel_roster import make_roster
 
 WIDTH, HEIGHT = 54, 96
-TEAMS = (
-    ("CYAN", (63, 235, 249)),
-    ("CORAL", (255, 106, 108)),
-    ("GOLD", (255, 218, 90)),
-    ("VIOLET", (195, 160, 255)),
-)
 SPEED = 5.0
 MAX_POPULATION = 100
 DELIVERY_FLASH = 22
@@ -23,24 +18,25 @@ DELIVERY_FLASH = 22
 class Race:
     def __init__(self, seed):
         random.seed(seed)
+        self.teams = make_roster(seed)
         self.cave = generate_cave_map(WIDTH, HEIGHT, fill_prob=0.44)
         self.nests = []
         self.food = []
         self.ants = []
-        self.scores = [0] * len(TEAMS)
-        self.maps = [np.zeros((HEIGHT, WIDTH), dtype=np.float32) for _ in TEAMS]
-        self.last_delivery = [-DELIVERY_FLASH] * len(TEAMS)
-        self.delivery_batch = [0] * len(TEAMS)
+        self.scores = [0] * len(self.teams)
+        self.maps = [np.zeros((HEIGHT, WIDTH), dtype=np.float32) for _ in self.teams]
+        self.last_delivery = [-DELIVERY_FLASH] * len(self.teams)
+        self.delivery_batch = [0] * len(self.teams)
         self.tick = 0
         self.event = None
         self.lead_changes = 0
         self.previous_leader = None
         corners = [(10, 23), (42, 23), (10, 73), (42, 73)]
-        for i, ((_, color), (x, y)) in enumerate(zip(TEAMS, corners)):
+        for i, (team, (x, y)) in enumerate(zip(self.teams, corners)):
             position = self._site(x, y, 3)
             place_structure(self.cave, *position, 3, 2)
             self.nests.append({
-                "id": i, "position": position, "size": 3, "color": color,
+                "id": i, "position": position, "size": 3, "color": team.color,
                 "resources_returned": 0, "ants_captured": 0, "ants": [],
                 "parameters": {"sensor_angle": 55, "sensor_distance": 2.75,
                                "deposit_amount": 44, "can_steal": True,

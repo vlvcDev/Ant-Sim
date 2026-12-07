@@ -59,6 +59,11 @@ second place. Workers carrying ore have a bright center; a pulse and a
 `+1` (or a combined total for quick deliveries) mark the delivery at both
 the nest and the scoreboard. The last four seconds show the result.
 
-Change `--seed` to generate a different cave and race. Use `--silent` if you
+Each seed rolls a four-team palette and a mix of straight-faced and goofy
+three-part names. The opener shows the full names, and the scoreboard uses
+the unique middle part as a short callsign. Reusing a seed preserves both
+the roster and the race.
+
+Change `--seed` for a different lineup and cave. Use `--silent` if you
 plan to add your own audio. The export refuses to overwrite an existing file.
 The original desktop simulation still runs with `python main.py`.

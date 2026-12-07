@@ -19,7 +19,8 @@ import numpy as np
 import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
-from reel_race import Race, TEAMS
+from reel_race import Race
+from reel_ui import ReelUI
 
 FPS = 30
 INTRO, MATCH, REVEAL = 3, 23, 4
@@ -77,6 +78,7 @@ def render(output, seed, *, silent=False):
         race = Race(seed)
         art = Art(race, seed)
         canvas = pg.Surface(SIZE).convert()
+        ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
         with tempfile.TemporaryDirectory(prefix=".ant-render-", dir=output.parent) as scratch:
             temp_video = Path(scratch, "reel.mp4")
@@ -98,15 +100,16 @@ def render(output, seed, *, silent=False):
                         live = 0 <= elapsed < MATCH
                         if live:
                             race.step()
-                        art.cave(canvas, race, frame)
-                        art.hud(canvas, race, max(0, elapsed), MATCH)
+                        art.cave(canvas, race, frame, show_deliveries=live)
                         if elapsed < 0:
-                            art.opening(canvas, frame)
+                            ui.opening(canvas, race, INTRO - frame // FPS)
                         elif elapsed >= MATCH:
-                            art.result(canvas, race, frame - (INTRO + MATCH) * FPS)
-                        elif elapsed < .56:
-                            panel(canvas, (MIDDLE - 66, 430, 132, 70), ORE, radius=10)
-                            text(canvas, "GO!", MIDDLE, 438, 43, ORE, align="center")
+                            ui.result(canvas, race)
+                        else:
+                            ui.hud(canvas, race, elapsed, MATCH)
+                            if elapsed < .56:
+                                panel(canvas, (MIDDLE - 66, 430, 132, 70), ORE, radius=4)
+                                text(canvas, "GO!", MIDDLE, 438, 43, ORE, align="center")
                         ffmpeg.stdin.write(pg.image.tobytes(canvas, "RGB"))
                 finally:
                     ffmpeg.stdin.close()
@@ -114,7 +117,7 @@ def render(output, seed, *, silent=False):
                     raise RuntimeError("FFmpeg could not encode the race.")
             # Atomic no-clobber publish. An output that appeared while rendering wins.
             os.link(temp_video, output)
-        return race.scores
+        return tuple(zip(race.teams, race.scores))
     finally:
         pg.quit()
 
@@ -130,7 +133,7 @@ def main():
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     print(f"{options.output} (seed {options.seed}): " +
-          ", ".join(f"{name} {score}" for (name, _), score in zip(TEAMS, scores)))
+          ", ".join(f"{team.name} {score}" for team, score in scores))
 
 
 if __name__ == "__main__":
