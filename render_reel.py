@@ -1,0 +1,138 @@
+"""Export a 30-second Ant Arena episode without a desktop window.
+
+Example: python render_reel.py --seed 18 --output ant-arena-v1.mp4
+"""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import wave
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+
+import numpy as np
+import pygame as pg
+
+from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
+from reel_race import Race, TEAMS
+
+FPS = 30
+INTRO, MATCH, REVEAL = 3, 23, 4
+DURATION = INTRO + MATCH + REVEAL
+RATE = 44_100
+
+
+def soundtrack(path):
+    """A simple original arcade pulse; no samples or licensed tracks."""
+    mix = np.zeros(DURATION * RATE, dtype=np.float32)
+
+    def note(at, pitch, seconds, volume, harmonic=0.0, slide=0):
+        start = int(at * RATE)
+        count = min(int(RATE * seconds), len(mix) - start)
+        t = np.arange(count, dtype=np.float32) / RATE
+        phase = 2 * np.pi * (pitch * t + slide * t * t / 2)
+        amp = np.minimum(t / .009, 1) * np.exp(-4.5 * t / seconds)
+        mix[start:start + count] += volume * amp * (np.sin(phase) + harmonic * np.sin(2 * phase))
+
+    for at, freq in [(0.12, 440), (1.04, 523.25), (2.04, 659.25)]:
+        note(at, freq, .19, .13, .25)
+    note(3, 880, .26, .19, .15)
+    bass = [55, 55, 65.41, 55, 73.42, 65.41, 49, 49]
+    arpeggio = [220, 329.63, 261.63, 392, 246.94, 293.66, 261.63, 329.63]
+    for step in range(92):
+        at = 3 + step * .25
+        note(at, bass[step // 4 % len(bass)], .21, .092 if step % 2 == 0 else .056, .32)
+        if step % 8 in (1, 3, 6):
+            note(at + .018, arpeggio[(step // 2) % len(arpeggio)], .16, .034, .38)
+        if step % 4 == 0 or (step >= 72 and step % 2 == 0):
+            note(at, 122, .10, .107, slide=-650)
+        if step % 4 == 2:
+            note(at, 3200, .028, .025, .1, slide=-6500)
+    for i, p in enumerate([440, 554.37, 659.25, 880]):
+        note(26 + i * .12, p, .7, .115, .22)
+        note(26.7 + i * .12, p, .47, .034, .13)
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(RATE)
+        wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def render(output, seed, *, silent=False):
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError("FFmpeg must be installed and on PATH.")
+    if output.suffix.lower() != ".mp4":
+        raise ValueError("Choose an output filename ending in .mp4.")
+    if output.exists():
+        raise FileExistsError(f"Output already exists: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    pg.init()
+    pg.display.set_mode((1, 1))
+    try:
+        race = Race(seed)
+        art = Art(race, seed)
+        canvas = pg.Surface(SIZE).convert()
+        # Same-filesystem temp output avoids leaving a partial MP4 on failure.
+        with tempfile.TemporaryDirectory(prefix=".ant-render-", dir=output.parent) as scratch:
+            temp_video = Path(scratch, "reel.mp4")
+            cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                   "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size",
+                   f"{SIZE[0]}x{SIZE[1]}", "-framerate", str(FPS), "-i", "pipe:0"]
+            if not silent:
+                audio = Path(scratch, "score.wav")
+                soundtrack(audio)
+                cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "128k"]
+            cmd += ["-vf", "scale=1080:1920:flags=neighbor", "-c:v", "libx264",
+                    "-threads", "3", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart", str(temp_video)]
+            with subprocess.Popen(cmd, stdin=subprocess.PIPE) as ffmpeg:
+                assert ffmpeg.stdin is not None
+                try:
+                    for frame in range(DURATION * FPS):
+                        elapsed = (frame - INTRO * FPS) / FPS
+                        live = 0 <= elapsed < MATCH
+                        if live:
+                            race.step()
+                        canvas.blit(art.base, (0, 0))
+                        art.cave(canvas, race, frame)
+                        art.hud(canvas, race, max(0, elapsed), MATCH)
+                        if elapsed < 0:
+                            art.opening(canvas, frame)
+                        elif elapsed >= MATCH:
+                            art.result(canvas, race, frame - (INTRO + MATCH) * FPS)
+                        elif elapsed < .56:
+                            panel(canvas, (MIDDLE - 66, 430, 132, 70), ORE, radius=10)
+                            text(canvas, "GO!", MIDDLE, 438, 43, ORE, align="center")
+                        ffmpeg.stdin.write(pg.image.tobytes(canvas, "RGB"))
+                finally:
+                    ffmpeg.stdin.close()
+                if ffmpeg.wait():
+                    raise RuntimeError("FFmpeg could not encode the race.")
+            # Atomic no-clobber publish. An output that appeared while rendering wins.
+            os.link(temp_video, output)
+        return race.scores
+    finally:
+        pg.quit()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--seed", type=int, default=18, help="seed for the cave and simulation")
+    parser.add_argument("--output", type=Path, default=Path("ant-arena.mp4"))
+    parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
+    options = parser.parse_args()
+    try:
+        scores = render(options.output, options.seed, silent=options.silent)
+    except (OSError, ValueError, RuntimeError) as exc:
+        parser.exit(1, f"Render failed: {exc}\n")
+    print(f"{options.output} (seed {options.seed}): " +
+          ", ".join(f"{name} {score}" for (name, _), score in zip(TEAMS, scores)))
+
+
+if __name__ == "__main__":
+    main()

@@ -37,3 +37,24 @@ The current code imports CuPy even on the CPU path. If it can't use a compatible
 | **Pheromones** button | Toggle trail visibility without changing the simulation |
 
 To experiment, change the map size or number of colonies and food sites in [`main.py`](main.py). Ant behavior lives in [`ant.py`](ant.py), and cave generation lives in [`map_gen.py`](map_gen.py).
+
+## Render an Ant Arena Reel
+
+Use the headless renderer to make a 30-second, 1080 × 1920 MP4. It runs on
+the CPU and does not need CuPy, CUDA, or a display. Install FFmpeg (with
+`libx264`) and put it on your PATH, then use a Python 3.12 virtual environment:
+
+```sh
+python -m pip install pygame numpy numba
+python render_reel.py --seed 18 --output ant-arena-v1.mp4
+```
+
+The opening card gives viewers three seconds to pick a colony. Over the next
+23 seconds, the four colonies race to bring food home. Each worker delivery
+adds one point, even after the nest spends that food to spawn ants. Soldiers'
+captures may help the nest grow, but aren't Reel points. Equal high scores are
+declared a tie. The last four seconds show the result.
+
+Change `--seed` to generate a different cave and race. Use `--silent` if you
+plan to add your own audio. The export refuses to overwrite an existing file.
+The original desktop simulation still runs with `python main.py`.
