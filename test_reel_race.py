@@ -1,10 +1,19 @@
 import unittest
 
 from ant import SoldierAnt, WorkerAnt
-from reel_race import DELIVERY_FLASH, Race
+from reel_art import FIELD, SIZE
+from reel_race import DELIVERY_FLASH, HEIGHT, WIDTH, Race
 
 
 class RaceTests(unittest.TestCase):
+    def test_generated_cave_fills_the_portrait_frame(self):
+        race = Race(18)
+        self.assertEqual(FIELD.topleft, (0, 0))
+        self.assertEqual(FIELD.size, SIZE)
+        self.assertEqual(len(race.cave), HEIGHT)
+        self.assertTrue(all(len(row) == WIDTH for row in race.cave))
+        self.assertEqual(SIZE[0] * 16, SIZE[1] * 9)
+
     def test_worker_delivery_scores_even_when_spent(self):
         race = Race(18)
         nest = race.nests[0]

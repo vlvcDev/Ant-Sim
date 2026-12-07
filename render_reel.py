@@ -1,6 +1,6 @@
 """Export a 30-second Ant Arena episode without a desktop window.
 
-Example: python render_reel.py --seed 18 --output ant-arena-v1.mp4
+Example: python render_reel.py --seed 30 --output ant-arena-v1.mp4
 """
 
 import argparse
@@ -98,7 +98,6 @@ def render(output, seed, *, silent=False):
                         live = 0 <= elapsed < MATCH
                         if live:
                             race.step()
-                        canvas.blit(art.base, (0, 0))
                         art.cave(canvas, race, frame)
                         art.hud(canvas, race, max(0, elapsed), MATCH)
                         if elapsed < 0:
@@ -122,7 +121,7 @@ def render(output, seed, *, silent=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--seed", type=int, default=18, help="seed for the cave and simulation")
+    parser.add_argument("--seed", type=int, default=30, help="seed for the cave and simulation")
     parser.add_argument("--output", type=Path, default=Path("ant-arena.mp4"))
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()

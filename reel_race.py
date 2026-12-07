@@ -8,7 +8,7 @@ from ant import SoldierAnt, WorkerAnt
 from map_gen import can_place_structure, ensure_connectivity, generate_cave_map, place_structure
 from pheromones import diffuse_pheromones_cpu
 
-WIDTH, HEIGHT = 54, 70
+WIDTH, HEIGHT = 54, 96
 TEAMS = (
     ("CYAN", (63, 235, 249)),
     ("CORAL", (255, 106, 108)),
@@ -35,7 +35,7 @@ class Race:
         self.event = None
         self.lead_changes = 0
         self.previous_leader = None
-        corners = [(10, 12), (42, 12), (10, 55), (42, 55)]
+        corners = [(10, 23), (42, 23), (10, 73), (42, 73)]
         for i, ((_, color), (x, y)) in enumerate(zip(TEAMS, corners)):
             position = self._site(x, y, 3)
             place_structure(self.cave, *position, 3, 2)
@@ -48,8 +48,9 @@ class Race:
             })
         for x, y in corners:
             self._add_food(x + (5 if x < WIDTH / 2 else -5), y, 2, 35)
-        for x, y in [(23, 12), (28, 23), (12, 29), (43, 32), (22, 36),
-                     (32, 43), (19, 55), (34, 57), (26, 63)]:
+        # Keep nests and their closest ore away from the overlay areas.
+        for x, y in [(23, 24), (28, 36), (12, 39), (43, 43), (22, 49),
+                     (32, 57), (19, 73), (34, 75), (26, 82)]:
             self._add_food(x, y, 3, 48)
         ensure_connectivity(self.cave, self.nests, self.food)
         self.rivals = [[n for n in self.nests if n is not nest] for nest in self.nests]

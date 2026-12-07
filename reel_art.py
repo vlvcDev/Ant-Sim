@@ -13,7 +13,7 @@ from reel_race import DELIVERY_FLASH, HEIGHT, TEAMS, WIDTH
 
 SIZE = 540, 960
 CELL = SIZE[0] // WIDTH
-FIELD = pg.Rect(0, 155, WIDTH * CELL, HEIGHT * CELL)
+FIELD = pg.Rect(0, 0, WIDTH * CELL, HEIGHT * CELL)
 MIDDLE = 248
 INK = (11, 16, 31)
 PANEL = (18, 26, 45)
@@ -95,10 +95,10 @@ class Art:
                 if rng.random() < (.22 if tile == 1 else .10):
                     self.terrain.fill(mix(color, MUTED, rng.uniform(.08, .22)),
                                       (xx + rng.randrange(6), yy + rng.randrange(7), 2, 1))
-        self.base = pg.Surface(SIZE).convert()
-        for y in range(SIZE[1]):
-            shade = mix((22, 31, 56), INK, min(y / 700, 1))
-            self.base.fill(shade, (0, y, SIZE[0], 1))
+        self.hud_shade = pg.Surface((SIZE[0], 185), pg.SRCALPHA)
+        for y in range(self.hud_shade.get_height()):
+            alpha = round(202 * max(0, min(1, (185 - y) / 85)))
+            self.hud_shade.fill((*INK, alpha), (0, y, SIZE[0], 1))
         self.flecks = [(rng.randrange(33, 467), rng.randrange(110, 800),
                         rng.randrange(2, 5), rng.randrange(110)) for _ in range(96)]
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
@@ -169,6 +169,7 @@ class Art:
         s.set_clip(old_clip)
 
     def hud(self, s, race, elapsed, seconds):
+        s.blit(self.hud_shade, (0, 0))
         leaders = race.leaders() if any(race.scores) else ()
         if len(leaders) == 1:
             name, color = TEAMS[leaders[0]]
@@ -198,9 +199,9 @@ class Art:
             if deliveries:
                 text(s, f"+{deliveries}", x + 101, 110, 16, color, "mono", "right")
 
-        pg.draw.rect(s, RIM, (0, FIELD.y - 5, SIZE[0], 5))
+        pg.draw.rect(s, RIM, (20, 149, 458, 4))
         pg.draw.rect(s, ORE if fraction > .24 else TEAMS[1][1],
-                     (0, FIELD.y - 5, round(SIZE[0] * fraction), 5))
+                     (20, 149, round(458 * fraction), 4))
         # Pin the scoring key over the bottom of the cave, above caption controls.
         panel(s, (104, 795, 288, 37), RIM, INK, radius=8)
         gem(s, 127, 816, 1)
