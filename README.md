@@ -107,7 +107,7 @@ The original desktop simulation still runs with `python main.py`.
 ### Ant War: Last Colony Standing
 
 ```sh
-python render_reel.py --mode war --seed 3 --duration 60 --output ant-war.mp4
+python render_reel.py --mode war --seed 6 --output ant-war.mp4
 ```
 
 War uses the same cave generator as the ore battles and selects a broad,
@@ -145,7 +145,8 @@ distance. This does not change the fort's regular spawn timer.
 
 A colony only goes OUT after losing **all** its forts. It can lose its
 starting fort, keep spawning from another, and take forts back. When two
-colonies remain, their raiders push directly toward an enemy fort. The
-last surviving colony wins. If the time cap arrives first, the match is a
-draw. In War, `--duration` is a cap on the full video: a decisive game
-cuts to the winner early. Ore remains the default mode.
+colonies remain, their raiders push directly toward an enemy fort. After one
+full minute of fighting (not counting the opener), overtime turns off
+lifesteal. The match continues without a timer cutoff until only one colony
+holds forts. `--duration` sets the length of ore races only; Ore remains the
+default mode.

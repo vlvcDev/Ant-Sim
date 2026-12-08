@@ -26,6 +26,7 @@ LOW_POPULATION = 6
 RECOVERED_POPULATION = 12
 MAX_HP = 4
 LIFESTEAL_CHANCE = .80
+OVERTIME_TICK = 60 * FPS
 HEAL_FLASH = 11
 RALLY_HOLD = FPS // 2
 RALLY_ANTS = 6
@@ -185,6 +186,12 @@ class War:
                 ant.camp_target = None
 
     @property
+    def overtime(self):
+        # Step increments the tick before resolving combat. The first full
+        # minute includes tick 1800; tick 1801 opens overtime.
+        return self.tick > OVERTIME_TICK
+
+    @property
     def finished(self):
         return len(self.leaders()) <= 1
 
@@ -314,7 +321,7 @@ class War:
                 self.hit_marks.append(Hit(self.tick, (x, y), (victim.x, victim.y), j))
         # Resolve all damage before lifesteal. A surviving striker can heal
         # from a landed blow, including a killing blow; dead ants can't revive.
-        if self.lifesteal:
+        if self.lifesteal and not self.overtime:
             for attackers in strikes.values():
                 for ant in attackers:
                     if 0 < ant.hp < MAX_HP and self.heal_rng.random() < self.lifesteal:

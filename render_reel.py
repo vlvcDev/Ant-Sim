@@ -31,7 +31,7 @@ RATE = 44_100
 
 def soundtrack(path, duration=DEFAULT_DURATION):
     """A simple original arcade pulse; no samples or licensed tracks."""
-    match = match_seconds(duration)
+    match = duration - INTRO - REVEAL
     finish = INTRO + match
     mix = np.zeros(duration * RATE, dtype=np.float32)
 
@@ -67,19 +67,16 @@ def soundtrack(path, duration=DEFAULT_DURATION):
         wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
 
 
-def war_match_length(seed, maximum, *, starting_ants=STARTING_ANTS):
-    """Find a natural ending before encoding, without changing the replay."""
+def war_match_length(seed, *, starting_ants=STARTING_ANTS):
+    """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = War(seed, starting_ants=starting_ants)
-    for _ in range(maximum * FPS):
+    while not trial.finished:
         trial.step()
-        if trial.finished:
-            return min(maximum, max(match_seconds(MIN_DURATION), ceil(trial.tick / FPS) + 1))
-    return maximum
+    return max(match_seconds(MIN_DURATION), ceil(trial.tick / FPS) + 1)
 
 
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None):
-    match = match_seconds(duration)
     if mode not in ("ore", "war"):
         raise ValueError(f"Unknown mode: {mode!r}")
     war = mode == "war"
@@ -97,8 +94,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise FileExistsError(f"Output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     if war:
-        match = war_match_length(seed, match, starting_ants=starting_ants)
+        match = war_match_length(seed, starting_ants=starting_ants)
         duration = INTRO + match + REVEAL
+    else:
+        match = match_seconds(duration)
     pg.init()
     pg.display.set_mode((1, 1))
     try:
@@ -175,7 +174,7 @@ def main():
     parser.add_argument("--starting-ants", type=int,
                         help=f"ants per colony in War (default: {STARTING_ANTS})")
     parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
-                        help="total seconds, or a time cap for war, including opener and reveal")
+                        help="total seconds for an ore race, including opener and reveal; War plays to a winner")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -183,7 +182,7 @@ def main():
                         duration=options.duration, mode=options.mode, starting_ants=options.starting_ants)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
-    label = f"up to {options.duration}s, forts captured" if options.mode == "war" else f"{options.duration}s"
+    label = "forts captured" if options.mode == "war" else f"{options.duration}s"
     print(f"{options.output} (seed {options.seed}, {label}): " +
           ", ".join(f"{team.name} {score}" for team, score in scores))
 

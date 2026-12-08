@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from reel_timing import FPS
-from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, RALLY_ANTS, RALLY_HOLD, REINFORCEMENTS, RING_RADIUS,
+from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, OVERTIME_TICK, RALLY_ANTS, RALLY_HOLD, REINFORCEMENTS, RING_RADIUS,
                       SPAWN_INTERVAL, STARTING_ANTS, Siege, War)
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP, WarMap
 from reel_war_strategy import COUNTER_WAIT, STRATEGIES
@@ -132,6 +132,33 @@ class WarTests(unittest.TestCase):
         chance.assert_not_called()
         self.assertEqual(war.ants, [])
 
+    def test_lifesteal_stops_after_exactly_one_minute_of_live_play(self):
+        for tick, hp in ((OVERTIME_TICK, 3), (OVERTIME_TICK + 1, 2)):
+            with self.subTest(tick=tick):
+                war, a, b = self._sparring_pair()
+                war.tick, a.hp, b.ready = tick, 2, tick + 1
+                with patch.object(war.heal_rng, "random", return_value=0) as chance:
+                    war._fight()
+                self.assertEqual(a.hp, hp)
+                self.assertEqual(b.hp, MAX_HP - 1)  # The attack still lands in overtime.
+                self.assertEqual(chance.call_count, int(tick == OVERTIME_TICK))
+
+    def test_render_preplay_does_not_end_the_match_at_one_minute(self):
+        class OvertimeMatch:
+            tick = 0
+
+            @property
+            def finished(self):
+                return self.tick >= OVERTIME_TICK + 15
+
+            def step(self):
+                self.tick += 1
+
+        fake = OvertimeMatch()
+        with patch("render_reel.War", return_value=fake):
+            self.assertEqual(war_match_length(6), 62)
+        self.assertEqual(fake.tick, OVERTIME_TICK + 15)
+
     def test_duel_raiders_push_the_nest_but_guards_stay_home(self):
         war = War(11, strategies=False)
         war.forts[2].owner = war.forts[3].owner = None
@@ -170,7 +197,6 @@ class WarTests(unittest.TestCase):
         self.assertTrue(was_still_in)
         self.assertEqual(war.fallen, set(range(4)) - set(war.leaders()))
         self.assertGreaterEqual(len(war.taken), 3)
-        self.assertEqual(war_match_length(seed, 6, starting_ants=14), 6)
 
     def test_last_stand_is_once_and_sends_two_guards_and_four_raiders(self):
         war = War(7)

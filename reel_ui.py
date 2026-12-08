@@ -8,7 +8,8 @@ import pygame as p
 
 from reel_art import CELL, FIELD, ORE, nest_icon
 from reel_portraits import ant_portrait
-from reel_war import RALLY_ANTS
+from reel_war import OVERTIME_TICK, RALLY_ANTS
+from reel_timing import FPS
 
 INK = (7, 12, 24)
 PAPER = (255, 243, 211)
@@ -166,8 +167,11 @@ class ReelUI:
         if war.rallies and war.tick - war.rallies[-1].tick < 50:
             team = war.teams[war.rallies[-1].team]
             title, color = f"{team.callsign}: LAST STAND +{RALLY_ANTS}", team.color
-        txt(s, title, 30, 64, 30, color, style="Black", max_width=365)
-        txt(s, f"{int(elapsed)}s", 472, 67, 27, align="right")
+        if war.overtime and war.tick <= OVERTIME_TICK + 2 * FPS:
+            title, color = "OVERTIME: NO LIFESTEAL", ORE
+        clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
+        txt(s, title, 30, 64, 30, color, style="Black", max_width=353)
+        txt(s, clock, 472, 67, 27, ORE if war.overtime else PAPER, align="right")
         line(s, (71, 88, 114), (30, 109), (472, 109))
         for i, team in enumerate(war.teams):
             x = 30 + i * 112
@@ -186,21 +190,14 @@ class ReelUI:
 
     def war_result(self, s, war):
         shade(s, lambda y: max(18, 180 - abs(y-384)*.28))
-        remaining = war.leaders()
-        if len(remaining) == 1:
-            i, = remaining
-            winner = war.teams[i]
-            line(s, winner.color, (32, 188), (75, 188), 4)
-            txt(s, "Last colony standing", 86, 170, 27)
-            bitmap(s, winner.callsign.upper(), 32, 219, 10, winner.color)
-            bitmap(s, "WINS", 32, 306, 12)
-            txt(s, winner.name, 32, 405, 30, winner.color, max_width=442)
-            txt(s, f"{war.population(i)} ants left", 32, 478, 26)
-        else:
-            txt(s, "Multiple colonies still hold forts" if remaining else "No forts held", 32, 169, 28)
-            bitmap(s, "DRAW", 32, 219, 12, ORE)
-            txt(s, " / ".join(war.teams[i].callsign for i in remaining),
-                32, 333, 30, ORE, max_width=442)
+        i, = war.leaders()
+        winner = war.teams[i]
+        line(s, winner.color, (32, 188), (75, 188), 4)
+        txt(s, "Last colony standing", 86, 170, 27)
+        bitmap(s, winner.callsign.upper(), 32, 219, 10, winner.color)
+        bitmap(s, "WINS", 32, 306, 12)
+        txt(s, winner.name, 32, 405, 30, winner.color, max_width=442)
+        txt(s, f"{war.population(i)} ants left", 32, 478, 26)
 
     def result(self, s, race):
         leaders = race.leaders()
