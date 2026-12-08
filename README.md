@@ -49,6 +49,11 @@ python -m pip install pygame numpy numba
 python render_reel.py --seed 30 --output ant-arena.mp4
 ```
 
+Each seed also picks a cave palette and four contrasting colony colors. Use
+`--theme copper|moss|amethyst|glacier|ember` to pin a look in either mode,
+or `--theme classic` to reproduce the original navy cave and team colors.
+Changing the theme does not change the map, colony names, or match outcome.
+
 The opening card gives viewers three seconds to pick a colony. Four colonies
 then race to bring ore home in an edge-to-edge cave. Each worker delivery
 adds one point, even after the nest spends that ore to spawn ants. Soldiers'

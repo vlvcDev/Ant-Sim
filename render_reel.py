@@ -21,6 +21,7 @@ import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
 from reel_layout import LAYOUTS
+from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
 from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
@@ -107,7 +108,8 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 
 
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
-           mode="ore", starting_ants=None, realtime=False, fortress_layout=None):
+           mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto"):
+    cave = select_palette(seed, theme)
     if mode not in ("ore", "war"):
         raise ValueError(f"Unknown mode: {mode!r}")
     war = mode == "war"
@@ -149,7 +151,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     pg.display.set_mode((1, 1))
     try:
         race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout) if war else Race(seed, layout)
-        art = Art(race, seed)
+        apply_colony_palette(race, seed, cave)
+        art = Art(race, seed, cave)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -233,17 +236,19 @@ def main():
     parser.add_argument("--fortresses", choices=("auto", *FORTRESS_LAYOUTS),
                         help="choose the Ant War fortress spread or let the seed decide")
     parser.add_argument("--real-time", action="store_true", help="disable quiet-travel speedups in War")
+    parser.add_argument("--theme", choices=("auto", *PALETTES), default="auto",
+                        help="seeded cave and colony colors; classic keeps the original look")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
                         duration=options.duration, mode=options.mode, starting_ants=options.starting_ants,
-                        realtime=options.real_time, fortress_layout=options.fortresses)
+                        realtime=options.real_time, fortress_layout=options.fortresses, theme=options.theme)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
              if options.mode == "war" else f"{options.duration}s")
-    print(f"{options.output} (seed {options.seed}, {label}): " +
+    print(f"{options.output} (seed {options.seed}, {select_palette(options.seed, options.theme).name}, {label}): " +
           ", ".join(f"{team.name} {score}" for team, score in scores))
 
 

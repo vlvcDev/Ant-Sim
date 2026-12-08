@@ -9,6 +9,7 @@ import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
+from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
 from reel_war_tunnel import CRACK_TICKS, DUST_TICKS
 from reel_war import (HEAL_FLASH, HEALTH_VISIBLE, HIT_FLASH, MAX_HP, RALLY_FLASH,
@@ -221,7 +222,8 @@ def tunnel_mark(surface, tunnel, tick):
 
 
 class Art:
-    def __init__(self, race, seed):
+    def __init__(self, race, seed, palette=PALETTES["classic"]):
+        self.palette = palette
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
@@ -237,8 +239,9 @@ class Art:
     def _paint_tile(self, tiles, x, y, rng, war):
         tile = tiles[y][x]
         xx, yy = x * CELL, y * CELL
-        rock, floor = (40, 54, 77), (15, 28, 44)
-        color = mix(INK, rock if tile == 1 else floor, rng.uniform(.67, 1))
+        palette = self.palette
+        color = mix(palette.shadow, palette.rock if tile == 1 else palette.floor,
+                    rng.uniform(.67, 1))
         self.terrain.fill(color, (xx, yy, CELL, CELL))
         if tile == 1 and war:
             # A shallow lip keeps tunnel mouths readable at phone size.
@@ -248,12 +251,12 @@ class Art:
                                  (1, 0, (xx + CELL - 2, yy, 2, CELL))):
                 nx, ny = x + dx, y + dy
                 if 0 <= nx < WIDTH and 0 <= ny < HEIGHT and not tiles[ny][nx]:
-                    rim = mix(color, MUTED, .34 if dy == 1 else .18)
+                    rim = mix(color, palette.edge, .34 if dy == 1 else .18)
                     self.terrain.fill(rim, edge)
         elif tile == 1 and y and tiles[y-1][x] != 1:
-            self.terrain.fill(mix(color, MUTED, .19), (xx, yy, CELL, 1))
+            self.terrain.fill(mix(color, palette.edge, .19), (xx, yy, CELL, 1))
         if rng.random() < (.22 if tile == 1 else .10):
-            self.terrain.fill(mix(color, MUTED, rng.uniform(.08, .22)),
+            self.terrain.fill(mix(color, palette.edge, rng.uniform(.08, .22)),
                               (xx + rng.randrange(6), yy + rng.randrange(7), 2, 1))
 
     def _repaint_tunnel(self, race):
