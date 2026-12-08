@@ -10,9 +10,21 @@ from reel_layout import HEIGHT, WIDTH
 LEFT, RIGHT, TOP, BOTTOM = 1, WIDTH - 2, 20, HEIGHT - 4
 FORTRESS_CLEAR = 5.05
 CAMP_CLEAR = 3.6
+FORTRESS_LAYOUTS = ("compact", "wide", "staggered")
 
 
-def _fortress_anchors(rng):
+def _fortress_anchors(rng, style):
+    if style == "wide":
+        # Pull both pairs toward the outside edges and opposite ends.
+        return [(x + rng.randint(-3, 3), y + rng.randint(-3, 3))
+                for x, y in ((10, 28), (43, 29), (11, 80), (43, 81))]
+    if style == "staggered":
+        # Four separate levels, not two horizontal rows.
+        flip = rng.randrange(2)
+        tiers = ((13, 27), (40, 44), (13, 63), (40, 82))
+        return [((WIDTH-x if flip else x) + rng.randint(-4, 4), y + rng.randint(-2, 2))
+                for x, y in tiers]
+
     # Two silhouettes, with noticeably different placements within each.
     if rng.randrange(2):
         anchors = ((14, 33), (39, 33), (14, 67), (39, 67))
@@ -37,11 +49,20 @@ def _disk(x, y, radius):
 
 
 class WarMap:
-    def __init__(self, seed):
+    def __init__(self, seed, fortress_layout="auto"):
+        if fortress_layout == "auto":
+            fortress_layout = Random(f"ant-arena/war/fort-layout/v1/{seed}").choice(FORTRESS_LAYOUTS)
+        elif fortress_layout not in FORTRESS_LAYOUTS:
+            raise ValueError(f"Unknown fortress layout: {fortress_layout!r}")
+        self.fortress_layout = fortress_layout
         rng = Random(f"ant-arena/war-cave/v3/{seed}")
         self.routes = {}
-        anchor_sets = (_fortress_anchors(rng), _camp_anchors(rng))
+        anchor_sets = (_fortress_anchors(rng, fortress_layout), _camp_anchors(rng))
+        tries = 0
         while True:
+            tries += 1
+            if tries % 12 == 0 and fortress_layout != "compact":
+                anchor_sets = (_fortress_anchors(rng, fortress_layout), _camp_anchors(rng))
             # Same cellular cave generator as the ore battles. Use a private
             # RNG so War still has no effect on the ore simulation's RNG.
             tiles = generate_cave_map(WIDTH, HEIGHT, rng.uniform(.418, .456), rng=rng)
@@ -112,7 +133,15 @@ class WarMap:
         if (not all(place(p, FORTRESS_CLEAR, True) for p in fortress_anchors)
                 or not all(place(p, CAMP_CLEAR, False) for p in camp_anchors)):
             return False
-        self.starts = tuple((x, y) for x, y, _ in chosen[:4])
+        starts = tuple((x, y) for x, y, _ in chosen[:4])
+        xs, ys = zip(*starts)
+        if self.fortress_layout == "wide" and (max(xs)-min(xs) < 29 or max(ys)-min(ys) < 46):
+            return False
+        if self.fortress_layout == "staggered":
+            levels = sorted(ys)
+            if max(ys)-min(ys) < 49 or min(b-a for a, b in zip(levels, levels[1:])) < 11:
+                return False
+        self.starts = starts
         self.camp_centers = tuple((x, y) for x, y, _ in chosen[4:])
         return True
 

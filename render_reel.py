@@ -26,6 +26,7 @@ from reel_race import Race
 from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, MIN_DURATION, REVEAL, match_seconds
 from reel_war import STARTING_ANTS, War
+from reel_war_map import FORTRESS_LAYOUTS
 from reel_war_pace import PaceProbe, playback_ticks
 
 RATE = 44_100
@@ -86,9 +87,9 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 
 
 def war_match_length(seed, *, starting_ants=STARTING_ANTS, siege_cues=None,
-                     tunnel_ticks=None, playback=None):
+                     tunnel_ticks=None, playback=None, fortress_layout="auto"):
     """Preplay until one colony wins, leaving a second to see the final capture."""
-    trial = War(seed, starting_ants=starting_ants)
+    trial = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
     probe = PaceProbe() if playback is not None else None
     while not trial.finished:
         trial.step()
@@ -107,7 +108,7 @@ def war_match_length(seed, *, starting_ants=STARTING_ANTS, siege_cues=None,
 
 
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
-           mode="ore", starting_ants=None, realtime=False):
+           mode="ore", starting_ants=None, realtime=False, fortress_layout=None):
     if mode not in ("ore", "war"):
         raise ValueError(f"Unknown mode: {mode!r}")
     war = mode == "war"
@@ -117,6 +118,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--starting-ants only applies to Ant War.")
     if not war and realtime:
         raise ValueError("--real-time only applies to Ant War.")
+    if not war and fortress_layout is not None:
+        raise ValueError("--fortresses only applies to Ant War.")
+    if fortress_layout is None:
+        fortress_layout = "auto"
     if starting_ants is None:
         starting_ants = STARTING_ANTS
     if shutil.which("ffmpeg") is None:
@@ -130,7 +135,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     playback = [] if war and not realtime else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
-                                 tunnel_ticks=tunnel_ticks, playback=playback)
+                                 tunnel_ticks=tunnel_ticks, playback=playback, fortress_layout=fortress_layout)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -146,7 +151,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     pg.init()
     pg.display.set_mode((1, 1))
     try:
-        race = War(seed, starting_ants=starting_ants) if war else Race(seed, layout)
+        race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout) if war else Race(seed, layout)
         art = Art(race, seed)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
@@ -228,13 +233,15 @@ def main():
                         help=f"ants per colony in War (default: {STARTING_ANTS})")
     parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
                         help="total seconds for an ore race, including opener and reveal; War plays to a winner")
+    parser.add_argument("--fortresses", choices=("auto", *FORTRESS_LAYOUTS),
+                        help="choose the Ant War fortress spread or let the seed decide")
     parser.add_argument("--real-time", action="store_true", help="disable quiet-travel speedups in War")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
                         duration=options.duration, mode=options.mode, starting_ants=options.starting_ants,
-                        realtime=options.real_time)
+                        realtime=options.real_time, fortress_layout=options.fortresses)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = "forts captured" if options.mode == "war" else f"{options.duration}s"

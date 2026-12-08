@@ -122,7 +122,8 @@ class War:
     layout = "war"
 
     def __init__(self, seed, *, starting_ants=STARTING_ANTS, lifesteal=LIFESTEAL_CHANCE,
-                 rally=True, strategies=True, adaptive_spawns=True, tunnels=True):
+                 rally=True, strategies=True, adaptive_spawns=True, tunnels=True,
+                 fortress_layout="auto"):
         if not MIN_STARTING_ANTS <= starting_ants <= MAX_STARTING_ANTS:
             raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
         if not 0 <= lifesteal <= 1:
@@ -148,7 +149,7 @@ class War:
         self.fallen = set()
         self.taken = []
         self.ants = []
-        self.map = WarMap(seed)
+        self.map = WarMap(seed, fortress_layout=fortress_layout)
         self.cave = self.map.tiles
         self.recruited = []
         self.tunnel_at = scheduled_breach(seed) if tunnels else None

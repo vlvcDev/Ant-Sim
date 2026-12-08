@@ -107,13 +107,15 @@ The original desktop simulation still runs with `python main.py`.
 ### Ant War: Last Colony Standing
 
 ```sh
-python render_reel.py --mode war --seed 60 --output ant-war.mp4
+python render_reel.py --mode war --seed 8 --output ant-war.mp4
 ```
 
 War uses the same cave generator as the ore battles and selects a broad,
 connected cavern. Both the rock formations and the positions of the four
-fortresses and five camps vary by seed. Sites have clear capture rings
-and no isolated starts.
+fortresses and five camps vary by seed. The seed chooses compact starts,
+wide starts near opposite ends of the cave, or staggered starts spread
+over four levels. Override it with `--fortresses compact`, `wide`, or
+`staggered`. Sites have clear capture rings and no isolated starts.
 
 Four equal squads start with 24 ants each (96 total) and no ore. Try
 `--starting-ants 14` for the original smaller match or choose a count from

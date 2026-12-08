@@ -10,7 +10,7 @@ from reel_timing import FPS
 from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, OVERTIME_TICK, RALLY_ANTS,
                       RALLY_HOLD, REINFORCEMENTS, RING_RADIUS, SIEGE_WARNING,
                       SPAWN_INTERVAL, STARTING_ANTS, Siege, SiegeCue, War)
-from reel_war_map import BOTTOM, LEFT, RIGHT, TOP, WarMap
+from reel_war_map import BOTTOM, FORTRESS_LAYOUTS, LEFT, RIGHT, TOP, WarMap
 from reel_war_strategy import COUNTER_WAIT, STRATEGIES
 from reel_war_tunnel import CRACK_TICKS, scheduled_breach
 from render_reel import soundtrack, war_match_length
@@ -234,7 +234,8 @@ class WarTests(unittest.TestCase):
 
     def test_seeded_open_cave_runs_a_complete_match_without_wall_clipping(self):
         seed = 7
-        war = War(seed, starting_ants=14, lifesteal=0, rally=False, strategies=False, adaptive_spawns=False)
+        war = War(seed, starting_ants=14, lifesteal=0, rally=False, strategies=False,
+                  adaptive_spawns=False, fortress_layout="compact")
         was_still_in = False
         for _ in range(53 * FPS):
             if war.finished:
@@ -290,7 +291,7 @@ class WarTests(unittest.TestCase):
         self.assertEqual(war.population(0), 3)
 
     def test_seeded_last_stand_reaches_the_counterattack_target(self):
-        war = War(7, strategies=False, adaptive_spawns=False)
+        war = War(7, strategies=False, adaptive_spawns=False, fortress_layout="compact")
         for _ in range(18 * FPS):
             war.step()
         rally = next(event for event in war.rallies if event.team == 1)
@@ -340,7 +341,7 @@ class WarTests(unittest.TestCase):
             self.assertLess(hypot(tx-destination[0], ty-destination[1]), 2)
 
     def test_seeded_tunnel_opens_real_floor_and_ants_use_the_shortcut(self):
-        war = War(60)
+        war = War(60, fortress_layout="compact")
         while not war.tunnel:
             self.assertLess(war.tick, war.tunnel_at + 1)
             war.step()
@@ -373,6 +374,24 @@ class WarTests(unittest.TestCase):
         self.assertTrue(any(t is not None for t in triggers))
         self.assertEqual(triggers, [scheduled_breach(seed) for seed in range(20)])
         self.assertIsNone(War(60, tunnels=False).tunnel_at)
+
+    def test_fortress_spread_varies_in_auto_and_can_be_replayed_explicitly(self):
+        caves = [WarMap(seed) for seed in range(16)]
+        self.assertEqual({c.fortress_layout for c in caves}, set(FORTRESS_LAYOUTS))
+        for seed, cave in enumerate(caves):
+            replay = WarMap(seed, cave.fortress_layout)
+            self.assertEqual((cave.starts, cave.camp_centers, cave.tiles),
+                             (replay.starts, replay.camp_centers, replay.tiles))
+            x, y = zip(*cave.starts)
+            if cave.fortress_layout == "wide":
+                self.assertGreaterEqual(max(y) - min(y), 46)
+                self.assertGreaterEqual(max(x) - min(x), 29)
+            if cave.fortress_layout == "staggered":
+                rows = sorted(y)
+                self.assertGreaterEqual(rows[-1] - rows[0], 49)
+                self.assertTrue(all(b-a >= 11 for a, b in zip(rows, rows[1:])))
+        with self.assertRaisesRegex(ValueError, "Unknown fortress layout"):
+            WarMap(0, "invalid")
 
     def test_every_site_is_reachable_and_has_clear_capture_floor(self):
         for seed in range(64):
