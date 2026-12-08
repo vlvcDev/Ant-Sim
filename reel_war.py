@@ -16,9 +16,9 @@ HOLD_TICKS = 3 * FPS
 SIEGE_WARNING = FPS // 2
 SIEGE_SAVE_FLASH = 12
 RING_RADIUS = 3.8
-STARTING_ANTS = 24
+MIN_ROLLED_ANTS = 24
 MIN_STARTING_ANTS = 14
-MAX_STARTING_ANTS = 32
+MAX_STARTING_ANTS = 64
 GUARDS = 4
 CAMP_RADIUS = 2.7
 CAMP_HOLD = 45
@@ -36,6 +36,26 @@ RALLY_ANTS = 6
 RALLY_FLASH = FPS
 HIT_FLASH = 8
 HEALTH_VISIBLE = 34
+
+
+def starting_count(seed, fixed=None):
+    """Pick one shared starting size without consuming the combat RNG."""
+    if fixed is None:
+        return Random(f"ant-arena/war/starting-ants/v1/{seed}").randint(
+            MIN_ROLLED_ANTS, MAX_STARTING_ANTS)
+    if not isinstance(fixed, int) or not MIN_STARTING_ANTS <= fixed <= MAX_STARTING_ANTS:
+        raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
+    return fixed
+
+
+def _large_formation(raiders):
+    # Give the longer outside rings more ants so angular spacing remains
+    # roughly even even at 64 per colony. All ranks fit the cleared disk.
+    inner, middle = round(.23*raiders), round(.34*raiders)
+    return [(r, 2*pi*(slot + rank*.32)/count)
+            for rank, (r, count) in enumerate(zip((2.34, 3.35, 4.34),
+                                                  (inner, middle, raiders-inner-middle)))
+            for slot in range(count)]
 
 
 @dataclass(eq=False)
@@ -121,11 +141,10 @@ class Fortress:
 class War:
     layout = "war"
 
-    def __init__(self, seed, *, starting_ants=STARTING_ANTS, lifesteal=LIFESTEAL_CHANCE,
+    def __init__(self, seed, *, starting_ants=None, lifesteal=LIFESTEAL_CHANCE,
                  rally=True, strategies=True, adaptive_spawns=True, tunnels=True,
                  fortress_layout="auto"):
-        if not MIN_STARTING_ANTS <= starting_ants <= MAX_STARTING_ANTS:
-            raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
+        self.starting_ants = starting_ants = starting_count(seed, starting_ants)
         if not 0 <= lifesteal <= 1:
             raise ValueError("Lifesteal must be a probability from 0 to 1.")
         self.lifesteal = lifesteal
@@ -163,17 +182,21 @@ class War:
         self.nests = [{"id": i, "position": (x - 1, y - 1), "size": 2,
                        "color": team.color}
                       for i, ((x, y), team) in enumerate(zip(self.centers, self.teams))]
+        raiders = starting_ants - GUARDS
+        formation = _large_formation(raiders) if raiders > 28 else None
         for team, (x, y) in enumerate(self.centers):
             phase = self.rng.random() * 2 * pi
             nearby = sorted(range(first_camp, len(self.forts)-1), key=lambda k: hypot(
                 x-self.forts[k].center[0], y-self.forts[k].center[1]))[:2]
             self.rng.shuffle(nearby)
-            raiders = starting_ants - GUARDS
             for unit in range(starting_ants):
                 guard = unit < GUARDS
                 if guard or raiders <= 12:
                     a = phase + 2 * pi * unit / (GUARDS if guard else raiders)
                     r = 1.35 if guard else 2.9
+                elif formation is not None:
+                    r, angle = formation[unit - GUARDS]
+                    a = phase + angle
                 else:
                     # Stagger two ranks so the larger swarm starts legibly
                     # inside the fortress instead of stacking on one ring.

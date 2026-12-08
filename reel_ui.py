@@ -184,7 +184,7 @@ class ReelUI:
             else:
                 n = war.population(i)
                 tint = team.color if war.recent_loss(i) else PAPER
-                txt(s, str(n), x, 139, 38, tint, style="Black")
+                txt(s, str(n), x, 139, 38, tint, style="Black", max_width=56)
                 txt(s, "ants left", x, 184, 18, (160, 179, 202))
                 forts = war.fort_count(i)
                 txt(s, f"{forts} fort{'s' if forts != 1 else ''}", x+60, 161, 15,

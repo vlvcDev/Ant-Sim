@@ -25,7 +25,7 @@ from reel_layout import LAYOUTS
 from reel_race import Race
 from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, MIN_DURATION, REVEAL, match_seconds
-from reel_war import STARTING_ANTS, War
+from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
 from reel_war_map import FORTRESS_LAYOUTS
 from reel_war_pace import PaceProbe, playback_ticks
 
@@ -86,7 +86,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
 
 
-def war_match_length(seed, *, starting_ants=STARTING_ANTS, siege_cues=None,
+def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      tunnel_ticks=None, playback=None, fortress_layout="auto"):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
@@ -122,8 +122,6 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--fortresses only applies to Ant War.")
     if fortress_layout is None:
         fortress_layout = "auto"
-    if starting_ants is None:
-        starting_ants = STARTING_ANTS
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("FFmpeg must be installed and on PATH.")
     if output.suffix.lower() != ".mp4":
@@ -230,7 +228,7 @@ def main():
     parser.add_argument("--mode", choices=("ore", "war"), default="ore",
                         help="play an ore race or Last Colony Standing")
     parser.add_argument("--starting-ants", type=int,
-                        help=f"ants per colony in War (default: {STARTING_ANTS})")
+                        help=f"fix the War starting size; default rolls {MIN_ROLLED_ANTS}–{MAX_STARTING_ANTS} per colony")
     parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
                         help="total seconds for an ore race, including opener and reveal; War plays to a winner")
     parser.add_argument("--fortresses", choices=("auto", *FORTRESS_LAYOUTS),
@@ -244,7 +242,8 @@ def main():
                         realtime=options.real_time, fortress_layout=options.fortresses)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
-    label = "forts captured" if options.mode == "war" else f"{options.duration}s"
+    label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
+             if options.mode == "war" else f"{options.duration}s")
     print(f"{options.output} (seed {options.seed}, {label}): " +
           ", ".join(f"{team.name} {score}" for team, score in scores))
 

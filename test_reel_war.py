@@ -9,7 +9,7 @@ from unittest.mock import patch
 from reel_timing import FPS
 from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, OVERTIME_TICK, RALLY_ANTS,
                       RALLY_HOLD, REINFORCEMENTS, RING_RADIUS, SIEGE_WARNING,
-                      SPAWN_INTERVAL, STARTING_ANTS, Siege, SiegeCue, War)
+                      SPAWN_INTERVAL, Siege, SiegeCue, War, starting_count)
 from reel_war_map import BOTTOM, FORTRESS_LAYOUTS, LEFT, RIGHT, TOP, WarMap
 from reel_war_strategy import COUNTER_WAIT, STRATEGIES
 from reel_war_tunnel import CRACK_TICKS, scheduled_breach
@@ -22,13 +22,13 @@ class WarTests(unittest.TestCase):
         war = War(11)
         self.assertEqual(random.getstate(), before)
         self.assertFalse(war.food)
-        self.assertEqual([war.population(i) for i in range(4)], [STARTING_ANTS] * 4)
+        self.assertEqual([war.population(i) for i in range(4)], [war.starting_ants] * 4)
         war.step()
         self.assertFalse(war.food)
         self.assertEqual(random.getstate(), before)
 
     def test_swarm_sizes_preserve_four_guards_and_clear_starting_positions(self):
-        for count in (14, 24, 31, 32):
+        for count in (14, 24, 31, 32, 33, 48, 63, 64):
             with self.subTest(count=count):
                 war = War(7, starting_ants=count)
                 for i in range(4):
@@ -38,7 +38,17 @@ class WarTests(unittest.TestCase):
                     self.assertEqual(len({(a.x, a.y) for a in ants}), count)
                     self.assertTrue(all(war.map.open(a.x, a.y) for a in ants))
         with self.assertRaisesRegex(ValueError, "Starting ants"):
-            War(7, starting_ants=1000)
+            War(7, starting_ants=65)
+
+    def test_starting_size_is_seeded_inclusive_and_shared(self):
+        outcomes = {starting_count(seed) for seed in range(256)}
+        self.assertEqual(outcomes, set(range(24, 65)))
+        for seed in (44, 57, 8, 204):
+            auto = War(seed)
+            fixed = War(seed, starting_ants=starting_count(seed))
+            self.assertEqual([auto.population(i) for i in range(4)], [starting_count(seed)] * 4)
+            signature = lambda war: [(a.x, a.y, a.ready, a.speed) for a in war.ants]
+            self.assertEqual(signature(auto), signature(fixed))
 
     def test_defender_or_third_colony_resets_the_entire_hold(self):
         siege = Siege()
@@ -291,7 +301,7 @@ class WarTests(unittest.TestCase):
         self.assertEqual(war.population(0), 3)
 
     def test_seeded_last_stand_reaches_the_counterattack_target(self):
-        war = War(7, strategies=False, adaptive_spawns=False, fortress_layout="compact")
+        war = War(7, starting_ants=24, strategies=False, adaptive_spawns=False, fortress_layout="compact")
         for _ in range(18 * FPS):
             war.step()
         rally = next(event for event in war.rallies if event.team == 1)
@@ -341,7 +351,7 @@ class WarTests(unittest.TestCase):
             self.assertLess(hypot(tx-destination[0], ty-destination[1]), 2)
 
     def test_seeded_tunnel_opens_real_floor_and_ants_use_the_shortcut(self):
-        war = War(60, fortress_layout="compact")
+        war = War(60, starting_ants=24, fortress_layout="compact")
         while not war.tunnel:
             self.assertLess(war.tick, war.tunnel_at + 1)
             war.step()
