@@ -154,7 +154,7 @@ class WarTests(unittest.TestCase):
 
     def test_seeded_open_cave_runs_a_complete_match_without_wall_clipping(self):
         seed = 7
-        war = War(seed, starting_ants=14, lifesteal=0, rally=False, strategies=False)
+        war = War(seed, starting_ants=14, lifesteal=0, rally=False, strategies=False, adaptive_spawns=False)
         was_still_in = False
         for _ in range(53 * FPS):
             if war.finished:
@@ -211,7 +211,7 @@ class WarTests(unittest.TestCase):
         self.assertEqual(war.population(0), 3)
 
     def test_seeded_last_stand_reaches_the_counterattack_target(self):
-        war = War(7, strategies=False)
+        war = War(7, strategies=False, adaptive_spawns=False)
         for _ in range(18 * FPS):
             war.step()
         rally = next(event for event in war.rallies if event.team == 1)
@@ -370,7 +370,7 @@ class WarTests(unittest.TestCase):
             war._spawn_reinforcements()
             war.tick = tick
             war._spawn_reinforcements()
-        self.assertEqual(war.population(0), 2)
+        self.assertEqual(war.population(0), 6)
         self.assertTrue(all(hypot(a.x-camp.center[0], a.y-camp.center[1]) <= camp.radius
                             for a in war.ants if a.colony["id"] == 0))
         self.assertTrue(any(a.colony["id"] == 1 and a.garrison == 0 for a in war.ants))
@@ -385,6 +385,26 @@ class WarTests(unittest.TestCase):
         self.assertNotIn(0, war.leaders())
         self.assertIn(0, war.fallen)
         self.assertEqual(war.population(0), 0)
+
+    def test_reinforcement_batches_taper_using_the_same_population_snapshot(self):
+        war = War(7)
+        home, camp = war.forts[0], war.forts[4]
+        camp.owner = 0
+        raiders = [a for a in war.ants if a.colony["id"] == 0 and not a.guard][:5]
+        war.ants = [a for a in war.ants if a.colony["id"] != 0] + raiders
+        for cycle, expected, population in ((1, 3, 11), (2, 2, 15), (3, 1, 17)):
+            war.tick = SPAWN_INTERVAL * cycle - 1
+            before = war.population(0)
+            war._spawn_reinforcements()
+            self.assertEqual(war.population(0), before)
+            war.tick += 1
+            war._spawn_reinforcements()
+            self.assertEqual(war.population(0), population)
+            self.assertEqual((home.spawned_count, camp.spawned_count), (expected, expected))
+            self.assertEqual(home.next_spawn, war.tick + SPAWN_INTERVAL)
+        self.assertEqual(sum(a.garrison == 0 for a in war.ants), 2)
+        self.assertEqual(sum(a.garrison == 4 for a in war.ants), 2)
+        self.assertTrue(all(war.map.open(a.x, a.y) for a in war.ants))
 
     def test_simultaneous_swap_does_not_eliminate_either_colony(self):
         war = War(2)

@@ -123,7 +123,10 @@ camp uncontested for 1.5
 seconds to claim it and gain four soldiers immediately; two guard it. A rival
 can take it and get its own four. Starting fortresses need a 3-second hold
 and change hands instead of disappearing. Every held site, including a
-captured camp, spawns one more ant every four seconds for its current owner.
+captured camp, spawns reinforcements every four seconds for its current owner.
+A fort sends three ants if the colony has 0–5 alive, two if it has 6–11, and
+one if it has 12 or more. Forts due on the same tick use the same pre-spawn
+population. Camp capture and Last Stand bonuses are unchanged.
 
 A defender, a third colony, or an empty ring resets a capture attempt. The
 ring fills in the attacker's color. Every ant has four health; hits spark and

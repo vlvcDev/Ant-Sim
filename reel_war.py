@@ -1,6 +1,6 @@
 """Ant Arena's seeded, resource-free Last Colony Standing mode."""
 
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from math import cos, hypot, pi, sin
 from random import Random
@@ -22,6 +22,8 @@ CAMP_HOLD = 45
 REINFORCEMENTS = 4
 SPAWN_INTERVAL = 4 * FPS
 SPAWN_FLASH = 13
+LOW_POPULATION = 6
+RECOVERED_POPULATION = 12
 MAX_HP = 4
 LIFESTEAL_CHANCE = .80
 HEAL_FLASH = 11
@@ -93,6 +95,7 @@ class Fortress:
     siege: Siege = field(default_factory=Siege)
     next_spawn: int = SPAWN_INTERVAL
     spawned_at: int = -SPAWN_FLASH
+    spawned_count: int = 1
 
     @property
     def radius(self):
@@ -107,13 +110,14 @@ class War:
     layout = "war"
 
     def __init__(self, seed, *, starting_ants=STARTING_ANTS, lifesteal=LIFESTEAL_CHANCE,
-                 rally=True, strategies=True):
+                 rally=True, strategies=True, adaptive_spawns=True):
         if not MIN_STARTING_ANTS <= starting_ants <= MAX_STARTING_ANTS:
             raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
         if not 0 <= lifesteal <= 1:
             raise ValueError("Lifesteal must be a probability from 0 to 1.")
         self.lifesteal = lifesteal
         self.rally_enabled = rally
+        self.adaptive_spawns = adaptive_spawns
         self.rallies = []
         self.heal_rng = Random(f"ant-arena/war/lifesteal/v1/{seed}")
         self.rng = Random(f"ant-arena/war/v1/{seed}")
@@ -348,6 +352,7 @@ class War:
             fort.owner, fort.siege = winner, Siege()
             fort.next_spawn = self.tick + SPAWN_INTERVAL
             fort.spawned_at = self.tick
+            fort.spawned_count = 1
             if previous is not None:
                 self.scores[winner] += 1
                 self.taken.append((self.tick, winner, previous, index))
@@ -369,10 +374,11 @@ class War:
         if len(remaining) == 2 and self.duel_at is None:
             self.duel_at = self.tick
 
-    def _spawn(self, index, *, guard, rally_target=None):
+    def _spawn(self, index, *, guard, rally_target=None, angle=None):
         fort = self.forts[index]
         x, y = fort.center
-        angle = self.rng.random() * 2*pi
+        if angle is None:
+            angle = self.rng.random() * 2*pi
         radius = 1.35 if guard else fort.radius * .72
         self.ants.append(WarAnt(x + radius*cos(angle), y + radius*sin(angle),
                                 self.nests[fort.owner], guard, angle,
@@ -408,12 +414,24 @@ class War:
                 self._spawn(index, guard=j < 2, rally_target=target if j >= 2 else None)
 
     def _spawn_reinforcements(self):
-        for i, fort in enumerate(self.forts):
-            if fort.owner is None or self.tick < fort.next_spawn:
-                continue
-            guards = sum(ant.garrison == i for ant in self.ants)
-            self._spawn(i, guard=guards < 2)
+        due = [(i, fort) for i, fort in enumerate(self.forts)
+               if fort.owner is not None and self.tick >= fort.next_spawn]
+        if not due:
+            return
+        # All forts due this tick read the same pre-spawn population. The
+        # fort iteration order must not change a team's reinforcement tier.
+        population = Counter(ant.colony["id"] for ant in self.ants)
+        garrisons = Counter(ant.garrison for ant in self.ants)
+        for i, fort in due:
+            batch = 1
+            if self.adaptive_spawns:
+                alive = population[fort.owner]
+                batch += int(alive < RECOVERED_POPULATION) + int(alive < LOW_POPULATION)
+            phase = self.rng.random() * 2*pi
+            for j in range(batch):
+                self._spawn(i, guard=garrisons[i] + j < 2, angle=phase+j*2*pi/batch)
             fort.spawned_at = self.tick
+            fort.spawned_count = batch
             fort.next_spawn = self.tick + SPAWN_INTERVAL
 
     def step(self):

@@ -156,7 +156,7 @@ def fort_mark(surface, fort, teams, tick):
     age = tick - fort.spawned_at
     if 0 <= age < SPAWN_FLASH:
         pg.draw.circle(surface, mix(INK, color, 1-age/SPAWN_FLASH),
-                       (cx, cy), 14 + age, 2)
+                       (cx, cy), 14 + age, 3 if fort.spawned_count > 1 else 2)
     if fort.siege.contested:
         for part in range(4):
             offset = part * np.pi / 2
