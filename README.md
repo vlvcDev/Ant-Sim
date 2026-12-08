@@ -171,8 +171,10 @@ to render every tick at normal speed. This never changes match outcomes.
 python scout_war.py --start 220 --count 88 --workers 4 --json war-seeds.json
 ```
 
-This simulates seeds without rendering, then looks for a winning comeback,
-a final-half-second siege save, and a close last duel. It measures the
+This simulates seeds without rendering, then looks for an underdog
+counterattack, a final-half-second siege save, and a contested last duel.
+A counterattack needs a real fort capture followed by a win or at least
+six seconds of survival. A duel can qualify through parity or a late fort flip. It measures the
 **edited** video length, including the opener and reveal, and tries to pair
 each story across the default 35–45s and 60–75s bands. It favors similar
 fortress layouts and starting counts and never reuses a seed in one slate.

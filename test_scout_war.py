@@ -11,13 +11,13 @@ def match(seed, length, *kinds, score=10, layout="wide", ants=40):
 class TestWarScout(unittest.TestCase):
     def test_pairing_maximizes_number_of_distinct_story_pairs(self):
         matches = [
-            match(1, 42, "comeback", "save", score=15),
-            match(2, 40, "comeback"), match(3, 66, "comeback"),
+            match(1, 42, "counterattack", "save", score=15),
+            match(2, 40, "counterattack"), match(3, 66, "counterattack"),
             match(4, 66, "save"), match(5, 44, "duel"), match(6, 63, "duel"),
         ]
         pairs = select_pairs(matches, (35,45), (60,75))
         self.assertEqual([(kind, a.seed, b.seed) for kind,a,b in pairs],
-                         [("comeback", 2, 3), ("save", 1, 4), ("duel", 5, 6)])
+                         [("counterattack", 2, 3), ("save", 1, 4), ("duel", 5, 6)])
 
     def test_pairing_prefers_comparable_armies_when_story_quality_ties(self):
         a = match(1, 40, "duel", ants=36)

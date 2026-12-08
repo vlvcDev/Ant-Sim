@@ -14,7 +14,7 @@ from reel_timing import FPS, INTRO, REVEAL
 from reel_war import War
 from reel_war_pace import PaceProbe, full_match_frames, playback_ticks
 
-STORIES = ("comeback", "save", "duel")
+STORIES = ("counterattack", "save", "duel")
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,8 @@ class Match:
 def scout(seed, limit=110):
     war = War(seed)
     pace = PaceProbe()
-    pressure, recovery, saves, duels = {}, {}, [], []
+    pressure, recovery, saves, duels, trades = {}, {}, [], [], []
+    out = {}
     previous = 0
     while not war.finished and war.tick < limit * FPS:
         holds = [fort.siege.ticks for fort in war.forts]
@@ -53,13 +54,16 @@ def scout(seed, limit=110):
                               tuple(fort.center)))
 
         if len(war.taken) > previous:
-            for tick, attacker, _, _ in war.taken[previous:]:
+            for tick, attacker, defender, fort in war.taken[previous:]:
                 if attacker in pressure:
-                    moment, ours, theirs = pressure[attacker]
-                    score = 7 + 4*(1 - ours/theirs) + min(theirs, 48)/24
-                    item = (score, tick, moment, ours, theirs)
-                    if attacker not in recovery or item[0] > recovery[attacker][0]:
-                        recovery[attacker] = item
+                    moment, ours, theirs, held = pressure[attacker]
+                    score = 3 + 4*(1-ours/theirs) + min(theirs, 48)/24 + (2-held)
+                    prior = recovery.setdefault(attacker, [])
+                    prior.append((score, tick, moment, ours, theirs, held))
+                if war.duel_at is not None and war.duel_at < tick:
+                    trades.append((tick, attacker, fort))
+                if defender in war.fallen:
+                    out.setdefault(defender, tick)
             previous = len(war.taken)
 
         if war.tick % (FPS//3) or war.tick < 8*FPS:
@@ -71,9 +75,11 @@ def scout(seed, limit=110):
             for team in alive:
                 rival = max((ants[i] for i in alive if i != team), default=0)
                 ours = ants[team]
-                if forts[team] == 1 and rival >= max(8, 2*ours):
-                    if team not in pressure or ours/rival < pressure[team][1]/pressure[team][2]:
-                        pressure[team] = (war.tick, ours, rival)
+                if forts[team] <= 2 and rival >= max(8, 1.5*ours):
+                    value = ours/rival + .15 * (forts[team]-1)
+                    if (team not in pressure or value < (
+                            pressure[team][1]/pressure[team][2] + .15*(pressure[team][3]-1))):
+                        pressure[team] = (war.tick, ours, rival, forts[team])
         if len(alive) == 2:
             a, b = alive
             if min(ants[a], ants[b]) and abs(forts[a]-forts[b]) <= 2:
@@ -90,11 +96,19 @@ def scout(seed, limit=110):
         return round(INTRO + bisect_left(frames, tick)/FPS, 2)
 
     story = {}
-    if winner in recovery:
-        score, capture_tick, underdog_tick, ours, theirs = recovery[winner]
-        story["comeback"] = Beat(round(score, 2), video_time(capture_tick),
-                                 f"Winner had one fort and {ours} ants vs. {theirs} at "
-                                 f"{video_time(underdog_tick):.2f}s, then took a rival fort.")
+    rebounds = []
+    for team, attempts in recovery.items():
+        for score, capture_tick, underdog_tick, ours, theirs, held in attempts:
+            survived = (out.get(team, war.tick) - capture_tick)/FPS
+            if survived >= 6 or team == winner:
+                rebounds.append((score + min(survived, 18)/6 + 3*(team == winner),
+                                 capture_tick, underdog_tick, ours, theirs, held, team, survived))
+    if rebounds:
+        score, tick, underdog, ours, theirs, held, team, survived = max(rebounds)
+        story["counterattack"] = Beat(round(score, 2), video_time(tick),
+            f"{war.teams[team].callsign} had {held} fort{'s' if held != 1 else ''} and "
+            f"{ours} ants vs. {theirs} at {video_time(underdog):.2f}s, took a rival fort, "
+            + ("and won." if team == winner else f"and stayed in another {survived:.0f}s."))
     if saves:
         remaining, tick, center = min(saves)
         story["save"] = Beat(round(12-remaining/2 + min(len(saves),3)*.4,2), video_time(tick),
@@ -106,6 +120,17 @@ def scout(seed, limit=110):
         story["duel"] = Beat(round(score, 2), video_time(tick),
                              f"Last two colonies: {sizes[0]} vs. {sizes[1]} ants, "
                              f"{holdings[0]} vs. {holdings[1]} forts.")
+    else:
+        # A real late reversal is another kind of contested finale, even
+        # if the armies are not equal. Don't pass a routine takedown as one.
+        threats = [(t, a, f) for t,a,f in trades if a != winner and t >= war.tick-22*FPS]
+        if threats:
+            tick, team, fort = max(threats)
+            story["duel"] = Beat(round(6 + min(len(threats),3)*.8,2), video_time(tick),
+                                 f"{war.teams[team].callsign} took fort "
+                                 f"{war.forts[fort].center} in the final duel before the winner took it back."
+                                 if any(t > tick and i == winner and f == fort for t,i,f in trades)
+                                 else f"{war.teams[team].callsign} took a rival fort in the final duel.")
     return Match(seed, INTRO + len(frames)//FPS + REVEAL, war.map.fortress_layout,
                  war.starting_ants, war.teams[winner].callsign, story,
                  video_time(war.tunnel.opened_at) if war.tunnel and war.tunnel.opened_at else None)
