@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="175" viewBox="0 0 168 175">
+  <title>Runner</title>
+  <desc>A long-legged ant with a small wedge-shaped head and narrow thorax.</desc>
+  <g fill="none" stroke="#dc9d54" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round">
+    <path id="left-front" d="M76 67 51 57 37 33 21 25"/>
+    <path id="right-front" d="M91 67 116 49 130 27 148 21"/>
+    <path id="left-middle" d="M77 80 38 74 21 86 10 86"/>
+    <path id="right-middle" d="M91 80 130 73 145 82 158 80"/>
+    <path id="left-rear" d="M77 93 48 109 36 141 21 151"/>
+    <path id="right-rear" d="M92 93 124 112 135 142 152 154"/>
+    <path id="antennae" d="M77 43 70 23 54 13 49 7 M92 43 96 23 111 13 116 6" stroke-width="3.5"/>
+  </g>
+  <g stroke="#101625" stroke-width="2.8" stroke-linejoin="round">
+    <path fill="#805337" d="M79 97 90 97 91 121 78 121Z"/>
+    <path fill="#dc9d54" d="M84 116C96 115 101 127 100 139Q99 156 86 166Q73 158 69 140Q68 123 84 116Z"/>
+    <path fill="#805337" d="M91 119Q104 127 97 148L86 165Q93 145 91 119Z" stroke="none"/>
+    <path fill="#dc9d54" d="M77 60 91 58 97 72 96 91 90 103 80 102 72 90 71 73Z"/>
+    <path fill="#dc9d54" d="M73 48 84 37 96 47 97 56 88 64 80 64 71 56Z"/>
+  </g>
+  <path fill="none" stroke="#f7cf93" stroke-width="2.5" stroke-linecap="round" d="M77 48l7-5 6 4m-11 25 5-4m-4 20 4-2m-7 49 4-7"/>
+  <path fill="none" stroke="#101625" stroke-width="3.4" stroke-linecap="round" d="M73 54l1 1m21-2-1 1"/>
+</svg>

@@ -70,7 +70,10 @@ Each seed rolls a four-team palette and a mix of straight-faced and goofy
 names. A name joins a required prefix, an optional space, and an optional
 postfix: `Spud` + empty + `sworth` gives `Spudsworth`; `Spud` + space +
 `Jr.` gives `Spud Jr.`; an empty ending gives `Spud`. The opener shows
-full names, while the scoreboard uses each ant's unique prefix. Reusing a
+full names, while the scoreboard uses each ant's unique prefix. The four
+opener portraits in `assets/portraits/` are editable SVGs. The renderer swaps
+their base, shadow, and highlight colors to match the roster, then rasterizes
+them with Pygame (no separate SVG tool needed). Reusing a
 seed preserves both the roster and the race.
 
 Change `--seed` for a different lineup, starting positions, and ore layout.

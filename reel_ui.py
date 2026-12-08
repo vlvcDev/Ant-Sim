@@ -7,6 +7,7 @@ from pathlib import Path
 import pygame as p
 
 from reel_art import CELL, FIELD, ORE, nest_icon
+from reel_portraits import ant_portrait
 
 INK = (7, 12, 24)
 PAPER = (255, 243, 211)
@@ -74,83 +75,6 @@ def ticket(s,x,y,w,h,c,fill=INK):
     poly=[(x+6,y),(x+w,y),(x+w,y+h-6),(x+w-6,y+h),(x,y+h),(x,y+6)]
     p.draw.polygon(s,fill,poly)
     p.draw.polygon(s,c,poly,2)
-
-@lru_cache(maxsize=80)
-def ant_portrait(index, c):
-    spr = p.Surface((46, 48), p.SRCALPHA)
-    mid = tuple(int(v*.7) for v in c)
-    dark = tuple(int(v*.48) for v in c)
-    lit = tuple(int(v+(255-v)*.55) for v in c)
-
-    def mirror(path):
-        return [(46-x, y) for x, y in path]
-
-    def limb(path, width, ink):
-        p.draw.lines(spr, INK, False, path, width + 2)
-        p.draw.lines(spr, ink, False, path, width)
-        if width > 1:
-            p.draw.lines(spr, c, False, path, 1)
-
-    # Antennae are narrow and point forward. Three leg pairs fan out
-    # from the thorax, well behind the antennae and ahead of the waist.
-    feeler = [(21,11),(19,6),(16,5),(16,2)]
-    if index == 0:
-        feeler = [(21,11),(19,4),(16,3),(15,0)]
-    for path in (feeler, mirror(feeler)):
-        limb(path, 1, lit)
-
-    legs = (
-        [(20,22),(14,18),(10,17),(6,13)],
-        [(20,25),(12,24),(6,25),(2,24)],
-        [(20,27),(13,30),(10,36),(5,40)],
-    )
-    for path in legs:
-        limb(mirror(path), 2, dark)
-        limb(path, 2, mid)
-
-    # Abdomen profiles are deliberately narrower than the head.
-    bellies = [
-        [(22,33),(24,33),(27,37),(27,41),(24,46),(22,46),(19,42),(19,37)],
-        [(22,33),(24,33),(28,37),(27,42),(24,45),(22,45),(19,42),(18,37)],
-        [(21,33),(25,33),(28,36),(28,41),(25,45),(21,45),(18,41),(18,36)],
-        [(22,33),(24,33),(25,35),(28,38),(25,40),(26,42),(23,46),(20,42),(21,40),(18,38),(21,35)],
-    ]
-    thorax = [(21,19),(25,19),(27,23),(26,27),(24,30),(22,30),(20,27),(19,23)]
-    head = [(20,9),(26,9),(30,12),(30,16),(27,19),(19,19),(16,16),(16,12)]
-    if index == 1:
-        head = [(18,9),(28,9),(32,12),(31,16),(28,19),(18,19),(15,16),(14,12)]
-
-    def segment(points, color):
-        p.draw.polygon(spr, INK, points, 3)
-        p.draw.polygon(spr, color, points)
-        p.draw.polygon(spr, INK, points, 1)
-
-    segment(bellies[index], mid)
-    # The petiole is visibly pinched between separate thorax and abdomen.
-    rect(spr, INK, (21,28,5,7))
-    rect(spr, c, (22,30,3,2))
-    rect(spr, mid, (23,32,1,2))
-    segment(thorax, mid)
-    segment(head, c)
-    line(spr, lit, (21,11),(25,11),1)
-    line(spr, c, (22,22),(24,22),1)
-    for x in (18,27):
-        rect(spr, INK, (x,14,2,2))
-
-    if index == 0:
-        line(spr, lit, (22,36),(22,41),1)
-    elif index == 1:
-        jaw = [(20,13),(16,10),(15,6),(17,4),(19,6),(17,7),(21,10)]
-        for path in (jaw, mirror(jaw)):
-            segment(path, c)
-        line(spr, lit, (21,37),(25,36),1)
-    elif index == 2:
-        line(spr, lit, (20,36),(26,36),1)
-        line(spr, c, (20,39),(26,39),2)
-    else:
-        p.draw.polygon(spr, lit, [(23,35),(25,38),(23,41),(21,38)])
-    return p.transform.scale(spr, (168,175))
-
 
 class ReelUI:
     def __init__(self):
