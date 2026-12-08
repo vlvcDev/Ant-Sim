@@ -159,12 +159,23 @@ class Art:
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
         rock, floor = (40, 54, 77), (15, 28, 44)
+        war = race.layout == "war"
         for y, row in enumerate(race.cave):
             for x, tile in enumerate(row):
                 xx, yy = x * CELL, y * CELL
                 color = mix(INK, rock if tile == 1 else floor, rng.uniform(.67, 1))
                 self.terrain.fill(color, (xx, yy, CELL, CELL))
-                if tile == 1 and y and race.cave[y - 1][x] != 1:
+                if tile == 1 and war:
+                    # A shallow lip keeps tunnel mouths readable at phone size.
+                    for dx, dy, edge in ((0, -1, (xx, yy, CELL, 2)),
+                                         (0, 1, (xx, yy + CELL - 2, CELL, 2)),
+                                         (-1, 0, (xx, yy, 2, CELL)),
+                                         (1, 0, (xx + CELL - 2, yy, 2, CELL))):
+                        nx, ny = x + dx, y + dy
+                        if 0 <= nx < WIDTH and 0 <= ny < HEIGHT and not race.cave[ny][nx]:
+                            rim = mix(color, MUTED, .34 if dy == 1 else .18)
+                            self.terrain.fill(rim, edge)
+                elif tile == 1 and y and race.cave[y - 1][x] != 1:
                     self.terrain.fill(mix(color, MUTED, .19), (xx, yy, CELL, 1))
                 if rng.random() < (.22 if tile == 1 else .10):
                     self.terrain.fill(mix(color, MUTED, rng.uniform(.08, .22)),

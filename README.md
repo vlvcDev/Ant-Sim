@@ -107,8 +107,12 @@ The original desktop simulation still runs with `python main.py`.
 ### Ant War: Last Nest Standing
 
 ```sh
-python render_reel.py --mode war --seed 9 --duration 60 --output ant-war.mp4
+python render_reel.py --mode war --seed 0 --duration 60 --output ant-war.mp4
 ```
+
+Each seed carves a connected cave. Try seeds 0, 2, and 3 for a winding Warren,
+a split Rift, and broad Vaults. Seeds vary the room shapes, tunnel widths, and
+which rooms connect, not just the positions of rocks.
 
 Four equal squads start with 14 ants each and no ore. Ants route around cave
 walls, which block both hits and knockback. Hold a gray territory uncontested

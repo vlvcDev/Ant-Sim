@@ -8,39 +8,104 @@ from reel_layout import HEIGHT, WIDTH
 
 STARTS = ((16, 37), (38, 37), (16, 59), (38, 59))
 CAMP_CENTERS = ((27, 34), (41, 48), (27, 62), (13, 48), (27, 48))
-X_MIN, X_MAX, Y_MIN, Y_MAX = 8.5, 45.5, 28.5, 67.5
+# The nine gameplay sites fit between the reel's top and bottom overlays.
+LEFT, RIGHT, TOP, BOTTOM = 2, WIDTH - 3, 27, 69
+SITES = STARTS + CAMP_CENTERS
+# Clockwise nest-to-camp connections, plus spine and cross-cut candidates.
+RIM = ((0, 4), (4, 1), (1, 5), (5, 3),
+       (3, 6), (6, 2), (2, 7), (7, 0))
+SPOKES = ((4, 8), (5, 8), (6, 8), (7, 8))
+CUTS = ((0, 8), (1, 8), (2, 8), (3, 8),
+        (0, 1), (2, 3), (0, 2), (1, 3))
+# Each family favors different edges, room sizes, and tunnel shapes.
+FAMILIES = {
+    "Warren":   ((1.0, 1.3, 1.5), (1.45, 2.0),  (3.7, 4.8),  (3.3, 5.0), 2),
+    "Rift":     ((1.6, .55, 1.6),  (1.75, 2.35), (4.2, 5.5),  (1.2, 2.7), 3),
+    "Vaults":   ((.65, 1.65, 1.1), (2.1, 2.8),  (5.4, 7.0),  (2.4, 4.3), 4),
+}
+
+
+def _connections(rng, groups, weights, loops):
+    candidates = [(rng.uniform(.35, 1.65) * weight, a, b)
+                  for group, weight in zip(groups, weights)
+                  for a, b in group]
+    parent = list(range(len(SITES)))
+
+    def root(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    selected, spare = [], []
+    for _, a, b in sorted(candidates):
+        ra, rb = root(a), root(b)
+        if ra != rb:
+            parent[ra] = rb
+            selected.append((a, b))
+        else:
+            spare.append((a, b))
+    # A tree guarantees reachability; the extras give alternate approaches.
+    return selected + spare[:loops]
 
 
 class WarMap:
     def __init__(self, seed):
-        rng = Random(f"ant-arena/war-cave/v1/{seed}")
+        rng = Random(f"ant-arena/war-cave/v2/{seed}")
+        self.family = rng.choice(tuple(FAMILIES))
+        weights, width, room, curve, loops = FAMILIES[self.family]
+        # Swap the preferred direction of the Rift so it doesn't always run vertically.
+        if self.family == "Rift":
+            axis = rng.choice((0, 1))
+            # Favor opposite outer camp-to-center spokes along the chosen axis.
+            preferred = (RIM, tuple(edge for edge in SPOKES
+                                    if SITES[edge[0]][axis] == SITES[8][axis]),
+                         CUTS + tuple(edge for edge in SPOKES
+                                      if SITES[edge[0]][axis] != SITES[8][axis]))
+        else:
+            preferred = (RIM, SPOKES, CUTS)
         self.tiles = [[1] * WIDTH for _ in range(HEIGHT)]
         self.routes = {}
-        for y in range(15, 83):
-            fringe = min(8, max(0, 28-y, y-68))
-            left, right = 4 + fringe + rng.randrange(3), 50 - fringe - rng.randrange(3)
-            self.tiles[y][left:right] = [0] * (right-left)
 
-        # Separate adjacent lanes with rough stone islands. Each island is
-        # surrounded by several possible routes, not a single choke point.
-        for cx, cy, w, h in ((27, 40, 3, 3), (21, 48, 3, 3), (33, 48, 3, 3),
-                             (27, 56, 3, 3), (9, 33, 3, 2), (44, 65, 3, 2),
-                             (9, 61, 3, 2), (45, 34, 2, 2)):
-            for y in range(cy-h, cy+h+1):
-                for x in range(cx-w, cx+w+1):
-                    if abs(x-cx)/w + abs(y-cy)/h < rng.uniform(1.04, 1.55):
-                        self.tiles[y][x] = 1
+        # Keep each site usable, then grow off-center lobes into the rock.
+        for i, (x, y) in enumerate(SITES):
+            r = 5.05 if i < len(STARTS) else 3.6
+            self._carve(x, y, r, r)
+            dx, dy = rng.uniform(-2.8, 2.8), rng.uniform(-2.8, 2.8)
+            rx, ry = rng.uniform(*room), rng.uniform(*room)
+            self._carve(x + dx, y + dy, rx, ry, rng)
 
-        # All capture circles and rally spots must be on open floor.
-        for points, radius in ((STARTS, 5.05), (CAMP_CENTERS, 3.5)):
-            for cx, cy in points:
-                for y in range(cy-5, cy+6):
-                    for x in range(cx-5, cx+6):
-                        if hypot(x+.5-cx, y+.5-cy) <= radius:
-                            self.tiles[y][x] = 0
+        for a, b in _connections(rng, preferred, weights, loops):
+            x, y = SITES[a]
+            tx, ty = SITES[b]
+            dx, dy = tx - x, ty - y
+            length = hypot(dx, dy)
+            bend = rng.choice((-1, 1)) * rng.uniform(*curve)
+            points = [(x, y), (x + dx*.44 - dy/length*bend,
+                              y + dy*.44 + dx/length*bend), (tx, ty)]
+            radius = rng.uniform(*width)
+            for (px, py), (qx, qy) in zip(points, points[1:]):
+                steps = ceil(hypot(qx-px, qy-py) * 2)
+                for k in range(steps + 1):
+                    t = k/steps
+                    self._carve(px + (qx-px)*t, py + (qy-py)*t, radius, radius)
+
+        # In rough edges a floor tile can touch the cave only at a corner.
+        # Close those pixels since a four-way route can't use them.
+        connected = self._routes_to(STARTS[0])
+        for y in range(TOP, BOTTOM + 1):
+            for x in range(LEFT, RIGHT + 1):
+                if (x, y) not in connected:
+                    self.tiles[y][x] = 1
+
+    def _carve(self, x, y, rx, ry, rng=None):
+        for row in range(max(TOP, int(y-ry-1)), min(BOTTOM, ceil(y+ry+1)) + 1):
+            for col in range(max(LEFT, int(x-rx-1)), min(RIGHT, ceil(x+rx+1)) + 1):
+                edge = rng.uniform(.86, 1.15) if rng else 1
+                if ((col+.5-x)/rx)**2 + ((row+.5-y)/ry)**2 <= edge:
+                    self.tiles[row][col] = 0
 
     def open(self, x, y):
-        return (X_MIN <= x <= X_MAX and Y_MIN <= y <= Y_MAX
+        return (LEFT <= x < RIGHT + 1 and TOP <= y < BOTTOM + 1
                 and self.tiles[int(y)][int(x)] == 0)
 
     def clear(self, x, y, tx, ty):
