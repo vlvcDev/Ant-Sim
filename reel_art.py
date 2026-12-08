@@ -10,7 +10,8 @@ import pygame as pg
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
-from reel_war import HEALTH_VISIBLE, HIT_FLASH, HOLD_TICKS, MAX_HP, RING_RADIUS, WarAnt
+from reel_war import (CAMP_HOLD, CAMP_RADIUS, HEALTH_VISIBLE, HIT_FLASH, HOLD_TICKS,
+                      MAX_HP, RING_RADIUS, WarAnt)
 
 SIZE = 540, 960
 CELL = SIZE[0] // WIDTH
@@ -127,6 +128,31 @@ def health_pips(surface, ant, age):
         pg.draw.rect(surface, color if i < ant.hp else RIM, (x+5*i, y, 4, 3))
 
 
+def camp_mark(surface, camp, teams):
+    cx, cy = (int(n*CELL) for n in camp.center)
+    radius = round(CAMP_RADIUS*CELL)
+    circle = pg.Rect(cx-radius, cy-radius, radius*2, radius*2)
+    neutral = (158, 174, 192)
+    color = teams[camp.owner].color if camp.owner is not None else neutral
+    pg.draw.circle(surface, mix(INK, color, .21), (cx, cy), radius-2)
+    pg.draw.circle(surface, INK, (cx, cy), radius+2, 6)
+    pg.draw.circle(surface, mix(RIM, color, .65), (cx, cy), radius, 2)
+    if camp.owner is not None:
+        pg.draw.line(surface, color, (cx-6, cy+8), (cx-6,cy-9), 2)
+        pg.draw.polygon(surface, color, ((cx-5,cy-9), (cx+9,cy-9),
+                                        (cx+4,cy-4), (cx+9,cy+1), (cx-5,cy+1)))
+    else:
+        text(surface, "+4", cx, cy-9, 18, neutral, "mono", "center")
+    if camp.siege.contested:
+        for part in range(4):
+            offset = part * np.pi / 2
+            pg.draw.arc(surface, neutral, circle, offset + .19, offset + .9, 3)
+    elif camp.siege.owner is not None:
+        attacker = teams[camp.siege.owner].color
+        sweep = 2 * np.pi * camp.siege.ticks / CAMP_HOLD
+        pg.draw.arc(surface, attacker, circle, np.pi/2, np.pi/2+sweep, 4)
+
+
 class Art:
     def __init__(self, race, seed):
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -164,6 +190,9 @@ class Art:
             draw_site(s, deposit, center, CELL, self.ore_styles[position])
 
         war = race.layout == "war"
+        if war:
+            for camp in race.camps:
+                camp_mark(s, camp, race.teams)
         active = set(race.leaders()) if not war and any(race.scores) else set()
         for nest in race.nests:
             i = nest["id"]

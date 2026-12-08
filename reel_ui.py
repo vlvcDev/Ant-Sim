@@ -98,7 +98,7 @@ class ReelUI:
         txt(s, f"Ant Arena / {mode[race.layout]}", 105, 89, 25, max_width=365)
         bitmap(s, "PICK A", 36, 140, 10)
         bitmap(s, "COLOR", 36, 219, 12)
-        rule = "Hold a rival nest alone for 3s." if race.layout == "war" else "Most ore home wins."
+        rule = "Hold nests 3s. Gray camps give +4." if race.layout == "war" else "Most ore home wins."
         txt(s, rule, 36, 315, 24)
         for i, team in enumerate(race.teams):
             cx = 144 + (i % 2) * 211
@@ -139,16 +139,24 @@ class ReelUI:
         s.blit(self.top_scrim, (0, 0))
         title = "Final duel" if war.duel_at is not None else "Last nest standing"
         color = PAPER
+        events = []
         if war.knockback_breaks:
             tick, defender, _ = war.knockback_breaks[-1]
-            if war.tick - tick < 51:
-                team = war.teams[defender]
-                title, color = f"Siege broken at {team.callsign}", team.color
+            team = war.teams[defender]
+            events.append((tick, f"Siege broken at {team.callsign}", team.color))
+        if war.recruited:
+            tick, owner, _, previous = war.recruited[-1]
+            team = war.teams[owner]
+            label = "flips a camp +4" if previous is not None else "takes a camp +4"
+            events.append((tick, f"{team.callsign} {label}", team.color))
         if war.taken:
             tick, attacker, defender = war.taken[-1]
-            if war.tick - tick < 60 and (not war.knockback_breaks or tick >= war.knockback_breaks[-1][0]):
-                a, b = war.teams[attacker], war.teams[defender]
-                title, color = f"{a.callsign} took {b.callsign}'s nest", a.color
+            a, b = war.teams[attacker], war.teams[defender]
+            events.append((tick, f"{a.callsign} took {b.callsign}'s nest", a.color))
+        if events:
+            tick, label, tint = max(reversed(events), key=lambda event: event[0])
+            if war.tick - tick < 60:
+                title, color = label, tint
         txt(s, title, 30, 64, 30, color, style="Black", max_width=365)
         txt(s, f"{int(elapsed)}s", 472, 67, 27, align="right")
         line(s, (71, 88, 114), (30, 109), (472, 109))
@@ -163,6 +171,10 @@ class ReelUI:
                 tint = team.color if war.recent_loss(i) else PAPER
                 txt(s, str(n), x, 139, 38, tint, style="Black")
                 txt(s, "ants left", x, 184, 18, (160, 179, 202))
+                camps = war.camp_count(i)
+                if camps:
+                    txt(s, f"{camps} camp{'s' if camps != 1 else ''}", x+51, 161, 15,
+                        team.color, max_width=53)
 
     def war_result(self, s, war):
         shade(s, lambda y: max(18, 180 - abs(y-384)*.28))

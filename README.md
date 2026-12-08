@@ -107,10 +107,15 @@ The original desktop simulation still runs with `python main.py`.
 ### Ant War: Last Nest Standing
 
 ```sh
-python render_reel.py --mode war --seed 11 --duration 60 --output ant-war.mp4
+python render_reel.py --mode war --seed 9 --duration 60 --output ant-war.mp4
 ```
 
-Four equal squads start with 14 ants each and no ore or reinforcements. An
+Four equal squads start with 14 ants each and no ore. Ants route around cave
+walls, which block both hits and knockback. Hold a gray territory uncontested
+for 1.5 seconds to claim it and recruit four soldiers on the spot. The
+territory flies its owner's flag, and two of those soldiers stay to guard
+it. A rival can take it the same way and recruit its own four. If a home nest
+falls, its territories go neutral. An
 attacking colony must be the only colony inside a rival nest's ring for
 three consecutive seconds. A defender, a third colony, or an empty ring
 resets the hold. The ring fills in the attacking colony's color. A fallen

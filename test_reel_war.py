@@ -3,7 +3,9 @@ import random
 import unittest
 
 from reel_timing import FPS
-from reel_war import HOLD_TICKS, MAX_HP, RING_RADIUS, STARTING_ANTS, Siege, War
+from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, REINFORCEMENTS, RING_RADIUS,
+                      STARTING_ANTS, Siege, War)
+from reel_war_map import CAMP_CENTERS, STARTS, WarMap
 from render_reel import war_match_length
 
 
@@ -85,17 +87,84 @@ class WarTests(unittest.TestCase):
         self.assertLess(hypot(guard_target[0]-home[0], guard_target[1]-home[1]), .25)
 
     def test_seeded_fast_pilot_reaches_a_final_duel_and_a_winner(self):
-        war = War(11)
+        war = War(9)
         for _ in range(32 * FPS):
             if war.finished:
                 break
             war.step()
+            self.assertTrue(all(war.map.open(a.x, a.y) for a in war.ants))
         self.assertLess(war.first_hit, 5 * FPS)
         self.assertIsNotNone(war.duel_at)
-        self.assertEqual(war.leaders(), (0,))
-        self.assertEqual(war.taken, [(215, 2, 1), (314, 0, 2), (535, 0, 3)])
-        self.assertEqual(war_match_length(11, 53), 19)
-        self.assertEqual(war_match_length(11, 8), 8)
+        self.assertEqual(war.leaders(), (2,))
+        self.assertEqual(len(war.recruited), 6)
+        self.assertEqual(war.recruited[-1][1:], (2, 4, 3))
+        self.assertEqual(len(war.taken), 3)
+        self.assertEqual(war_match_length(9, 53), 26)
+        self.assertEqual(war_match_length(9, 8), 8)
+
+    def test_every_nest_and_camp_has_a_route_on_seeded_caves(self):
+        for seed in range(32):
+            with self.subTest(seed=seed):
+                cave = WarMap(seed)
+                reachable = cave._routes_to(STARTS[0])
+                self.assertTrue(all(point in reachable for point in (*STARTS, *CAMP_CENTERS)))
+                self.assertFalse(cave.clear(16, 37, 38, 46))
+                self.assertTrue(cave.open(*cave.waypoint(16, 37, 38, 46)))
+
+    def test_walls_block_hits_and_knockback(self):
+        war = War(2)
+        a, b = [next(ant for ant in war.ants if ant.colony["id"] == i) for i in (0, 1)]
+        a.x, a.y, a.ready = 25.85, 45.85, 0
+        b.x, b.y, b.ready = 26.42, 46.1, 0
+        for x, y in ((25, 45), (26, 46), (25, 46)):
+            war.cave[y][x] = 0
+        war.cave[45][26] = 1
+        war.ants = [a, b]
+        war._fight()
+        self.assertEqual((a.hp, b.hp), (MAX_HP, MAX_HP))
+        self.assertLess(war.map.shove(25.7, 45.5, .83, 0)[0], 26)
+        self.assertLess(war.map.slide(25.7, 45.5, 26.3, 45.5)[0], 26)
+
+    def test_camp_holds_ownership_and_can_be_taken_by_a_rival(self):
+        war = War(2)
+        camp = war.camps[0]
+        a, b = [next(ant for ant in war.ants if ant.colony["id"] == i) for i in (0, 1)]
+        a.x, a.y = camp.center
+        war.ants = [a, b]
+        for _ in range(CAMP_HOLD - 1):
+            war._camps()
+        self.assertIsNone(camp.owner)
+        b.x, b.y = camp.center
+        war._camps()
+        self.assertTrue(camp.siege.contested)
+        self.assertEqual(camp.siege.ticks, 0)
+        b.x, b.y = war.centers[1]
+        for _ in range(CAMP_HOLD):
+            war._camps()
+        self.assertEqual(camp.owner, 0)
+        self.assertEqual(war.population(0), 1 + REINFORCEMENTS)
+        recruits = [ant for ant in war.ants if ant not in (a, b)]
+        self.assertTrue(all(not ant.guard and war.map.open(ant.x, ant.y) for ant in recruits))
+        self.assertEqual(sum(ant.garrison == 0 for ant in recruits), 2)
+        self.assertEqual(war.camp_count(0), 1)
+        # An empty territory remains owned; it isn't a disappearing pickup.
+        war.ants = [b]
+        for _ in range(CAMP_HOLD * 2):
+            war._camps()
+        self.assertEqual(camp.owner, 0)
+        self.assertEqual(len(war.recruited), 1)
+        b.x, b.y = camp.center
+        for _ in range(CAMP_HOLD):
+            war._camps()
+        self.assertEqual(camp.owner, 1)
+        self.assertEqual(war.camp_count(0), 0)
+        self.assertEqual(war.camp_count(1), 1)
+        self.assertEqual(war.population(1), 1 + REINFORCEMENTS)
+        for _ in range(CAMP_HOLD * 2):
+            war._camps()
+        self.assertEqual(war.population(1), 1 + REINFORCEMENTS)
+        self.assertEqual(len(war.recruited), 2)
+        self.assertEqual(war.recruited[-1][1:], (1, 0, 0))
 
 
 if __name__ == "__main__":
