@@ -61,10 +61,10 @@ with no ants is marked OUT, but any ore it already delivered still counts.
 The scoreboard shows the leader's margin over second place. A bright center
 marks workers carrying ore, and a small counter at the nest marks deliveries.
 When a colony takes the lead after the early scramble, its nest and
-ore-carrying workers get a brief highlight. Deposits use seeded quartz,
-amber, rose, or jade outcrops; smaller shards disappear first as the ore
-runs out. Their color and shape are cosmetic. The last four seconds show
-the result.
+ore-carrying workers get a brief highlight. Deposits use four editable ore
+SVGs in `assets/ore/`: quartz spires, banded amber, rose crystal fans, and
+jade shelves. Outer pieces disappear first as the ore runs out. Their color
+and shape are cosmetic. The last four seconds show the result.
 
 Each seed rolls a four-team palette and a roster inspired by history and
 fantasy, with one or two dry epithets in the lineup. Names join a prefix,

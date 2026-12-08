@@ -109,7 +109,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                         focus_age = frame - focus_frame
                         focus = ((focus_team, 1 - focus_age / FPS)
                                  if live and focus_team is not None and focus_age < FPS else None)
-                        art.cave(canvas, race, frame, show_deliveries=live, lead_focus=focus)
+                        art.cave(canvas, race, show_deliveries=live, lead_focus=focus)
                         if elapsed < 0:
                             ui.opening(canvas, race, INTRO - frame // FPS)
                         elif elapsed >= match:

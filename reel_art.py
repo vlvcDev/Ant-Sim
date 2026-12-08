@@ -122,7 +122,7 @@ class Art:
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 
-    def cave(self, s, race, tick, *, show_deliveries=True, lead_focus=None):
+    def cave(self, s, race, *, show_deliveries=True, lead_focus=None):
         s.blit(self.terrain, FIELD)
         trails = np.zeros((WIDTH, HEIGHT, 3), dtype=np.float32)
         for grid, team in zip(race.maps, race.teams):
@@ -137,7 +137,7 @@ class Art:
             x, y = position
             half_size = deposit["size"] * CELL // 2
             center = FIELD.x + x * CELL + half_size, FIELD.y + y * CELL + half_size
-            draw_site(s, deposit, center, CELL, self.ore_styles[position], tick)
+            draw_site(s, deposit, center, CELL, self.ore_styles[position])
 
         active = set(race.leaders()) if any(race.scores) else set()
         for nest in race.nests:

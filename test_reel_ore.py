@@ -3,7 +3,7 @@ import unittest
 
 import pygame as pg
 
-from reel_ore import MINERALS, _deposit_sprite, shard_count, site_styles
+from reel_ore import MINERALS, _deposit_sprite, _source, shard_count, site_styles
 from reel_race import Race
 
 
@@ -25,6 +25,21 @@ class OreArtTests(unittest.TestCase):
             counts = [shard_count(current, initial) for current in range(initial, -1, -1)]
             self.assertEqual(counts, sorted(counts, reverse=True))
             self.assertEqual((counts[0], counts[-2], counts[-1]), (6, 1, 0))
+
+    def test_each_svg_has_six_removable_layers_and_a_bed(self):
+        for i in range(len(MINERALS)):
+            ids = {layer.get("id") for layer in _source(i)}
+            self.assertIn("bedrock", ids)
+            self.assertTrue({f"shard-{j}" for j in range(1, 7)} <= ids)
+
+    def test_depletion_changes_every_stage_without_growing_the_footprint(self):
+        for i in range(len(MINERALS)):
+            frames = [_deposit_sprite(i, 0, stage, 90) for stage in range(7)]
+            self.assertTrue(all(frame.get_size() == (90, 90) for frame in frames))
+            self.assertEqual(len({pg.image.tobytes(frame, "RGBA") for frame in frames}), 7)
+            areas = [pg.mask.from_surface(frame).count() for frame in frames]
+            self.assertEqual(areas, sorted(areas))
+            self.assertEqual(areas[0], 0)
 
     def test_sprites_have_distinct_shapes_and_palette(self):
         images = [_deposit_sprite(i, 0, 6, 40) for i in range(len(MINERALS))]
