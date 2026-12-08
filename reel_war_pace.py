@@ -35,6 +35,9 @@ class PaceProbe:
                        for events in (war.rallies, war.siege_cues))
                 or tick == OVERTIME_TICK + 1):
             self._protect(tick, 3*FPS//4, FPS)
+        births = getattr(war, "births", ())
+        if births and tick == births[0][0]:
+            self._protect(tick, FPS, FPS)
         if any(fort.owner is not None and fort.hold - FPS//2 <= fort.siege.ticks
                for fort in war.forts):
             self._protect(tick, FPS//3, FPS//3)

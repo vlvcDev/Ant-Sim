@@ -337,12 +337,14 @@ class Art:
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
             color = ant.colony["color"]
-            if isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not ant.guard):
+            if isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not (ant.guard or ant.worker)):
                 pg.draw.polygon(s, INK, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
                 pg.draw.polygon(s, color, ((x, y-5), (x+5, y), (x, y+5), (x-5, y)))
             else:
                 pg.draw.circle(s, INK, (x, y), 5)
                 pg.draw.circle(s, color, (x, y), 4)
+            if isinstance(ant, WarAnt) and ant.worker and ant.cargo:
+                pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
             if isinstance(ant, WorkerAnt) and ant.has_resource:
                 if lead_focus is not None and lead_focus[0] == ant.colony["id"]:
                     pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)

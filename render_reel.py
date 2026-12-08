@@ -21,6 +21,7 @@ import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
 from reel_layout import LAYOUTS
+from reel_hybrid import OreSiege
 from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
 from reel_ui import ReelUI
@@ -87,11 +88,14 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 
 
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
-                     tunnel_ticks=None, playback=None, fortress_layout="auto"):
+                     tunnel_ticks=None, playback=None, fortress_layout="auto", hybrid=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
-    trial = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
+    trial = (OreSiege(seed, fortress_layout=fortress_layout) if hybrid else
+             War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     while not trial.finished:
+        if hybrid and trial.tick >= 150 * FPS:
+            raise ValueError("Ore Siege did not finish in 150 simulation seconds; try another seed.")
         trial.step()
         if probe is not None:
             probe.observe(trial)
@@ -110,17 +114,18 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto"):
     cave = select_palette(seed, theme)
-    if mode not in ("ore", "war"):
+    if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
-    war = mode == "war"
+    hybrid = mode == "ore-siege"
+    war = mode != "ore"
     if war and layout != "auto":
-        raise ValueError("War uses its own arena; omit --layout.")
-    if not war and starting_ants is not None:
+        raise ValueError("Siege modes use their own arena; omit --layout.")
+    if mode != "war" and starting_ants is not None:
         raise ValueError("--starting-ants only applies to Ant War.")
     if not war and realtime:
-        raise ValueError("--real-time only applies to Ant War.")
+        raise ValueError("--real-time only applies to Ant War or Ore Siege.")
     if not war and fortress_layout is not None:
-        raise ValueError("--fortresses only applies to Ant War.")
+        raise ValueError("--fortresses only applies to Ant War or Ore Siege.")
     if fortress_layout is None:
         fortress_layout = "auto"
     if shutil.which("ffmpeg") is None:
@@ -134,7 +139,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     playback = [] if war and not realtime else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
-                                 tunnel_ticks=tunnel_ticks, playback=playback, fortress_layout=fortress_layout)
+                                 tunnel_ticks=tunnel_ticks, playback=playback, fortress_layout=fortress_layout,
+                                 hybrid=hybrid)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -150,7 +156,12 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     pg.init()
     pg.display.set_mode((1, 1))
     try:
-        race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout) if war else Race(seed, layout)
+        if hybrid:
+            race = OreSiege(seed, fortress_layout=fortress_layout)
+        elif war:
+            race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
+        else:
+            race = Race(seed, layout)
         apply_colony_palette(race, seed, cave)
         art = Art(race, seed, cave)
         canvas = pg.Surface(SIZE).convert()
@@ -227,8 +238,8 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("ant-arena.mp4"))
     parser.add_argument("--layout", choices=("auto", *LAYOUTS), default="auto",
                         help="choose an arena layout or let the seed decide")
-    parser.add_argument("--mode", choices=("ore", "war"), default="ore",
-                        help="play an ore race or Last Colony Standing")
+    parser.add_argument("--mode", choices=("ore", "war", "ore-siege"), default="ore",
+                        help="play an ore race, Ant War, or Ore Siege")
     parser.add_argument("--starting-ants", type=int,
                         help=f"fix the War starting size; default rolls {MIN_ROLLED_ANTS}–{MAX_STARTING_ANTS} per colony")
     parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
@@ -248,6 +259,8 @@ def main():
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
              if options.mode == "war" else f"{options.duration}s")
+    if options.mode == "ore-siege":
+        label = "Ore Siege, forts captured"
     print(f"{options.output} (seed {options.seed}, {select_palette(options.seed, options.theme).name}, {label}): " +
           ", ".join(f"{team.name} {score}" for team, score in scores))
 

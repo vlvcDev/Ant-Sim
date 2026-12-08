@@ -76,6 +76,7 @@ class WarAnt:
     recoil_y: float = 0
     rally_target: int | None = None
     opening: OpeningOrder | None = None
+    worker: bool = False
 
 
 @dataclass(frozen=True)
@@ -324,7 +325,7 @@ class War:
     def _fight(self):
         strikes = {}
         for ant in self.ants:
-            if self.tick < ant.ready:
+            if ant.worker or self.tick < ant.ready:
                 continue
             reach = [(hypot(ant.x-enemy.x, ant.y-enemy.y), enemy)
                      for enemy in self.ants if ant.colony is not enemy.colony]
@@ -373,7 +374,7 @@ class War:
             x, y = fort.center
             r = fort.radius
             occupants = {a.colony["id"] for a in self.ants
-                         if hypot(a.x-x, a.y-y) <= r}
+                         if not a.worker and hypot(a.x-x, a.y-y) <= r}
             siege = fort.siege
             previous_attacker, previous_hold = siege.owner, siege.ticks
             winner = siege.update(occupants, fort.owner, fort.hold)

@@ -187,3 +187,18 @@ the slate, and never reuses a seed in one slate.
 You can set the bands with `--short MIN MAX` and `--long MIN MAX`. A seed
 unresolved by the scouting limit is skipped, never rendered as a draw.
 The shortlist includes video timestamps; render any pick with its seed.
+
+### Ore Siege
+
+```sh
+python render_reel.py --mode ore-siege --seed 89 --theme ember --output ore-siege.mp4
+```
+
+Four colonies open with unarmed workers and no warriors. Workers carry single
+shards from nearby veins and turn each delivery into exactly one warrior at
+a held fort. Warriors attack rivals and take forts; ore is not a victory score.
+The last colony with a fort wins. No camps or passive warrior spawns. Veins
+replenish after a short pause, and a surviving colony that loses its entire
+mining crew gets one replacement worker at the next four-second interval.
+If a seed takes more than 150 simulation seconds to resolve, the renderer
+rejects it instead of cutting off the match or naming an artificial winner.

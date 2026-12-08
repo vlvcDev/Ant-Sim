@@ -97,11 +97,14 @@ class ReelUI:
         line(s, PAPER, (36, 105), (91, 105), 4)
         mode = {"scatter": "Scatter Run", "pockets": "Rich Pockets",
                 "motherlode": "Motherlode", "war": "Ant War"}
-        txt(s, f"Ant Arena / {mode[race.layout]}", 105, 89, 25, max_width=365)
+        hybrid = getattr(race, "ore_siege", False)
+        txt(s, f"Ant Arena / {'Ore Siege' if hybrid else mode[race.layout]}", 105, 89, 25, max_width=365)
         bitmap(s, "PICK A", 36, 140, 10)
         bitmap(s, "COLOR", 36, 219, 12)
         rule = "Every held fort spawns ants." if race.layout == "war" else "Most ore home wins."
-        txt(s, rule, 36, 315, 24)
+        if hybrid:
+            rule = "1 ore home = 1 warrior. Last colony wins."
+        txt(s, rule, 36, 315, 24, max_width=464)
         for i, team in enumerate(race.teams):
             cx = 144 + (i % 2) * 211
             top = 345 + (i // 2) * 211
@@ -141,6 +144,9 @@ class ReelUI:
         s.blit(self.top_scrim, (0, 0))
         title = "Final duel" if war.duel_at is not None else "Last colony standing"
         color = PAPER
+        hybrid = getattr(war, "ore_siege", False)
+        if hybrid and not war.taken and war.first_hit is None:
+            title = "Ore funds your army"
         events = []
         if war.knockback_breaks:
             tick, defender, _ = war.knockback_breaks[-1]
@@ -182,10 +188,13 @@ class ReelUI:
             if i in war.fallen:
                 txt(s, "OUT", x, 145, 27, team.color, style="Black")
             else:
-                n = war.population(i)
+                n = war.warriors(i) if hybrid else war.population(i)
                 tint = team.color if war.recent_loss(i) else PAPER
                 txt(s, str(n), x, 139, 38, tint, style="Black", max_width=56)
-                txt(s, "ants left", x, 184, 18, (160, 179, 202))
+                txt(s, "warriors" if hybrid else "ants left", x, 184, 18, (160, 179, 202))
+                if hybrid:
+                    ore_tint = ORE if war.tick-war.last_ore[i] < FPS//2 else (160, 179, 202)
+                    txt(s, f"{war.ore_delivered[i]} ore", x, 207, 15, ore_tint)
                 forts = war.fort_count(i)
                 txt(s, f"{forts} fort{'s' if forts != 1 else ''}", x+60, 161, 15,
                     team.color, max_width=42)
@@ -199,7 +208,10 @@ class ReelUI:
         bitmap(s, winner.callsign.upper(), 32, 219, 10, winner.color)
         bitmap(s, "WINS", 32, 306, 12)
         txt(s, winner.name, 32, 405, 30, winner.color, max_width=442)
-        txt(s, f"{war.population(i)} ants left", 32, 478, 26)
+        if getattr(war, "ore_siege", False):
+            txt(s, f"{war.ore_delivered[i]} ore delivered", 32, 478, 26)
+        else:
+            txt(s, f"{war.population(i)} ants left", 32, 478, 26)
 
     def result(self, s, race):
         leaders = race.leaders()
