@@ -4,6 +4,7 @@ Example: python render_reel.py --seed 30 --output ant-arena-v1.mp4
 """
 
 import argparse
+from dataclasses import replace
 from math import ceil
 import os
 from pathlib import Path
@@ -25,6 +26,7 @@ from reel_race import Race
 from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, MIN_DURATION, REVEAL, match_seconds
 from reel_war import STARTING_ANTS, War
+from reel_war_pace import PaceProbe, playback_ticks
 
 RATE = 44_100
 
@@ -83,22 +85,29 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
 
 
-def war_match_length(seed, *, starting_ants=STARTING_ANTS, siege_cues=None, tunnel_ticks=None):
+def war_match_length(seed, *, starting_ants=STARTING_ANTS, siege_cues=None,
+                     tunnel_ticks=None, playback=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = War(seed, starting_ants=starting_ants)
+    probe = PaceProbe() if playback is not None else None
     while not trial.finished:
         trial.step()
+        if probe is not None:
+            probe.observe(trial)
     if siege_cues is not None:
         siege_cues.extend(trial.siege_cues)
     if tunnel_ticks is not None and trial.tunnel:
         tunnel_ticks.append((trial.tunnel.warned_at, "crack"))
         if trial.tunnel.opened_at is not None:
             tunnel_ticks.append((trial.tunnel.opened_at, "breach"))
-    return max(match_seconds(MIN_DURATION), ceil(trial.tick / FPS) + 1)
+    match = max(match_seconds(MIN_DURATION), ceil(trial.tick / FPS) + 1)
+    if playback is not None:
+        playback.extend(playback_ticks(match * FPS, trial.tick, probe.protected))
+    return match
 
 
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
-           mode="ore", starting_ants=None):
+           mode="ore", starting_ants=None, realtime=False):
     if mode not in ("ore", "war"):
         raise ValueError(f"Unknown mode: {mode!r}")
     war = mode == "war"
@@ -106,6 +115,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("War uses its own arena; omit --layout.")
     if not war and starting_ants is not None:
         raise ValueError("--starting-ants only applies to Ant War.")
+    if not war and realtime:
+        raise ValueError("--real-time only applies to Ant War.")
     if starting_ants is None:
         starting_ants = STARTING_ANTS
     if shutil.which("ffmpeg") is None:
@@ -116,9 +127,19 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise FileExistsError(f"Output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     siege_cues, tunnel_ticks = [], []
+    playback = [] if war and not realtime else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
-                                 tunnel_ticks=tunnel_ticks)
+                                 tunnel_ticks=tunnel_ticks, playback=playback)
+        if playback is not None:
+            # Protected cues are present exactly once in the edit. Translate
+            # their source ticks to the equivalent one-based playback frames.
+            retime = {}
+            for i, tick in enumerate(playback, 1):
+                retime.setdefault(tick, i)
+            siege_cues = [replace(cue, tick=retime[cue.tick]) for cue in siege_cues]
+            tunnel_ticks = [(retime[tick], kind) for tick, kind in tunnel_ticks]
+            match = len(playback) // FPS
         duration = INTRO + match + REVEAL
     else:
         match = match_seconds(duration)
@@ -149,8 +170,16 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                     for frame in range(duration * FPS):
                         elapsed = (frame - INTRO * FPS) / FPS
                         live = 0 <= elapsed < match
+                        battle_elapsed, fast = elapsed, False
                         if live and war:
-                            race.step()
+                            index = frame - INTRO*FPS
+                            tick = index + 1 if playback is None else playback[index]
+                            fast = tick - race.tick > 1 or (
+                                playback is not None and index+1 < len(playback)
+                                and playback[index+1] - tick > 1)
+                            while race.tick < tick:
+                                race.step()
+                            battle_elapsed = (race.tick-1) / FPS
                         elif live:
                             old_lead = race.lead_changes
                             race.step()
@@ -169,7 +198,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 ui.result(canvas, race)
                         else:
                             if war:
-                                ui.war_hud(canvas, race, elapsed)
+                                ui.war_hud(canvas, race, battle_elapsed, fast=fast)
                             else:
                                 ui.hud(canvas, race, elapsed, match)
                             if elapsed < .56:
@@ -199,11 +228,13 @@ def main():
                         help=f"ants per colony in War (default: {STARTING_ANTS})")
     parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
                         help="total seconds for an ore race, including opener and reveal; War plays to a winner")
+    parser.add_argument("--real-time", action="store_true", help="disable quiet-travel speedups in War")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
-                        duration=options.duration, mode=options.mode, starting_ants=options.starting_ants)
+                        duration=options.duration, mode=options.mode, starting_ants=options.starting_ants,
+                        realtime=options.real_time)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = "forts captured" if options.mode == "war" else f"{options.duration}s"

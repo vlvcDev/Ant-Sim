@@ -137,7 +137,7 @@ class ReelUI:
             if i in leaders:
                 line(s, team.color, (x, 214), (x+103, 214), 4)
 
-    def war_hud(self, s, war, elapsed):
+    def war_hud(self, s, war, elapsed, *, fast=False):
         s.blit(self.top_scrim, (0, 0))
         title = "Final duel" if war.duel_at is not None else "Last colony standing"
         color = PAPER
@@ -172,6 +172,8 @@ class ReelUI:
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64, 30, color, style="Black", max_width=353)
         txt(s, clock, 472, 67, 27, ORE if war.overtime else PAPER, align="right")
+        if fast:
+            txt(s, "2×", 472, 36, 18, ORE, align="right", style="Bold")
         line(s, (71, 88, 114), (30, 109), (472, 109))
         for i, team in enumerate(war.teams):
             x = 30 + i * 112

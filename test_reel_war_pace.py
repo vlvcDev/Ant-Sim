@@ -1,0 +1,52 @@
+from types import SimpleNamespace
+import unittest
+
+from reel_timing import FPS
+from reel_war import OVERTIME_TICK
+from reel_war_pace import PaceProbe, playback_ticks
+
+
+class WarPaceTests(unittest.TestCase):
+    def test_quiet_frames_skip_samples_without_skipping_live_events(self):
+        protected = set(range(145, 185))
+        ticks = playback_ticks(360, 315, protected)
+        self.assertLess(len(ticks), 360)
+        self.assertEqual(len(ticks) % FPS, 0)
+        self.assertEqual((ticks[0], ticks[-1]), (1, 360))
+        self.assertTrue(all(0 <= b-a <= 2 for a, b in zip(ticks, ticks[1:])))
+        self.assertIn(2, {b-a for a, b in zip(ticks, ticks[1:])})
+        self.assertEqual([t for t in ticks if 145 <= t < 185], list(range(145,185)))
+        self.assertEqual(ticks[:60], list(range(1, 61)))
+        self.assertTrue(all(t in ticks for t in range(255, 361)))
+
+    def test_dense_action_is_not_edited(self):
+        self.assertEqual(playback_ticks(240, 200, set(range(1,241))), list(range(1,241)))
+
+    def test_probe_preserves_events_and_tunnel_warning_through_dust(self):
+        w = SimpleNamespace(tick=120, hit_marks=[], capture_marks=[], taken=[], recruited=[],
+                            rallies=[], siege_cues=[], forts=[], tunnel=None)
+        p = PaceProbe()
+        p.observe(w)
+        self.assertEqual(p.protected, set())
+        w.hit_marks = [SimpleNamespace(tick=t) for t in (115, 116, 117, 118, 119, 120, 120)]
+        w.capture_marks = [SimpleNamespace(tick=120)]
+        p.observe(w)
+        self.assertTrue(set(range(110, 131)) <= p.protected)
+        w.taken = [(150, 0, 1, 3)]
+        w.tick = 150
+        p.observe(w)
+        self.assertTrue(set(range(150, 181)) <= p.protected)
+        w.tunnel = SimpleNamespace(warned_at=240, opened_at=None)
+        for t in range(240,270):
+            w.tick = t
+            p.observe(w)
+        w.tick = w.tunnel.opened_at = 270
+        p.observe(w)
+        self.assertTrue(set(range(240,316)) <= p.protected)
+        w.tick = OVERTIME_TICK + 1
+        p.observe(w)
+        self.assertTrue(set(range(w.tick - 22, w.tick + 31)) <= p.protected)
+
+
+if __name__ == "__main__":
+    unittest.main()

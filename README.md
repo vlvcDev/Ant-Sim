@@ -156,3 +156,8 @@ full minute of fighting (not counting the opener), overtime turns off
 lifesteal. The match continues without a timer cutoff until only one colony
 holds forts. `--duration` sets the length of ore races only; Ore remains the
 default mode.
+
+Quiet stretches in War play at 2×; heavy fighting, captures, tunnel openings and
+the finish stay at real time. The match clock still shows simulation time,
+and the 2× indicator only appears during faster playback. Use `--real-time`
+to render every tick at normal speed. This never changes match outcomes.
