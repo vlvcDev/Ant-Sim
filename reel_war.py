@@ -22,6 +22,8 @@ REINFORCEMENTS = 4
 SPAWN_INTERVAL = 4 * FPS
 SPAWN_FLASH = 13
 MAX_HP = 4
+LIFESTEAL_CHANCE = .80
+HEAL_FLASH = 11
 HIT_FLASH = 8
 HEALTH_VISIBLE = 34
 
@@ -39,6 +41,7 @@ class WarAnt:
     garrison: int | None = None
     hp: int = MAX_HP
     hit_at: int = -HEALTH_VISIBLE
+    healed_at: int = -HEALTH_VISIBLE
     recoil_x: float = 0
     recoil_y: float = 0
 
@@ -89,9 +92,13 @@ class Fortress:
 class War:
     layout = "war"
 
-    def __init__(self, seed, *, starting_ants=STARTING_ANTS):
+    def __init__(self, seed, *, starting_ants=STARTING_ANTS, lifesteal=LIFESTEAL_CHANCE):
         if not MIN_STARTING_ANTS <= starting_ants <= MAX_STARTING_ANTS:
             raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
+        if not 0 <= lifesteal <= 1:
+            raise ValueError("Lifesteal must be a probability from 0 to 1.")
+        self.lifesteal = lifesteal
+        self.heal_rng = Random(f"ant-arena/war/lifesteal/v1/{seed}")
         self.rng = Random(f"ant-arena/war/v1/{seed}")
         self.teams = make_roster(seed)
         self.food = ()
@@ -269,6 +276,14 @@ class War:
                 victim.x, victim.y = self.map.shove(x, y, .83*dx, .83*dy)
                 victim.recoil_x, victim.recoil_y = .24*dx, .24*dy
                 self.hit_marks.append(Hit(self.tick, (x, y), (victim.x, victim.y), j))
+        # Resolve all damage before lifesteal. A surviving striker can heal
+        # from a landed blow, including a killing blow; dead ants can't revive.
+        if self.lifesteal:
+            for attackers in strikes.values():
+                for ant in attackers:
+                    if 0 < ant.hp < MAX_HP and self.heal_rng.random() < self.lifesteal:
+                        ant.hp += 1
+                        ant.healed_at = self.tick
         self.ants[:] = [ant for ant in self.ants if ant not in dead]
 
     def _capture_forts(self):

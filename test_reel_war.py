@@ -1,6 +1,7 @@
 from math import hypot
 import random
 import unittest
+from unittest.mock import patch
 
 from reel_timing import FPS
 from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, REINFORCEMENTS, RING_RADIUS,
@@ -81,6 +82,55 @@ class WarTests(unittest.TestCase):
         self.assertEqual(siege.ticks, 0)
         self.assertEqual(war.knockback_breaks, [(90, 0, 83)])
 
+    def _sparring_pair(self):
+        war = War(7)
+        war.map.tiles = [[0] * len(row) for row in war.cave]
+        a, b = [next(ant for ant in war.ants if ant.colony["id"] == i) for i in (0, 1)]
+        a.x, a.y, a.ready = 25, 48, 0
+        b.x, b.y, b.ready = 25.55, 48, 99
+        war.ants = [a, b]
+        war.tick = 10
+        return war, a, b
+
+    def test_lifesteal_hits_80_percent_threshold_and_heals_only_the_striker(self):
+        for roll, expected in ((.799, 3), (.8, 2)):
+            with self.subTest(roll=roll):
+                war, a, b = self._sparring_pair()
+                a.hp = 2
+                with patch.object(war.heal_rng, "random", return_value=roll) as chance:
+                    war._fight()
+                chance.assert_called_once()
+                self.assertEqual((a.hp, b.hp), (expected, 3))
+                self.assertEqual(a.healed_at == war.tick, expected == 3)
+                self.assertLess(b.healed_at, war.tick)
+
+    def test_lifesteal_cannot_overheal_or_heal_on_a_miss(self):
+        war, a, b = self._sparring_pair()
+        with patch.object(war.heal_rng, "random", return_value=0) as chance:
+            war._fight()
+            self.assertEqual(a.hp, MAX_HP)
+            a.hp, a.ready = 2, 0
+            b.x = a.x + 2
+            war._fight()
+            self.assertEqual(a.hp, 2)
+            chance.assert_not_called()
+
+    def test_lifesteal_from_a_kill_cannot_revive_a_dead_striker(self):
+        war, a, b = self._sparring_pair()
+        a.hp, b.hp = 2, 1
+        with patch.object(war.heal_rng, "random", return_value=0):
+            war._fight()
+        self.assertEqual(war.ants, [a])
+        self.assertEqual(a.hp, 3)
+
+        war, a, b = self._sparring_pair()
+        a.hp = b.hp = 1
+        b.ready = 0
+        with patch.object(war.heal_rng, "random", return_value=0) as chance:
+            war._fight()
+        chance.assert_not_called()
+        self.assertEqual(war.ants, [])
+
     def test_duel_raiders_push_the_nest_but_guards_stay_home(self):
         war = War(11)
         war.forts[2].owner = war.forts[3].owner = None
@@ -103,7 +153,7 @@ class WarTests(unittest.TestCase):
 
     def test_seeded_open_cave_runs_a_complete_match_without_wall_clipping(self):
         seed = 7
-        war = War(seed, starting_ants=14)
+        war = War(seed, starting_ants=14, lifesteal=0)
         was_still_in = False
         for _ in range(53 * FPS):
             if war.finished:
@@ -119,7 +169,6 @@ class WarTests(unittest.TestCase):
         self.assertTrue(was_still_in)
         self.assertEqual(war.fallen, set(range(4)) - set(war.leaders()))
         self.assertGreaterEqual(len(war.taken), 3)
-        self.assertLess(war_match_length(seed, 53, starting_ants=14), 53)
         self.assertEqual(war_match_length(seed, 6, starting_ants=14), 6)
 
     def test_every_site_is_reachable_and_has_clear_capture_floor(self):

@@ -10,7 +10,7 @@ import pygame as pg
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
-from reel_war import HEALTH_VISIBLE, HIT_FLASH, MAX_HP, SPAWN_FLASH, WarAnt
+from reel_war import HEAL_FLASH, HEALTH_VISIBLE, HIT_FLASH, MAX_HP, SPAWN_FLASH, WarAnt
 
 SIZE = 540, 960
 CELL = SIZE[0] // WIDTH
@@ -118,13 +118,20 @@ def strike_flash(surface, mark, age, teams):
     pg.draw.line(surface, shine, (x-sx, y-sy), (x+sx, y+sy), 2)
 
 
-def health_pips(surface, ant, age):
+def health_pips(surface, ant, age, *, heal_age):
     x, y = int(ant.x*CELL) - 10, int(ant.y*CELL) - 13
     strength = min(1, (HEALTH_VISIBLE - age) / 10)
     color = mix(INK, ant.colony["color"], strength)
     pg.draw.rect(surface, INK, (x-2, y-2, 24, 8))
     for i in range(MAX_HP):
-        pg.draw.rect(surface, color if i < ant.hp else RIM, (x+5*i, y, 4, 3))
+        tint = (174, 255, 214) if heal_age < HEAL_FLASH and i == ant.hp - 1 else color
+        pg.draw.rect(surface, tint if i < ant.hp else RIM, (x+5*i, y, 4, 3))
+    if heal_age < HEAL_FLASH:
+        # A tiny pale plus distinguishes healing from the impact spark.
+        cx, cy = x + 26, y + 1
+        mint = mix(INK, (174, 255, 214), 1 - heal_age/(HEAL_FLASH + 4))
+        pg.draw.line(surface, mint, (cx-2, cy), (cx+2, cy), 2)
+        pg.draw.line(surface, mint, (cx, cy-2), (cx, cy+2), 2)
 
 
 def fort_mark(surface, fort, teams, tick):
@@ -261,9 +268,10 @@ class Art:
                 for mark in race.hit_marks:
                     strike_flash(s, mark, race.tick - mark.tick, race.teams)
                 for ant in race.ants:
-                    age = race.tick - ant.hit_at
-                    if age < HEALTH_VISIBLE and ant.hp < MAX_HP:
-                        health_pips(s, ant, age)
+                    heal_age = race.tick - ant.healed_at
+                    age = min(race.tick - ant.hit_at, heal_age)
+                    if heal_age < HEAL_FLASH or (age < HEALTH_VISIBLE and ant.hp < MAX_HP):
+                        health_pips(s, ant, age, heal_age=heal_age)
             for mark in race.capture_marks:
                 capture_flash(s, mark, race.tick - mark.tick, race.teams)
         for nest in race.nests if show_deliveries and not war else ():
