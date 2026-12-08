@@ -24,7 +24,7 @@ from reel_layout import LAYOUTS
 from reel_race import Race
 from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, MIN_DURATION, REVEAL, match_seconds
-from reel_war import War
+from reel_war import STARTING_ANTS, War
 
 RATE = 44_100
 
@@ -67,9 +67,9 @@ def soundtrack(path, duration=DEFAULT_DURATION):
         wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
 
 
-def war_match_length(seed, maximum):
+def war_match_length(seed, maximum, *, starting_ants=STARTING_ANTS):
     """Find a natural ending before encoding, without changing the replay."""
-    trial = War(seed)
+    trial = War(seed, starting_ants=starting_ants)
     for _ in range(maximum * FPS):
         trial.step()
         if trial.finished:
@@ -77,13 +77,18 @@ def war_match_length(seed, maximum):
     return maximum
 
 
-def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION, mode="ore"):
+def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
+           mode="ore", starting_ants=None):
     match = match_seconds(duration)
     if mode not in ("ore", "war"):
         raise ValueError(f"Unknown mode: {mode!r}")
     war = mode == "war"
     if war and layout != "auto":
         raise ValueError("War uses its own arena; omit --layout.")
+    if not war and starting_ants is not None:
+        raise ValueError("--starting-ants only applies to Ant War.")
+    if starting_ants is None:
+        starting_ants = STARTING_ANTS
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("FFmpeg must be installed and on PATH.")
     if output.suffix.lower() != ".mp4":
@@ -92,12 +97,12 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise FileExistsError(f"Output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     if war:
-        match = war_match_length(seed, match)
+        match = war_match_length(seed, match, starting_ants=starting_ants)
         duration = INTRO + match + REVEAL
     pg.init()
     pg.display.set_mode((1, 1))
     try:
-        race = War(seed) if war else Race(seed, layout)
+        race = War(seed, starting_ants=starting_ants) if war else Race(seed, layout)
         art = Art(race, seed)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
@@ -166,14 +171,16 @@ def main():
     parser.add_argument("--layout", choices=("auto", *LAYOUTS), default="auto",
                         help="choose an arena layout or let the seed decide")
     parser.add_argument("--mode", choices=("ore", "war"), default="ore",
-                        help="play an ore race or Last Nest Standing")
+                        help="play an ore race or Last Colony Standing")
+    parser.add_argument("--starting-ants", type=int,
+                        help=f"ants per colony in War (default: {STARTING_ANTS})")
     parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
                         help="total seconds, or a time cap for war, including opener and reveal")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
-                        duration=options.duration, mode=options.mode)
+                        duration=options.duration, mode=options.mode, starting_ants=options.starting_ants)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = f"up to {options.duration}s, forts captured" if options.mode == "war" else f"{options.duration}s"

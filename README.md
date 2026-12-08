@@ -115,8 +115,11 @@ connected cavern. Both the rock formations and the positions of the four
 fortresses and five camps vary by seed. Sites have clear capture rings
 and no isolated starts.
 
-Four equal squads start with 14 ants each and no ore. Ants route around cave
-walls, which block both hits and knockback. Hold a camp uncontested for 1.5
+Four equal squads start with 24 ants each (96 total) and no ore. Try
+`--starting-ants 14` for the original smaller match or choose a count from
+14 to 32. This only changes the opening squads, not fort production.
+Ants route around cave walls, which block both hits and knockback. Hold a
+camp uncontested for 1.5
 seconds to claim it and gain four soldiers immediately; two guard it. A rival
 can take it and get its own four. Starting fortresses need a 3-second hold
 and change hands instead of disappearing. Every held site, including a

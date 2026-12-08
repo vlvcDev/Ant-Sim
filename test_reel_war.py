@@ -20,6 +20,19 @@ class WarTests(unittest.TestCase):
         self.assertFalse(war.food)
         self.assertEqual(random.getstate(), before)
 
+    def test_swarm_sizes_preserve_four_guards_and_clear_starting_positions(self):
+        for count in (14, 24, 31, 32):
+            with self.subTest(count=count):
+                war = War(7, starting_ants=count)
+                for i in range(4):
+                    ants = [a for a in war.ants if a.colony["id"] == i]
+                    self.assertEqual(len(ants), count)
+                    self.assertEqual(sum(a.guard for a in ants), 4)
+                    self.assertEqual(len({(a.x, a.y) for a in ants}), count)
+                    self.assertTrue(all(war.map.open(a.x, a.y) for a in ants))
+        with self.assertRaisesRegex(ValueError, "Starting ants"):
+            War(7, starting_ants=1000)
+
     def test_defender_or_third_colony_resets_the_entire_hold(self):
         siege = Siege()
         for _ in range(HOLD_TICKS - 1):
@@ -90,7 +103,7 @@ class WarTests(unittest.TestCase):
 
     def test_seeded_open_cave_runs_a_complete_match_without_wall_clipping(self):
         seed = 7
-        war = War(seed)
+        war = War(seed, starting_ants=14)
         was_still_in = False
         for _ in range(53 * FPS):
             if war.finished:
@@ -106,8 +119,8 @@ class WarTests(unittest.TestCase):
         self.assertTrue(was_still_in)
         self.assertEqual(war.fallen, set(range(4)) - set(war.leaders()))
         self.assertGreaterEqual(len(war.taken), 3)
-        self.assertLess(war_match_length(seed, 53), 53)
-        self.assertEqual(war_match_length(seed, 6), 6)
+        self.assertLess(war_match_length(seed, 53, starting_ants=14), 53)
+        self.assertEqual(war_match_length(seed, 6, starting_ants=14), 6)
 
     def test_every_site_is_reachable_and_has_clear_capture_floor(self):
         for seed in range(64):

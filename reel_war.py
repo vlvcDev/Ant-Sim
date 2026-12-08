@@ -12,7 +12,9 @@ from reel_war_map import WarMap
 
 HOLD_TICKS = 3 * FPS
 RING_RADIUS = 3.8
-STARTING_ANTS = 14
+STARTING_ANTS = 24
+MIN_STARTING_ANTS = 14
+MAX_STARTING_ANTS = 32
 GUARDS = 4
 CAMP_RADIUS = 2.7
 CAMP_HOLD = 45
@@ -87,7 +89,9 @@ class Fortress:
 class War:
     layout = "war"
 
-    def __init__(self, seed):
+    def __init__(self, seed, *, starting_ants=STARTING_ANTS):
+        if not MIN_STARTING_ANTS <= starting_ants <= MAX_STARTING_ANTS:
+            raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
         self.rng = Random(f"ant-arena/war/v1/{seed}")
         self.teams = make_roster(seed)
         self.food = ()
@@ -120,10 +124,20 @@ class War:
             nearby = sorted(range(first_camp, len(self.forts)-1), key=lambda k: hypot(
                 x-self.forts[k].center[0], y-self.forts[k].center[1]))[:2]
             self.rng.shuffle(nearby)
-            for unit in range(STARTING_ANTS):
+            raiders = starting_ants - GUARDS
+            for unit in range(starting_ants):
                 guard = unit < GUARDS
-                a = phase + 2 * pi * unit / (GUARDS if guard else STARTING_ANTS - GUARDS)
-                r = 1.35 if guard else 2.9
+                if guard or raiders <= 12:
+                    a = phase + 2 * pi * unit / (GUARDS if guard else raiders)
+                    r = 1.35 if guard else 2.9
+                else:
+                    # Stagger two ranks so the larger swarm starts legibly
+                    # inside the fortress instead of stacking on one ring.
+                    lane = (unit - GUARDS) % 2
+                    slot = (unit - GUARDS) // 2
+                    slots = (raiders + 1 - lane) // 2
+                    a = phase + 2 * pi * (slot + lane * .5) / slots
+                    r = 2.37 if lane == 0 else 3.42
 
                 # Some raiders split off for the nearest camps; the rest
                 # keep the main assault moving toward a rival nest.
