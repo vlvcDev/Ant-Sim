@@ -14,7 +14,14 @@ HOLD_TICKS = 3 * FPS
 RING_RADIUS = 3.8
 STARTING_ANTS = 14
 GUARDS = 4
-STARTS = ((14, 35), (40, 35), (14, 61), (40, 61))
+STARTS = ((16, 37), (38, 37), (16, 59), (38, 59))
+MAX_HP = 4
+HIT_FLASH = 8
+HEALTH_VISIBLE = 34
+
+
+def bound(x, y):
+    return min(45.5, max(8.5, x)), min(66.5, max(29.5, y))
 
 
 @dataclass(eq=False)
@@ -26,7 +33,18 @@ class WarAnt:
     angle: float
     speed: float
     ready: int
-    hp: int = 4
+    hp: int = MAX_HP
+    hit_at: int = -HEALTH_VISIBLE
+    recoil_x: float = 0
+    recoil_y: float = 0
+
+
+@dataclass(frozen=True)
+class Hit:
+    tick: int
+    contact: tuple[float, float]
+    displaced: tuple[float, float]
+    team: int
 
 
 @dataclass
@@ -57,6 +75,10 @@ class War:
         self.tick = 0
         self.scores = [0] * len(self.teams)
         self.capture_marks = deque()
+        self.hit_marks = deque()
+        self.first_hit = None
+        self.knockback_breaks = []
+        self.duel_at = None
         self.last_loss = [-LOSS_FLASH] * len(self.teams)
         self.sieges = [Siege() for _ in self.teams]
         self.fallen = set()
@@ -83,7 +105,7 @@ class War:
                 a = phase + 2 * pi * unit / (GUARDS if guard else STARTING_ANTS - GUARDS)
                 r = 1.35 if guard else 2.9
                 self.ants.append(WarAnt(x + r*cos(a), y + r*sin(a), self.nests[team], guard,
-                                        a, self.rng.uniform(.09, .155), self.rng.randrange(14)))
+                                        a, self.rng.uniform(.14, .215), self.rng.randrange(14)))
         self.targets = {}
         self._choose_targets()
 
@@ -116,7 +138,7 @@ class War:
                 self.targets[team] = min(options, key=lambda other: hypot(
                     x-self.centers[other][0], y-self.centers[other][1]) + self.rng.uniform(0, 17))
 
-    def _movement(self, ant, positions):
+    def _movement(self, ant, positions, duel=False):
         x, y = positions[ant]
         team = ant.colony["id"]
         hx, hy = self.centers[team]
@@ -125,7 +147,13 @@ class War:
                    if enemy.colony is not ant.colony
                    and (not ant.guard or hypot(ex-hx, ey-hy) <= RING_RADIUS + .65)]
         near, rival = min(enemies, default=(float("inf"), None), key=lambda e: e[0])
-        if near < 4.4:
+        pursuit = 4.4
+        if duel and not ant.guard:
+            gx, gy = self.centers[self.targets[team]]
+            # In a final duel, raiders don't peel off to chase stragglers.
+            # They still fight at contact and clear defenders at the ring.
+            pursuit = 3.3 if hypot(x-gx, y-gy) <= RING_RADIUS + 1 else 1.05
+        if near < pursuit:
             tx, ty = positions[rival]
         elif ant.guard:
             tx, ty = hx + 1.6*cos(ant.angle), hy + 1.6*sin(ant.angle)
@@ -144,8 +172,11 @@ class War:
             if 0 < d < .95:
                 vx += (x-ox) / d * (.95-d)
                 vy += (y-oy) / d * (.95-d)
-        pace = ant.speed / max(1, hypot(vx, vy))
-        return (min(45.5, max(8.5, x + vx*pace)), min(66.5, max(29.5, y + vy*pace)))
+        pace = ant.speed * (1.16 if duel and not ant.guard else 1) / max(1, hypot(vx, vy))
+        position = bound(x + vx*pace + ant.recoil_x, y + vy*pace + ant.recoil_y)
+        ant.recoil_x *= .42
+        ant.recoil_y *= .42
+        return position
 
     def _fight(self):
         strikes = {}
@@ -158,16 +189,29 @@ class War:
             if near <= .9:
                 strikes.setdefault(rival, []).append(ant)
                 ant.ready = self.tick + self.rng.randrange(10, 17)
+        if strikes and self.first_hit is None:
+            self.first_hit = self.tick
         dead = set()
+        # Resolve simultaneous hits from the contact positions, not from
+        # iteratively displaced positions.
+        positions = {ant: (ant.x, ant.y) for ant in self.ants}
         for victim, attackers in strikes.items():
             victim.hp -= len(attackers)
+            victim.hit_at = self.tick
+            x, y = positions[victim]
+            attacker = attackers[-1]
+            ax, ay = positions[attacker]
+            i, j = attacker.colony["id"], victim.colony["id"]
             if victim.hp <= 0:
                 dead.add(victim)
-                attacker = attackers[-1]
-                i, j = attacker.colony["id"], victim.colony["id"]
-                self.capture_marks.append(Capture(self.tick, (attacker.x, attacker.y),
-                                                  (victim.x, victim.y), i, j))
+                self.capture_marks.append(Capture(self.tick, (ax, ay), (x, y), i, j))
                 self.last_loss[j] = self.tick
+            else:
+                distance = hypot(x-ax, y-ay)
+                dx, dy = ((x-ax)/distance, (y-ay)/distance) if distance else (cos(victim.angle), sin(victim.angle))
+                victim.x, victim.y = bound(x + .83*dx, y + .83*dy)
+                victim.recoil_x, victim.recoil_y = .24*dx, .24*dy
+                self.hit_marks.append(Hit(self.tick, (x, y), (victim.x, victim.y), j))
         self.ants[:] = [ant for ant in self.ants if ant not in dead]
 
     def _sieges(self):
@@ -176,7 +220,16 @@ class War:
             x, y = self.centers[team]
             occupants = {a.colony["id"] for a in self.ants
                          if hypot(a.x-x, a.y-y) <= RING_RADIUS}
-            winner = self.sieges[team].update(occupants, team)
+            siege = self.sieges[team]
+            previous_attacker, previous_hold = siege.owner, siege.ticks
+            winner = siege.update(occupants, team)
+            if previous_hold >= FPS and previous_attacker not in occupants and any(
+                h.tick == self.tick and h.team == previous_attacker
+                and hypot(h.contact[0]-x, h.contact[1]-y) <= RING_RADIUS
+                and hypot(h.displaced[0]-x, h.displaced[1]-y) > RING_RADIUS
+                for h in reversed(self.hit_marks)
+            ):
+                self.knockback_breaks.append((self.tick, team, previous_hold))
             if winner is not None:
                 completed.append((team, winner))
         # Apply same-tick results together rather than favoring roster order.
@@ -187,15 +240,20 @@ class War:
         if completed:
             self.ants[:] = [ant for ant in self.ants if ant.colony["id"] not in self.fallen]
             self._choose_targets()
+            if len(self.leaders()) == 2 and self.duel_at is None:
+                self.duel_at = self.tick
 
     def step(self):
         self.tick += 1
         while self.capture_marks and self.tick - self.capture_marks[0].tick >= CAPTURE_FLASH:
             self.capture_marks.popleft()
+        while self.hit_marks and self.tick - self.hit_marks[0].tick >= HIT_FLASH:
+            self.hit_marks.popleft()
         if self.finished:
             return
         positions = {a: (a.x, a.y) for a in self.ants}
+        duel = len(self.leaders()) == 2
         for ant in self.ants:
-            ant.x, ant.y = self._movement(ant, positions)
+            ant.x, ant.y = self._movement(ant, positions, duel)
         self._fight()
         self._sieges()

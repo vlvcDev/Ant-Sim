@@ -137,10 +137,16 @@ class ReelUI:
 
     def war_hud(self, s, war, elapsed):
         s.blit(self.top_scrim, (0, 0))
-        title, color = "Last nest standing", PAPER
+        title = "Final duel" if war.duel_at is not None else "Last nest standing"
+        color = PAPER
+        if war.knockback_breaks:
+            tick, defender, _ = war.knockback_breaks[-1]
+            if war.tick - tick < 51:
+                team = war.teams[defender]
+                title, color = f"Siege broken at {team.callsign}", team.color
         if war.taken:
             tick, attacker, defender = war.taken[-1]
-            if war.tick - tick < 72:
+            if war.tick - tick < 60 and (not war.knockback_breaks or tick >= war.knockback_breaks[-1][0]):
                 a, b = war.teams[attacker], war.teams[defender]
                 title, color = f"{a.callsign} took {b.callsign}'s nest", a.color
         txt(s, title, 30, 64, 30, color, style="Black", max_width=365)

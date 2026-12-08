@@ -116,6 +116,11 @@ three consecutive seconds. A defender, a third colony, or an empty ring
 resets the hold. The ring fills in the attacking colony's color. A fallen
 nest is marked OUT and its remaining ants leave the arena.
 
+Every ant starts with four health. Nonlethal hits make a spark and push the
+ant back; pips show its remaining health briefly. A hit can knock the last
+attacker out of a ring and reset its capture timer. When two nests remain,
+raiders hurry straight to the opposing nest while guards still defend home.
+
 The last nest standing wins. If the time cap arrives first, the match
 is a draw. In War, `--duration` is a cap on the full video: a decisive
 game cuts to the winner early. Ore remains the default mode.
