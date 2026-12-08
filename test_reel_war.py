@@ -1,14 +1,18 @@
 from math import hypot
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import random
 import unittest
+import wave
 from unittest.mock import patch
 
 from reel_timing import FPS
-from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, OVERTIME_TICK, RALLY_ANTS, RALLY_HOLD, REINFORCEMENTS, RING_RADIUS,
-                      SPAWN_INTERVAL, STARTING_ANTS, Siege, War)
+from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, OVERTIME_TICK, RALLY_ANTS,
+                      RALLY_HOLD, REINFORCEMENTS, RING_RADIUS, SIEGE_WARNING,
+                      SPAWN_INTERVAL, STARTING_ANTS, Siege, SiegeCue, War)
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP, WarMap
 from reel_war_strategy import COUNTER_WAIT, STRATEGIES
-from render_reel import war_match_length
+from render_reel import soundtrack, war_match_length
 
 
 class WarTests(unittest.TestCase):
@@ -82,6 +86,54 @@ class WarTests(unittest.TestCase):
         war._capture_forts()
         self.assertEqual(siege.ticks, 0)
         self.assertEqual(war.knockback_breaks, [(90, 0, 83)])
+        self.assertEqual(war.siege_cues, [SiegeCue(90, 0, "save")])
+        self.assertEqual(war.forts[0].saved_at, war.tick)
+
+    def test_near_siege_warns_once_and_departure_is_not_a_knockback_save(self):
+        war = War(7)
+        fort = war.forts[0]
+        attacker = next(a for a in war.ants if a.colony["id"] == 1)
+        attacker.x, attacker.y = fort.center
+        war.ants = [attacker]
+        for tick in range(1, HOLD_TICKS):
+            war.tick = tick
+            war._capture_forts()
+        self.assertEqual(war.siege_cues, [SiegeCue(HOLD_TICKS-SIEGE_WARNING, 0, "warning")])
+        self.assertEqual(fort.owner, 0)
+        war.ants = []
+        war.tick += 1
+        war._capture_forts()
+        self.assertEqual(len(war.siege_cues), 1)
+
+    def test_defender_reentering_in_the_final_half_second_creates_a_save(self):
+        war = War(2)
+        fort = war.forts[0]
+        attacker, defender = [next(a for a in war.ants if a.colony["id"] == i) for i in (1, 0)]
+        attacker.x, attacker.y = defender.x, defender.y = fort.center
+        fort.siege.owner, fort.siege.ticks = 1, HOLD_TICKS - 1
+        war.ants = [attacker, defender]
+        war.tick = 100
+        war._capture_forts()
+        self.assertEqual(fort.owner, 0)
+        self.assertTrue(fort.siege.contested)
+        self.assertEqual(fort.saved_at, 100)
+        self.assertEqual(war.siege_cues, [SiegeCue(100, 0, "save")])
+
+    def test_siege_audio_cues_land_on_corresponding_match_frames(self):
+        events = (SiegeCue(60, 0, "warning"), SiegeCue(71, 0, "save"))
+        with TemporaryDirectory() as d:
+            base, mixed = Path(d)/"base.wav", Path(d)/"mixed.wav"
+            soundtrack(base, 15)
+            soundtrack(mixed, 15, siege_cues=events)
+            with wave.open(str(base), "rb") as a, wave.open(str(mixed), "rb") as b:
+                rate = a.getframerate()
+                start = int((3 + (events[0].tick-1)/FPS) * rate)
+                self.assertEqual(a.readframes(start), b.readframes(start))
+                for event in events:
+                    frame = int((3 + (event.tick-1)/FPS) * rate)
+                    a.setpos(frame)
+                    b.setpos(frame)
+                    self.assertNotEqual(a.readframes(rate//10), b.readframes(rate//10))
 
     def _sparring_pair(self):
         war = War(7)

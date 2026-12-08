@@ -29,7 +29,7 @@ from reel_war import STARTING_ANTS, War
 RATE = 44_100
 
 
-def soundtrack(path, duration=DEFAULT_DURATION):
+def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=()):
     """A simple original arcade pulse; no samples or licensed tracks."""
     match = duration - INTRO - REVEAL
     finish = INTRO + match
@@ -57,6 +57,15 @@ def soundtrack(path, duration=DEFAULT_DURATION):
             note(at, 122, .10, .107, slide=-650)
         if step % 4 == 2:
             note(at, 3200, .028, .025, .1, slide=-6500)
+    # A fight step occurs before rendering its frame, so tick 1 is
+    # the first frame after the opener. Mix a single cue per kind per frame.
+    for tick, kind in sorted({(cue.tick, cue.kind) for cue in siege_cues}):
+        at = INTRO + (tick - 1) / FPS
+        if kind == "warning":
+            note(at, 145, .16, .20, .60, slide=-290)
+        elif kind == "save":
+            note(at, 1480, .10, .24, .45, slide=-10300)
+            note(at, 235, .13, .14, slide=-850)
     for i, p in enumerate([440, 554.37, 659.25, 880]):
         note(finish + i * .12, p, .7, .115, .22)
         note(finish + .7 + i * .12, p, .47, .034, .13)
@@ -67,11 +76,13 @@ def soundtrack(path, duration=DEFAULT_DURATION):
         wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
 
 
-def war_match_length(seed, *, starting_ants=STARTING_ANTS):
+def war_match_length(seed, *, starting_ants=STARTING_ANTS, siege_cues=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = War(seed, starting_ants=starting_ants)
     while not trial.finished:
         trial.step()
+    if siege_cues is not None:
+        siege_cues.extend(trial.siege_cues)
     return max(match_seconds(MIN_DURATION), ceil(trial.tick / FPS) + 1)
 
 
@@ -93,8 +104,9 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
+    siege_cues = []
     if war:
-        match = war_match_length(seed, starting_ants=starting_ants)
+        match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues)
         duration = INTRO + match + REVEAL
     else:
         match = match_seconds(duration)
@@ -113,7 +125,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                    f"{SIZE[0]}x{SIZE[1]}", "-framerate", str(FPS), "-i", "pipe:0"]
             if not silent:
                 audio = Path(scratch, "score.wav")
-                soundtrack(audio, duration)
+                soundtrack(audio, duration, siege_cues=siege_cues)
                 cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "128k"]
             cmd += ["-vf", "scale=1080:1920:flags=neighbor", "-c:v", "libx264",
                     "-threads", "3", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",

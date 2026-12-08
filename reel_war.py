@@ -12,6 +12,8 @@ from reel_war_map import WarMap
 from reel_war_strategy import OPENING_TICKS, OpeningOrder, opening_pattern, opening_styles
 
 HOLD_TICKS = 3 * FPS
+SIEGE_WARNING = FPS // 2
+SIEGE_SAVE_FLASH = 12
 RING_RADIUS = 3.8
 STARTING_ANTS = 24
 MIN_STARTING_ANTS = 14
@@ -64,6 +66,13 @@ class Hit:
 
 
 @dataclass(frozen=True)
+class SiegeCue:
+    tick: int
+    fort: int
+    kind: str
+
+
+@dataclass(frozen=True)
 class Rally:
     tick: int
     team: int
@@ -97,6 +106,7 @@ class Fortress:
     next_spawn: int = SPAWN_INTERVAL
     spawned_at: int = -SPAWN_FLASH
     spawned_count: int = 1
+    saved_at: int = -SIEGE_SAVE_FLASH
 
     @property
     def radius(self):
@@ -131,6 +141,7 @@ class War:
         self.hit_marks = deque()
         self.first_hit = None
         self.knockback_breaks = []
+        self.siege_cues = []
         self.duel_at = None
         self.last_loss = [-LOSS_FLASH] * len(self.teams)
         self.fallen = set()
@@ -339,12 +350,25 @@ class War:
             siege = fort.siege
             previous_attacker, previous_hold = siege.owner, siege.ticks
             winner = siege.update(occupants, fort.owner, fort.hold)
-            if (fort.owner is not None and previous_hold >= FPS and previous_attacker not in occupants
-                    and any(h.tick == self.tick and h.team == previous_attacker
-                            and hypot(h.contact[0]-x, h.contact[1]-y) <= r
-                            and hypot(h.displaced[0]-x, h.displaced[1]-y) > r
-                            for h in reversed(self.hit_marks))):
+            if fort.owner is not None and siege.ticks == fort.hold - SIEGE_WARNING:
+                self.siege_cues.append(SiegeCue(self.tick, index, "warning"))
+            knocked_out = (
+                fort.owner is not None and previous_hold >= FPS and previous_attacker not in occupants
+                and any(h.tick == self.tick and h.team == previous_attacker
+                        and hypot(h.contact[0]-x, h.contact[1]-y) <= r
+                        and hypot(h.displaced[0]-x, h.displaced[1]-y) > r
+                        for h in reversed(self.hit_marks)))
+            if knocked_out:
                 self.knockback_breaks.append((self.tick, fort.owner, previous_hold))
+            if (fort.owner is not None and previous_hold >= fort.hold - SIEGE_WARNING
+                    and siege.owner != previous_attacker
+                    and (knocked_out or fort.owner in occupants or any(
+                        c.tick == self.tick and c.attacker_team == fort.owner
+                        and c.victim_team == previous_attacker
+                        and hypot(c.victim[0]-x, c.victim[1]-y) <= r
+                        for c in reversed(self.capture_marks)))):
+                fort.saved_at = self.tick
+                self.siege_cues.append(SiegeCue(self.tick, index, "save"))
             if winner is not None:
                 transfers.append((index, winner))
         if not transfers:

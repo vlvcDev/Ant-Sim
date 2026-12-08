@@ -107,7 +107,7 @@ The original desktop simulation still runs with `python main.py`.
 ### Ant War: Last Colony Standing
 
 ```sh
-python render_reel.py --mode war --seed 6 --output ant-war.mp4
+python render_reel.py --mode war --seed 2 --output ant-war.mp4
 ```
 
 War uses the same cave generator as the ore battles and selects a broad,
@@ -129,7 +129,9 @@ one if it has 12 or more. Forts due on the same tick use the same pre-spawn
 population. Camp capture and Last Stand bonuses are unchanged.
 
 A defender, a third colony, or an empty ring resets a capture attempt. The
-ring fills in the attacker's color. Every ant has four health; hits spark and
+ring fills in the attacker's color. A held fort's ring pulses with a low tick
+in the final half-second before capture. If knockback or a defender breaks
+that hold, the ring snaps dark with a short sound. Every ant has four health; hits spark and
 can knock an attacker out of the ring. When a surviving ant lands a hit, it
 has an 80% chance to heal one health, up to four. A mint plus marks a heal.
 

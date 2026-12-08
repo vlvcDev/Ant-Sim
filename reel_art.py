@@ -10,7 +10,8 @@ import pygame as pg
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
-from reel_war import HEAL_FLASH, HEALTH_VISIBLE, HIT_FLASH, MAX_HP, RALLY_FLASH, SPAWN_FLASH, WarAnt
+from reel_war import (HEAL_FLASH, HEALTH_VISIBLE, HIT_FLASH, MAX_HP, RALLY_FLASH,
+                      SIEGE_SAVE_FLASH, SIEGE_WARNING, SPAWN_FLASH, WarAnt)
 
 SIZE = 540, 960
 CELL = SIZE[0] // WIDTH
@@ -157,6 +158,16 @@ def fort_mark(surface, fort, teams, tick):
     if 0 <= age < SPAWN_FLASH:
         pg.draw.circle(surface, mix(INK, color, 1-age/SPAWN_FLASH),
                        (cx, cy), 14 + age, 3 if fort.spawned_count > 1 else 2)
+    saved = tick - fort.saved_at
+    if 0 <= saved < SIEGE_SAVE_FLASH:
+        # Briefly erase the charged ring, then let the defender's four
+        # small fragments fade. Nothing obscures the ants or moves the camera.
+        pg.draw.circle(surface, INK, (cx, cy), radius + 3, 9)
+        distance = radius + 4 + saved // 2
+        tint = mix(INK, color, 1 - saved/SIEGE_SAVE_FLASH)
+        for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            start = (cx + round(dx * distance*.71), cy + round(dy * distance*.71))
+            pg.draw.line(surface, tint, start, (start[0] + 3*dx, start[1] + 3*dy), 2)
     if fort.siege.contested:
         for part in range(4):
             offset = part * np.pi / 2
@@ -164,7 +175,15 @@ def fort_mark(surface, fort, teams, tick):
     elif fort.siege.owner is not None:
         attacker = teams[fort.siege.owner].color
         sweep = 2 * np.pi * fort.siege.ticks / fort.hold
-        pg.draw.arc(surface, attacker, circle, np.pi/2, np.pi/2+sweep, 4)
+        if fort.owner is not None and fort.hold - fort.siege.ticks <= SIEGE_WARNING:
+            phase = (SIEGE_WARNING - (fort.hold - fort.siege.ticks)) / SIEGE_WARNING
+            weight = .32 + .50 * np.sin(np.pi * phase)**2
+            glow = mix(attacker, WHITE, weight)
+            pg.draw.arc(surface, mix(INK, attacker, .45), circle.inflate(10, 10),
+                        np.pi/2, np.pi/2+sweep, 3)
+            pg.draw.arc(surface, glow, circle, np.pi/2, np.pi/2+sweep, 6)
+        else:
+            pg.draw.arc(surface, attacker, circle, np.pi/2, np.pi/2+sweep, 4)
 
 
 class Art:
