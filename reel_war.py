@@ -9,6 +9,7 @@ from reel_race import CAPTURE_FLASH, Capture, LOSS_FLASH
 from reel_roster import make_roster
 from reel_timing import FPS
 from reel_war_map import WarMap
+from reel_war_strategy import OPENING_TICKS, OpeningOrder, opening_pattern, opening_styles
 
 HOLD_TICKS = 3 * FPS
 RING_RADIUS = 3.8
@@ -48,6 +49,7 @@ class WarAnt:
     recoil_x: float = 0
     recoil_y: float = 0
     rally_target: int | None = None
+    opening: OpeningOrder | None = None
 
 
 @dataclass(frozen=True)
@@ -105,7 +107,7 @@ class War:
     layout = "war"
 
     def __init__(self, seed, *, starting_ants=STARTING_ANTS, lifesteal=LIFESTEAL_CHANCE,
-                 rally=True):
+                 rally=True, strategies=True):
         if not MIN_STARTING_ANTS <= starting_ants <= MAX_STARTING_ANTS:
             raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
         if not 0 <= lifesteal <= 1:
@@ -170,6 +172,13 @@ class War:
                                         camp, garrison=team if guard else None))
         self.targets = {}
         self._choose_targets()
+        self.opening_styles = opening_styles(seed, len(self.teams)) if strategies else ()
+        for team, style in enumerate(self.opening_styles):
+            pattern = opening_pattern(style, self.map, self.forts, team, self.targets[team])
+            raiders = (a for a in self.ants if a.colony["id"] == team and not a.guard)
+            for slot, ant in enumerate(raiders):
+                ant.opening = pattern[slot % len(pattern)]
+                ant.camp_target = None
 
     @property
     def finished(self):
@@ -208,10 +217,15 @@ class War:
         x, y = positions[ant]
         team = ant.colony["id"]
         home = self.forts[ant.garrison] if ant.garrison is not None else None
+        order = ant.opening
+        opening = (order is not None and self.tick < OPENING_TICKS
+                   and self.forts[order.target].owner != team)
+        if opening and self.tick < order.wait and self.forts[team].owner == team:
+            home = self.forts[team]
         defending = home is not None and home.owner == team
         rally = (ant.rally_target is not None
                  and self.forts[ant.rally_target].owner not in (None, team))
-        target = ant.rally_target if rally else self.targets[team]
+        target = ant.rally_target if rally else order.target if opening else self.targets[team]
         goal = self.forts[target].center
         hx, hy = home.center if defending else goal
         patrol = home.radius + .55 if defending else 0
@@ -220,9 +234,9 @@ class War:
                    if enemy.colony is not ant.colony
                    and (not defending or hypot(ex-hx, ey-hy) <= patrol)]
         pursuit = 4.4
-        if (duel or rally) and not defending:
+        if (duel or rally or opening) and not defending:
             gx, gy = goal
-            # In a final duel, raiders don't peel off to chase stragglers.
+            # Squads on an opening order or rally stay focused like duel raiders.
             # They still fight at contact and clear defenders at the ring.
             pursuit = 3.3 if hypot(x-gx, y-gy) <= RING_RADIUS + 1 else 1.05
         visible = [(dist, enemy) for dist, enemy in enemies
@@ -232,7 +246,7 @@ class War:
             tx, ty = positions[rival]
         elif defending:
             tx, ty = hx + 1.35*cos(ant.angle), hy + 1.35*sin(ant.angle)
-        elif (not duel and not rally and ant.camp_target is not None
+        elif (not duel and not rally and not opening and ant.camp_target is not None
               and self.forts[ant.camp_target].owner != team):
             tx, ty = self.forts[ant.camp_target].center
             tx, ty = tx + 1.25*cos(ant.angle), ty + 1.25*sin(ant.angle)
@@ -349,6 +363,8 @@ class War:
                 ant.garrison, ant.guard = None, False
             if ant.rally_target is not None and self.forts[ant.rally_target].owner == ant.colony["id"]:
                 ant.rally_target = None
+            if ant.opening and self.forts[ant.opening.target].owner == ant.colony["id"]:
+                ant.opening = None
         self._choose_targets()
         if len(remaining) == 2 and self.duel_at is None:
             self.duel_at = self.tick

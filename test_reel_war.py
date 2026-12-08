@@ -7,6 +7,7 @@ from reel_timing import FPS
 from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, RALLY_ANTS, RALLY_HOLD, REINFORCEMENTS, RING_RADIUS,
                       SPAWN_INTERVAL, STARTING_ANTS, Siege, War)
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP, WarMap
+from reel_war_strategy import COUNTER_WAIT, STRATEGIES
 from render_reel import war_match_length
 
 
@@ -132,7 +133,7 @@ class WarTests(unittest.TestCase):
         self.assertEqual(war.ants, [])
 
     def test_duel_raiders_push_the_nest_but_guards_stay_home(self):
-        war = War(11)
+        war = War(11, strategies=False)
         war.forts[2].owner = war.forts[3].owner = None
         war._choose_targets()
         raider = next(a for a in war.ants if a.colony["id"] == 0 and not a.guard)
@@ -153,7 +154,7 @@ class WarTests(unittest.TestCase):
 
     def test_seeded_open_cave_runs_a_complete_match_without_wall_clipping(self):
         seed = 7
-        war = War(seed, starting_ants=14, lifesteal=0, rally=False)
+        war = War(seed, starting_ants=14, lifesteal=0, rally=False, strategies=False)
         was_still_in = False
         for _ in range(53 * FPS):
             if war.finished:
@@ -210,7 +211,7 @@ class WarTests(unittest.TestCase):
         self.assertEqual(war.population(0), 3)
 
     def test_seeded_last_stand_reaches_the_counterattack_target(self):
-        war = War(7)
+        war = War(7, strategies=False)
         for _ in range(18 * FPS):
             war.step()
         rally = next(event for event in war.rallies if event.team == 1)
@@ -218,6 +219,46 @@ class WarTests(unittest.TestCase):
                             for t, a, _, f in war.taken))
         self.assertGreater(war.fort_count(rally.team), 1)
         self.assertNotIn(rally.team, war.fallen)
+
+    def test_seeded_openings_change_by_seed_and_send_squads_to_different_sites(self):
+        styles = set()
+        for seed in range(10):
+            war = War(seed)
+            self.assertEqual(len(set(war.opening_styles)), len(war.teams))
+            styles.add(war.opening_styles)
+            for team, style in enumerate(war.opening_styles):
+                ants = [a for a in war.ants if a.colony["id"] == team]
+                orders = [a.opening for a in ants if not a.guard]
+                self.assertTrue(all(a.opening is None for a in ants if a.guard))
+                targets = {o.target for o in orders}
+                self.assertGreaterEqual(len(targets), 2)
+                self.assertNotIn(team, targets)
+                for i in targets:
+                    self.assertTrue(war.map.path(war.centers[team], war.forts[i].center))
+                if style == "camps":
+                    self.assertEqual(len(targets), 3)
+                    self.assertTrue(all(not war.forts[i].home for i in targets))
+                if style == "two_fronts":
+                    self.assertTrue(all(war.forts[i].home for i in targets))
+        self.assertGreater(len(styles), 2)
+        self.assertEqual(set().union(*styles), set(STRATEGIES))
+        self.assertEqual(War(7).opening_styles, War(7).opening_styles)
+
+    def test_delayed_counter_waits_at_home_then_advances(self):
+        war = next(w for seed in range(10) if "counter" in (w := War(seed)).opening_styles)
+        team = war.opening_styles.index("counter")
+        ant = next(a for a in war.ants if a.colony["id"] == team and a.opening and a.opening.wait)
+        home = war.centers[team]
+        destination = war.forts[ant.opening.target].center
+        with patch.object(war.map, "waypoint", wraps=war.map.waypoint) as waypoint:
+            war.tick = COUNTER_WAIT - 1
+            war._movement(ant, {ant: home})
+            tx, ty = waypoint.call_args.args[2:]
+            self.assertLess(hypot(tx-home[0], ty-home[1]), 2)
+            war.tick += 1
+            war._movement(ant, {ant: home})
+            tx, ty = waypoint.call_args.args[2:]
+            self.assertLess(hypot(tx-destination[0], ty-destination[1]), 2)
 
     def test_every_site_is_reachable_and_has_clear_capture_floor(self):
         for seed in range(64):
