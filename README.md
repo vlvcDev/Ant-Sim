@@ -164,3 +164,18 @@ Quiet stretches in War play at 2×; heavy fighting, captures, tunnel openings an
 the finish stay at real time. The match clock still shows simulation time,
 and the 2× indicator only appears during faster playback. Use `--real-time`
 to render every tick at normal speed. This never changes match outcomes.
+
+#### Scout seeds before rendering
+
+```sh
+python scout_war.py --start 220 --count 88 --workers 4 --json war-seeds.json
+```
+
+This simulates seeds without rendering, then looks for a winning comeback,
+a final-half-second siege save, and a close last duel. It measures the
+**edited** video length, including the opener and reveal, and tries to pair
+each story across the default 35–45s and 60–75s bands. It favors similar
+fortress layouts and starting counts and never reuses a seed in one slate.
+You can set the bands with `--short MIN MAX` and `--long MIN MAX`. A seed
+unresolved by the scouting limit is skipped, never rendered as a draw.
+The shortlist includes video timestamps; render any pick with its seed.

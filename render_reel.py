@@ -5,7 +5,6 @@ Example: python render_reel.py --seed 30 --output ant-arena-v1.mp4
 
 import argparse
 from dataclasses import replace
-from math import ceil
 import os
 from pathlib import Path
 import shutil
@@ -24,10 +23,10 @@ from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
 from reel_layout import LAYOUTS
 from reel_race import Race
 from reel_ui import ReelUI
-from reel_timing import DEFAULT_DURATION, FPS, INTRO, MIN_DURATION, REVEAL, match_seconds
+from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
 from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
 from reel_war_map import FORTRESS_LAYOUTS
-from reel_war_pace import PaceProbe, playback_ticks
+from reel_war_pace import PaceProbe, full_match_frames, playback_ticks
 
 RATE = 44_100
 
@@ -101,10 +100,10 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         tunnel_ticks.append((trial.tunnel.warned_at, "crack"))
         if trial.tunnel.opened_at is not None:
             tunnel_ticks.append((trial.tunnel.opened_at, "breach"))
-    match = max(match_seconds(MIN_DURATION), ceil(trial.tick / FPS) + 1)
+    total_frames = full_match_frames(trial.tick)
     if playback is not None:
-        playback.extend(playback_ticks(match * FPS, trial.tick, probe.protected))
-    return match
+        playback.extend(playback_ticks(total_frames, trial.tick, probe.protected))
+    return total_frames // FPS
 
 
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,

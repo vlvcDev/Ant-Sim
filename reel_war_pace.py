@@ -1,12 +1,17 @@
 """Playback-only acceleration for low-action stretches of Ant War."""
 
 from itertools import groupby
+from math import ceil
 
-from reel_timing import FPS
+from reel_timing import FPS, MIN_DURATION, match_seconds
 from reel_war import OVERTIME_TICK
 from reel_war_tunnel import DUST_TICKS
 
 MIN_FAST_GAP = FPS
+
+
+def full_match_frames(finish_tick):
+    return max(match_seconds(MIN_DURATION), ceil(finish_tick/FPS) + 1) * FPS
 
 
 class PaceProbe:
