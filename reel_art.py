@@ -10,7 +10,7 @@ import pygame as pg
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
-from reel_war import HEAL_FLASH, HEALTH_VISIBLE, HIT_FLASH, MAX_HP, SPAWN_FLASH, WarAnt
+from reel_war import HEAL_FLASH, HEALTH_VISIBLE, HIT_FLASH, MAX_HP, RALLY_FLASH, SPAWN_FLASH, WarAnt
 
 SIZE = 540, 960
 CELL = SIZE[0] // WIDTH
@@ -218,6 +218,14 @@ class Art:
         if war:
             for fort in race.forts:
                 fort_mark(s, fort, race.teams, race.tick)
+            for rally in race.rallies:
+                age = race.tick - rally.tick
+                if 0 <= age < RALLY_FLASH:
+                    fort = race.forts[rally.fort]
+                    center = tuple(int(n*CELL) for n in fort.center)
+                    radius = round(fort.radius*CELL) + 4 + age//2
+                    color = mix(INK, race.teams[rally.team].color, 1-age/RALLY_FLASH)
+                    pg.draw.circle(s, color, center, radius, 3)
         active = set(race.leaders()) if not war and any(race.scores) else set()
         for nest in (() if war else race.nests):
             i = nest["id"]

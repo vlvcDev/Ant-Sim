@@ -24,6 +24,9 @@ SPAWN_FLASH = 13
 MAX_HP = 4
 LIFESTEAL_CHANCE = .80
 HEAL_FLASH = 11
+RALLY_HOLD = FPS // 2
+RALLY_ANTS = 6
+RALLY_FLASH = FPS
 HIT_FLASH = 8
 HEALTH_VISIBLE = 34
 
@@ -44,6 +47,7 @@ class WarAnt:
     healed_at: int = -HEALTH_VISIBLE
     recoil_x: float = 0
     recoil_y: float = 0
+    rally_target: int | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,14 @@ class Hit:
     contact: tuple[float, float]
     displaced: tuple[float, float]
     team: int
+
+
+@dataclass(frozen=True)
+class Rally:
+    tick: int
+    team: int
+    fort: int
+    target: int
 
 
 @dataclass
@@ -92,12 +104,15 @@ class Fortress:
 class War:
     layout = "war"
 
-    def __init__(self, seed, *, starting_ants=STARTING_ANTS, lifesteal=LIFESTEAL_CHANCE):
+    def __init__(self, seed, *, starting_ants=STARTING_ANTS, lifesteal=LIFESTEAL_CHANCE,
+                 rally=True):
         if not MIN_STARTING_ANTS <= starting_ants <= MAX_STARTING_ANTS:
             raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
         if not 0 <= lifesteal <= 1:
             raise ValueError("Lifesteal must be a probability from 0 to 1.")
         self.lifesteal = lifesteal
+        self.rally_enabled = rally
+        self.rallies = []
         self.heal_rng = Random(f"ant-arena/war/lifesteal/v1/{seed}")
         self.rng = Random(f"ant-arena/war/v1/{seed}")
         self.teams = make_roster(seed)
@@ -194,7 +209,10 @@ class War:
         team = ant.colony["id"]
         home = self.forts[ant.garrison] if ant.garrison is not None else None
         defending = home is not None and home.owner == team
-        goal = self.forts[self.targets[team]].center
+        rally = (ant.rally_target is not None
+                 and self.forts[ant.rally_target].owner not in (None, team))
+        target = ant.rally_target if rally else self.targets[team]
+        goal = self.forts[target].center
         hx, hy = home.center if defending else goal
         patrol = home.radius + .55 if defending else 0
         enemies = [(hypot(x-ex, y-ey), enemy)
@@ -202,7 +220,7 @@ class War:
                    if enemy.colony is not ant.colony
                    and (not defending or hypot(ex-hx, ey-hy) <= patrol)]
         pursuit = 4.4
-        if duel and not defending:
+        if (duel or rally) and not defending:
             gx, gy = goal
             # In a final duel, raiders don't peel off to chase stragglers.
             # They still fight at contact and clear defenders at the ring.
@@ -214,7 +232,7 @@ class War:
             tx, ty = positions[rival]
         elif defending:
             tx, ty = hx + 1.35*cos(ant.angle), hy + 1.35*sin(ant.angle)
-        elif (not duel and ant.camp_target is not None
+        elif (not duel and not rally and ant.camp_target is not None
               and self.forts[ant.camp_target].owner != team):
             tx, ty = self.forts[ant.camp_target].center
             tx, ty = tx + 1.25*cos(ant.angle), ty + 1.25*sin(ant.angle)
@@ -329,11 +347,13 @@ class War:
         for ant in self.ants:
             if ant.garrison is not None and self.forts[ant.garrison].owner != ant.colony["id"]:
                 ant.garrison, ant.guard = None, False
+            if ant.rally_target is not None and self.forts[ant.rally_target].owner == ant.colony["id"]:
+                ant.rally_target = None
         self._choose_targets()
         if len(remaining) == 2 and self.duel_at is None:
             self.duel_at = self.tick
 
-    def _spawn(self, index, *, guard):
+    def _spawn(self, index, *, guard, rally_target=None):
         fort = self.forts[index]
         x, y = fort.center
         angle = self.rng.random() * 2*pi
@@ -341,7 +361,35 @@ class War:
         self.ants.append(WarAnt(x + radius*cos(angle), y + radius*sin(angle),
                                 self.nests[fort.owner], guard, angle,
                                 self.rng.uniform(.14, .215), self.tick + 10,
-                                garrison=index if guard else None))
+                                garrison=index if guard else None, rally_target=rally_target))
+
+    def _last_stands(self):
+        if not self.rally_enabled:
+            return
+        candidates = [(i, fort) for i, fort in enumerate(self.forts)
+                      if fort.owner is not None and fort.siege.ticks >= RALLY_HOLD
+                      and fort.siege.owner is not None]
+        if not candidates:
+            return
+        spent = {event.team for event in self.rallies}
+        alive = self.leaders()
+        population = dict.fromkeys(alive, 0)
+        for ant in self.ants:
+            population[ant.colony["id"]] += 1
+        # Use a snapshot so one rally cannot make a simultaneous rival eligible.
+        for index, fort in candidates:
+            team = fort.owner
+            if team in spent or self.fort_count(team) != 1:
+                continue
+            lead = max(population[i] for i in alive if i != team)
+            if lead < 2 * max(1, population[team]):
+                continue
+            rivals = [i for i, other in enumerate(self.forts)
+                      if other.owner not in (None, team)]
+            target = min(rivals, key=lambda i: self.map.path_length(fort.center, self.forts[i].center))
+            self.rallies.append(Rally(self.tick, team, index, target))
+            for j in range(RALLY_ANTS):
+                self._spawn(index, guard=j < 2, rally_target=target if j >= 2 else None)
 
     def _spawn_reinforcements(self):
         for i, fort in enumerate(self.forts):
@@ -367,4 +415,5 @@ class War:
         self._fight()
         self._capture_forts()
         if not self.finished:
+            self._last_stands()
             self._spawn_reinforcements()

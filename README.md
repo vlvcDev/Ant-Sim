@@ -107,7 +107,7 @@ The original desktop simulation still runs with `python main.py`.
 ### Ant War: Last Colony Standing
 
 ```sh
-python render_reel.py --mode war --seed 17 --duration 60 --output ant-war.mp4
+python render_reel.py --mode war --seed 7 --duration 60 --output ant-war.mp4
 ```
 
 War uses the same cave generator as the ore battles and selects a broad,
@@ -129,6 +129,11 @@ A defender, a third colony, or an empty ring resets a capture attempt. The
 ring fills in the attacker's color. Every ant has four health; hits spark and
 can knock an attacker out of the ring. When a surviving ant lands a hit, it
 has an 80% chance to heal one health, up to four. A mint plus marks a heal.
+
+**Last Stand:** Once per colony, if its only fort is under capture pressure
+and the largest rival has at least twice as many ants, six ants rally.
+Two defend the fort and four attack the nearest enemy fort by walking
+distance. This does not change the fort's regular spawn timer.
 
 A colony only goes OUT after losing **all** its forts. It can lose its
 starting fort, keep spawning from another, and take forts back. When two

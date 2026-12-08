@@ -8,6 +8,7 @@ import pygame as p
 
 from reel_art import CELL, FIELD, ORE, nest_icon
 from reel_portraits import ant_portrait
+from reel_war import RALLY_ANTS
 
 INK = (7, 12, 24)
 PAPER = (255, 243, 211)
@@ -162,6 +163,9 @@ class ReelUI:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:
                 title, color = label, tint
+        if war.rallies and war.tick - war.rallies[-1].tick < 50:
+            team = war.teams[war.rallies[-1].team]
+            title, color = f"{team.callsign}: LAST STAND +{RALLY_ANTS}", team.color
         txt(s, title, 30, 64, 30, color, style="Black", max_width=365)
         txt(s, f"{int(elapsed)}s", 472, 67, 27, align="right")
         line(s, (71, 88, 114), (30, 109), (472, 109))

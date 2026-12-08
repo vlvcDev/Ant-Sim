@@ -155,6 +155,17 @@ class WarMap:
             self.routes[goal] = next_cell
         return self.routes[goal]
 
+    def path_length(self, start, goal):
+        """Walking distance in tiles for strategically ranking fortress targets."""
+        parent = self._routes_to(goal)
+        cell, steps = start, 0
+        if cell not in parent:
+            return float("inf")
+        while cell != goal:
+            cell = parent[cell]
+            steps += 1
+        return steps
+
     def waypoint(self, x, y, tx, ty):
         if self.clear(x, y, tx, ty):
             return tx, ty

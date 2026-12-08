@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from reel_timing import FPS
-from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, REINFORCEMENTS, RING_RADIUS,
+from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, RALLY_ANTS, RALLY_HOLD, REINFORCEMENTS, RING_RADIUS,
                       SPAWN_INTERVAL, STARTING_ANTS, Siege, War)
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP, WarMap
 from render_reel import war_match_length
@@ -153,7 +153,7 @@ class WarTests(unittest.TestCase):
 
     def test_seeded_open_cave_runs_a_complete_match_without_wall_clipping(self):
         seed = 7
-        war = War(seed, starting_ants=14, lifesteal=0)
+        war = War(seed, starting_ants=14, lifesteal=0, rally=False)
         was_still_in = False
         for _ in range(53 * FPS):
             if war.finished:
@@ -170,6 +170,54 @@ class WarTests(unittest.TestCase):
         self.assertEqual(war.fallen, set(range(4)) - set(war.leaders()))
         self.assertGreaterEqual(len(war.taken), 3)
         self.assertEqual(war_match_length(seed, 6, starting_ants=14), 6)
+
+    def test_last_stand_is_once_and_sends_two_guards_and_four_raiders(self):
+        war = War(7)
+        first = [a for a in war.ants if a.colony["id"] == 0][:3]
+        rival = [a for a in war.ants if a.colony["id"] == 1][:6]
+        war.ants = first + rival[:5]
+        fort = war.forts[0]
+        fort.siege.owner = 1
+        fort.siege.ticks = RALLY_HOLD
+        war._last_stands()
+        self.assertFalse(war.rallies)  # 5 vs 3 isn't enough.
+        war.ants.append(rival[-1])
+        fort.siege.ticks -= 1
+        war._last_stands()
+        self.assertFalse(war.rallies)  # No rally for a fleeting intrusion.
+        fort.siege.ticks = RALLY_HOLD
+        war.forts[4].owner = 0
+        war._last_stands()
+        self.assertFalse(war.rallies)  # A second fort means it isn't a last stand.
+        war.forts[4].owner = None
+        clock = fort.next_spawn
+        war._last_stands()
+        event, = war.rallies
+        self.assertEqual((event.team, event.fort), (0, 0))
+        self.assertIn(event.target, (1, 2, 3))
+        distances = {i: war.map.path_length(fort.center, war.forts[i].center)
+                     for i in (1, 2, 3)}
+        self.assertEqual(distances[event.target], min(distances.values()))
+        recruits = war.ants[-RALLY_ANTS:]
+        self.assertEqual(war.population(0), 3 + RALLY_ANTS)
+        self.assertTrue(all(war.map.open(a.x, a.y) for a in recruits))
+        self.assertEqual(sum(a.guard and a.garrison == 0 for a in recruits), 2)
+        self.assertEqual(sum(a.rally_target == event.target for a in recruits), 4)
+        self.assertEqual(fort.next_spawn, clock)
+        war.ants = first + rival
+        war._last_stands()
+        self.assertEqual(len(war.rallies), 1)
+        self.assertEqual(war.population(0), 3)
+
+    def test_seeded_last_stand_reaches_the_counterattack_target(self):
+        war = War(7)
+        for _ in range(18 * FPS):
+            war.step()
+        rally = next(event for event in war.rallies if event.team == 1)
+        self.assertTrue(any(t > rally.tick and a == rally.team and f == rally.target
+                            for t, a, _, f in war.taken))
+        self.assertGreater(war.fort_count(rally.team), 1)
+        self.assertNotIn(rally.team, war.fallen)
 
     def test_every_site_is_reachable_and_has_clear_capture_floor(self):
         for seed in range(64):
