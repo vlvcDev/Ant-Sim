@@ -107,7 +107,7 @@ The original desktop simulation still runs with `python main.py`.
 ### Ant War: Last Colony Standing
 
 ```sh
-python render_reel.py --mode war --seed 2 --output ant-war.mp4
+python render_reel.py --mode war --seed 60 --output ant-war.mp4
 ```
 
 War uses the same cave generator as the ore battles and selects a broad,
@@ -139,6 +139,10 @@ Each seed deals four different opening strategies from a set of five: split
 push, camp sweep, fort rush, delayed counter, and two-front raid. Squads follow
 their own objectives for the opening nine seconds or until they capture them.
 The strategies have no labels or route overlays in the video.
+
+On some seeds, a wall cracks and opens into a shortcut mid-match. The ants
+can use the new route immediately. The opening only happens if the cave has
+a suitable wall and the breach would shorten a route ants are using.
 
 **Last Stand:** Once per colony, if its only fort is under capture pressure
 and the largest rival has at least twice as many ants, six ants rally.

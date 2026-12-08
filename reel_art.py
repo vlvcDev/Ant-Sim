@@ -10,6 +10,7 @@ import pygame as pg
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
+from reel_war_tunnel import CRACK_TICKS, DUST_TICKS
 from reel_war import (HEAL_FLASH, HEALTH_VISIBLE, HIT_FLASH, MAX_HP, RALLY_FLASH,
                       SIEGE_SAVE_FLASH, SIEGE_WARNING, SPAWN_FLASH, WarAnt)
 
@@ -186,38 +187,91 @@ def fort_mark(surface, fort, teams, tick):
             pg.draw.arc(surface, attacker, circle, np.pi/2, np.pi/2+sweep, 4)
 
 
+def tunnel_mark(surface, tunnel, tick):
+    (ax, ay), (bx, by) = tunnel.mouths
+    dx, dy = int(bx != ax), int(by != ay)
+    # Center the crack across the middle of the two lanes.
+    cx, cy = ((ax+bx+1+dy) * CELL/2, (ay+by+1+dx) * CELL/2)
+    length = (abs(ax-bx) + abs(ay-by) - 1) * CELL
+    if tunnel.opened_at is None:
+        phase = min(1, (tick - tunnel.warned_at + 1) / CRACK_TICKS)
+        glow = mix((169, 137, 101), (255, 232, 183), phase)
+        points = [(cx + dx*along*length*phase + dy*side*phase,
+                   cy + dy*along*length*phase + dx*side*phase)
+                  for along, side in ((-.53, 0), (-.28, -4), (-.13, 5), (.12, -3),
+                                      (.25, 5), (.53, -2))]
+        pg.draw.lines(surface, INK, False, points, 6)
+        pg.draw.lines(surface, glow, False, points, 3)
+        if phase > .45:
+            pg.draw.line(surface, glow, points[2], (points[2][0]+dy*8-dx*5,
+                                                     points[2][1]+dx*8-dy*5), 2)
+    else:
+        age = tick - tunnel.opened_at
+        if 0 <= age < DUST_TICKS:
+            for j in range(13):
+                angle = j*2.4
+                spread = 3 + (j % 4 + 1) * age / 4
+                offset = (j % 5 - 2) * length / 6
+                x = round(cx + dx*offset + np.cos(angle)*spread)
+                y = round(cy + dy*offset + np.sin(angle)*spread)
+                shade = mix(INK, (236, 206, 154) if j % 3 else (197, 169, 129),
+                            .77 * (1-age/DUST_TICKS))
+                size = 3 if j % 3 == 0 else 2
+                pg.draw.rect(surface, shade, (x, y, size, size))
+
+
 class Art:
     def __init__(self, race, seed):
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
-        rock, floor = (40, 54, 77), (15, 28, 44)
+        self.seed = seed
+        self.tunnel_painted = False
         war = race.layout == "war"
         for y, row in enumerate(race.cave):
-            for x, tile in enumerate(row):
-                xx, yy = x * CELL, y * CELL
-                color = mix(INK, rock if tile == 1 else floor, rng.uniform(.67, 1))
-                self.terrain.fill(color, (xx, yy, CELL, CELL))
-                if tile == 1 and war:
-                    # A shallow lip keeps tunnel mouths readable at phone size.
-                    for dx, dy, edge in ((0, -1, (xx, yy, CELL, 2)),
-                                         (0, 1, (xx, yy + CELL - 2, CELL, 2)),
-                                         (-1, 0, (xx, yy, 2, CELL)),
-                                         (1, 0, (xx + CELL - 2, yy, 2, CELL))):
-                        nx, ny = x + dx, y + dy
-                        if 0 <= nx < WIDTH and 0 <= ny < HEIGHT and not race.cave[ny][nx]:
-                            rim = mix(color, MUTED, .34 if dy == 1 else .18)
-                            self.terrain.fill(rim, edge)
-                elif tile == 1 and y and race.cave[y - 1][x] != 1:
-                    self.terrain.fill(mix(color, MUTED, .19), (xx, yy, CELL, 1))
-                if rng.random() < (.22 if tile == 1 else .10):
-                    self.terrain.fill(mix(color, MUTED, rng.uniform(.08, .22)),
-                                      (xx + rng.randrange(6), yy + rng.randrange(7), 2, 1))
+            for x in range(len(row)):
+                self._paint_tile(race.cave, x, y, rng, war)
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 
+    def _paint_tile(self, tiles, x, y, rng, war):
+        tile = tiles[y][x]
+        xx, yy = x * CELL, y * CELL
+        rock, floor = (40, 54, 77), (15, 28, 44)
+        color = mix(INK, rock if tile == 1 else floor, rng.uniform(.67, 1))
+        self.terrain.fill(color, (xx, yy, CELL, CELL))
+        if tile == 1 and war:
+            # A shallow lip keeps tunnel mouths readable at phone size.
+            for dx, dy, edge in ((0, -1, (xx, yy, CELL, 2)),
+                                 (0, 1, (xx, yy + CELL - 2, CELL, 2)),
+                                 (-1, 0, (xx, yy, 2, CELL)),
+                                 (1, 0, (xx + CELL - 2, yy, 2, CELL))):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < WIDTH and 0 <= ny < HEIGHT and not tiles[ny][nx]:
+                    rim = mix(color, MUTED, .34 if dy == 1 else .18)
+                    self.terrain.fill(rim, edge)
+        elif tile == 1 and y and tiles[y-1][x] != 1:
+            self.terrain.fill(mix(color, MUTED, .19), (xx, yy, CELL, 1))
+        if rng.random() < (.22 if tile == 1 else .10):
+            self.terrain.fill(mix(color, MUTED, rng.uniform(.08, .22)),
+                              (xx + rng.randrange(6), yy + rng.randrange(7), 2, 1))
+
+    def _repaint_tunnel(self, race):
+        # Only update the changed tiles and the neighboring wall lips.
+        region = {(x+dx, y+dy) for x, y in race.tunnel.rock
+                  for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))}
+        for x, y in region:
+            rng = random.Random(f"ant-arena/breach-art/{self.seed}/{x}/{y}")
+            self._paint_tile(race.cave, x, y, rng, True)
+        self.tunnel_painted = True
+
     def cave(self, s, race, *, show_deliveries=True, lead_focus=None):
+        tunnel = race.tunnel if race.layout == "war" else None
+        if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
+            self._repaint_tunnel(race)
         s.blit(self.terrain, FIELD)
+        if tunnel:
+            tunnel_mark(s, tunnel, race.tick)
         trails = np.zeros((WIDTH, HEIGHT, 3), dtype=np.float32)
         for grid, team in zip(race.maps, race.teams):
             strength = np.minimum(grid.T / 155, 1) * .49

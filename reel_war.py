@@ -9,6 +9,7 @@ from reel_race import CAPTURE_FLASH, Capture, LOSS_FLASH
 from reel_roster import make_roster
 from reel_timing import FPS
 from reel_war_map import WarMap
+from reel_war_tunnel import CRACK_TICKS, choose_tunnel, scheduled_breach
 from reel_war_strategy import OPENING_TICKS, OpeningOrder, opening_pattern, opening_styles
 
 HOLD_TICKS = 3 * FPS
@@ -121,7 +122,7 @@ class War:
     layout = "war"
 
     def __init__(self, seed, *, starting_ants=STARTING_ANTS, lifesteal=LIFESTEAL_CHANCE,
-                 rally=True, strategies=True, adaptive_spawns=True):
+                 rally=True, strategies=True, adaptive_spawns=True, tunnels=True):
         if not MIN_STARTING_ANTS <= starting_ants <= MAX_STARTING_ANTS:
             raise ValueError(f"Starting ants per colony must be {MIN_STARTING_ANTS}–{MAX_STARTING_ANTS}.")
         if not 0 <= lifesteal <= 1:
@@ -150,6 +151,8 @@ class War:
         self.map = WarMap(seed)
         self.cave = self.map.tiles
         self.recruited = []
+        self.tunnel_at = scheduled_breach(seed) if tunnels else None
+        self.tunnel = None
         positions = list(self.map.starts)
         self.rng.shuffle(positions)
         self.centers = tuple(positions)
@@ -465,6 +468,21 @@ class War:
             fort.spawned_count = batch
             fort.next_spawn = self.tick + SPAWN_INTERVAL
 
+    def _breach_step(self):
+        if self.tick == self.tunnel_at:
+            trips = []
+            for ant in self.ants:
+                if ant.guard:
+                    continue
+                team = ant.colony["id"]
+                target = ant.rally_target if ant.rally_target is not None else self.targets[team]
+                trips.append(((int(ant.x), int(ant.y)), self.forts[target].center))
+            self.tunnel = choose_tunnel(self.map, trips, self.tick)
+        tunnel = self.tunnel
+        if tunnel and self.tick == tunnel.warned_at + CRACK_TICKS:
+            self.map.open_tunnel(tunnel.rock)
+            tunnel.opened_at = self.tick
+
     def step(self):
         self.tick += 1
         while self.capture_marks and self.tick - self.capture_marks[0].tick >= CAPTURE_FLASH:
@@ -473,6 +491,7 @@ class War:
             self.hit_marks.popleft()
         if self.finished:
             return
+        self._breach_step()
         positions = {a: (a.x, a.y) for a in self.ants}
         duel = len(self.leaders()) == 2
         for ant in self.ants:

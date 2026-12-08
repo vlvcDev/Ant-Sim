@@ -155,6 +155,12 @@ class WarMap:
             self.routes[goal] = next_cell
         return self.routes[goal]
 
+    def open_tunnel(self, rock):
+        for x, y in rock:
+            self.tiles[y][x] = 0
+        # Every old distance field may include the sealed wall.
+        self.routes.clear()
+
     def path(self, start, goal):
         """Return the walkable route between two fortress centers."""
         parent = self._routes_to(goal)

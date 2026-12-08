@@ -12,6 +12,7 @@ from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, OVERTIME_TICK, RALLY_ANTS,
                       SPAWN_INTERVAL, STARTING_ANTS, Siege, SiegeCue, War)
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP, WarMap
 from reel_war_strategy import COUNTER_WAIT, STRATEGIES
+from reel_war_tunnel import CRACK_TICKS, scheduled_breach
 from render_reel import soundtrack, war_match_length
 
 
@@ -337,6 +338,41 @@ class WarTests(unittest.TestCase):
             war._movement(ant, {ant: home})
             tx, ty = waypoint.call_args.args[2:]
             self.assertLess(hypot(tx-destination[0], ty-destination[1]), 2)
+
+    def test_seeded_tunnel_opens_real_floor_and_ants_use_the_shortcut(self):
+        war = War(60)
+        while not war.tunnel:
+            self.assertLess(war.tick, war.tunnel_at + 1)
+            war.step()
+        tunnel = war.tunnel
+        before = [row[:] for row in war.cave]
+        a, b = tunnel.mouths
+        old = war.map.path_length(a, b)
+        self.assertTrue(all(war.cave[y][x] for x, y in tunnel.rock))
+        for _ in range(CRACK_TICKS-1):
+            war.step()
+        self.assertIsNone(tunnel.opened_at)
+        self.assertEqual(war.cave, before)
+        war.step()
+        self.assertEqual(tunnel.opened_at, tunnel.warned_at + CRACK_TICKS)
+        new = war.map.path_length(a, b)
+        self.assertGreaterEqual(old - new, 9)
+        self.assertEqual({(x, y) for y, row in enumerate(war.cave)
+                          for x, value in enumerate(row) if value != before[y][x]},
+                         set(tunnel.rock))
+        for _ in range(2 * FPS):
+            war.step()
+            if any((int(ant.x), int(ant.y)) in tunnel.rock for ant in war.ants):
+                break
+        else:
+            self.fail("No ants used the seeded shortcut")
+
+    def test_tunnels_are_optional_and_seeded(self):
+        triggers = [scheduled_breach(seed) for seed in range(20)]
+        self.assertTrue(any(t is None for t in triggers))
+        self.assertTrue(any(t is not None for t in triggers))
+        self.assertEqual(triggers, [scheduled_breach(seed) for seed in range(20)])
+        self.assertIsNone(War(60, tunnels=False).tunnel_at)
 
     def test_every_site_is_reachable_and_has_clear_capture_floor(self):
         for seed in range(64):
