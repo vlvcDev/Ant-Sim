@@ -9,8 +9,11 @@ CENTER = WIDTH // 2, HEIGHT // 2
 
 def make_layout(seed, mode="auto"):
     rng = Random(f"ant-arena/layout/v2/{seed}")
+    # Consume the same choice for explicit and auto mode so a shortlist can
+    # be replayed with the resolved layout without changing any positions.
+    sampled_mode = rng.choice(LAYOUTS)
     if mode == "auto":
-        mode = rng.choice(LAYOUTS)
+        mode = sampled_mode
     elif mode not in LAYOUTS:
         raise ValueError(f"Unknown arena layout: {mode!r}")
     cx, cy = CENTER

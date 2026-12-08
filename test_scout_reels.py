@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import wave
 
+from reel_layout import make_layout
 from reel_race import Race
 from reel_timing import FPS, match_seconds
 from render_reel import RATE, soundtrack
@@ -27,9 +28,14 @@ class ScoutTests(unittest.TestCase):
                 audio.setpos(56 * RATE)
                 self.assertTrue(any(audio.readframes(RATE // 10)))
 
+    def test_auto_layout_matches_explicit_layout(self):
+        for seed in range(30):
+            plan = make_layout(seed)
+            self.assertEqual(plan, make_layout(seed, plan[0]))
+
     def test_scout_matches_a_one_minute_seeded_replay(self):
-        result = scout(51, "motherlode", 60)
-        race = Race(51, "motherlode")
+        result = scout(65, "auto", 60)
+        race = Race(65, result.layout)
         for _ in range(53 * FPS):
             race.step()
         self.assertEqual(result.final_scores, tuple(race.scores))
