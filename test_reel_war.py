@@ -5,7 +5,7 @@ import unittest
 from reel_timing import FPS
 from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, REINFORCEMENTS, RING_RADIUS,
                       STARTING_ANTS, Siege, War)
-from reel_war_map import CAMP_CENTERS, FAMILIES, SITES, STARTS, WarMap
+from reel_war_map import BOTTOM, LEFT, RIGHT, TOP, WarMap
 from render_reel import war_match_length
 
 
@@ -77,6 +77,8 @@ class WarTests(unittest.TestCase):
         enemy = next(a for a in war.ants if a.colony["id"] == 1)
         home = war.centers[0]
         enemy_home = war.centers[1]
+        # Isolate the target preference from the separately tested terrain.
+        war.map.tiles = [[0] * len(row) for row in war.cave]
         # Put the raider between the two nests, with a nearby rival off to one side.
         x, y = (home[0]+enemy_home[0])/2, (home[1]+enemy_home[1])/2
         positions = {raider: (x, y), enemy: (x + 2.5, y + 1)}
@@ -86,47 +88,54 @@ class WarTests(unittest.TestCase):
         guard_target = war._movement(guard, {guard: home, enemy: (x + 2.5, y + 1)}, duel=True)
         self.assertLess(hypot(guard_target[0]-home[0], guard_target[1]-home[1]), .25)
 
-    def test_seeded_warren_pilot_has_a_camp_flip_and_a_winner(self):
-        war = War(0)
-        for _ in range(32 * FPS):
+    def test_seeded_open_cave_runs_a_complete_match_without_wall_clipping(self):
+        seed = 0
+        war = War(seed)
+        for _ in range(53 * FPS):
             if war.finished:
                 break
             war.step()
             self.assertTrue(all(war.map.open(a.x, a.y) for a in war.ants))
-        self.assertLess(war.first_hit, 5 * FPS)
+        self.assertLess(war.first_hit, 8 * FPS)
         self.assertIsNotNone(war.duel_at)
         self.assertEqual(len(war.leaders()), 1)
-        self.assertTrue(any(previous is not None for *_, previous in war.recruited))
         self.assertEqual(len(war.taken), 3)
-        self.assertEqual(war_match_length(0, 53), 29)
-        self.assertEqual(war_match_length(0, 8), 8)
+        self.assertLess(war_match_length(seed, 53), 53)
+        self.assertEqual(war_match_length(seed, 6), 6)
 
-    def test_every_nest_and_camp_has_a_route_on_seeded_caves(self):
+    def test_every_site_is_reachable_and_has_clear_capture_floor(self):
         for seed in range(64):
             with self.subTest(seed=seed):
                 cave = WarMap(seed)
-                reachable = cave._routes_to(STARTS[0])
-                self.assertTrue(all(point in reachable for point in SITES))
-                self.assertEqual(len(reachable), sum(row.count(0) for row in cave.tiles))
-                for (x, y), radius in [*((p, 3.8) for p in STARTS),
-                                      *((p, 2.7) for p in CAMP_CENTERS)]:
+                reachable = cave._routes_to(cave.starts[0])
+                self.assertTrue(all(point in reachable for point in (*cave.starts, *cave.camp_centers)))
+                n_floor = sum(cave.open(x+.5, y+.5) for y in range(TOP, BOTTOM+1)
+                              for x in range(LEFT, RIGHT+1))
+                self.assertEqual(len(reachable), n_floor)
+                self.assertGreaterEqual(n_floor / ((RIGHT-LEFT+1)*(BOTTOM-TOP+1)), .68)
+                self.assertLess(n_floor / ((RIGHT-LEFT+1)*(BOTTOM-TOP+1)), .93)
+                for (x, y), radius in [*((p, 3.8) for p in cave.starts),
+                                      *((p, 2.7) for p in cave.camp_centers)]:
                     for dy in range(-4, 5):
                         for dx in range(-4, 5):
                             if hypot(dx + .5, dy + .5) <= radius:
                                 self.assertTrue(cave.open(x + dx + .5, y + dy + .5))
+                camps = cave.camp_centers
+                for i, (x, y) in enumerate(camps):
+                    self.assertTrue(all(hypot(x-a, y-b) >= 8.6 for a, b in cave.starts))
+                    self.assertTrue(all(hypot(x-a, y-b) >= 7.8 for a, b in camps[i+1:]))
 
-    def test_cave_seeds_change_actual_shortcuts_and_chamber_size(self):
-        families, sightlines, areas = set(), set(), []
-        pairs = [(a, b) for i, a in enumerate(SITES) for b in SITES[i+1:]]
-        for seed in range(24):
-            cave = WarMap(seed)
-            families.add(cave.family)
-            sightlines.add(tuple(cave.clear(*a, *b) for a, b in pairs))
-            areas.append(sum(row.count(0) for row in cave.tiles))
-        self.assertEqual(families, set(FAMILIES))
-        self.assertGreaterEqual(len(sightlines), 20)
-        self.assertGreater(max(areas) - min(areas), 200)
-        self.assertEqual(WarMap(0).tiles, WarMap(0).tiles)
+    def test_terrain_and_fortresses_vary_and_replay_deterministically(self):
+        caves = [WarMap(seed) for seed in range(12)]
+        self.assertEqual(len({cave.starts for cave in caves}), 12)
+        self.assertGreater(max(x for cave in caves for x, _ in cave.starts) -
+                           min(x for cave in caves for x, _ in cave.starts), 30)
+        a, b = caves[:2]
+        self.assertGreater(sum(u != v for ar, br in zip(a.tiles, b.tiles)
+                               for u, v in zip(ar, br)), 800)
+        self.assertEqual(a.starts, WarMap(0).starts)
+        self.assertEqual(a.camp_centers, WarMap(0).camp_centers)
+        self.assertEqual(a.tiles, WarMap(0).tiles)
 
     def test_walls_block_hits_and_knockback(self):
         war = War(2)

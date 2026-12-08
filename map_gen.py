@@ -2,8 +2,9 @@
 
 import random
 
-def generate_cave_map(width, height, fill_prob=0.45, smoothing_steps=5):
-    map = [[1 if random.random() < fill_prob else 0 for _ in range(width)] for _ in range(height)]
+def generate_cave_map(width, height, fill_prob=0.45, smoothing_steps=5, *, rng=None):
+    rng = random if rng is None else rng
+    map = [[1 if rng.random() < fill_prob else 0 for _ in range(width)] for _ in range(height)]
     for _ in range(smoothing_steps):
         map = smooth_map(map)
     return map

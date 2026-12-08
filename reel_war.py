@@ -8,7 +8,7 @@ from random import Random
 from reel_race import CAPTURE_FLASH, Capture, LOSS_FLASH
 from reel_roster import make_roster
 from reel_timing import FPS
-from reel_war_map import CAMP_CENTERS, STARTS, WarMap
+from reel_war_map import WarMap
 
 HOLD_TICKS = 3 * FPS
 RING_RADIUS = 3.8
@@ -93,9 +93,9 @@ class War:
         self.ants = []
         self.map = WarMap(seed)
         self.cave = self.map.tiles
-        self.camps = [Camp(center) for center in CAMP_CENTERS]
+        self.camps = [Camp(center) for center in self.map.camp_centers]
         self.recruited = []
-        positions = list(STARTS)
+        positions = list(self.map.starts)
         self.rng.shuffle(positions)
         self.centers = tuple(positions)
         self.nests = [{"id": i, "position": (x - 1, y - 1), "size": 2,
