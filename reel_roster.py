@@ -15,26 +15,33 @@ PALETTE = (
     (252, 111, 225), (255, 146, 188),
 )
 
-REGULAR_PREFIXES = ("Flint", "Reed", "Vale", "Wren", "Ash", "Ferris", "Arden", "Moss")
-GOOFY_PREFIXES = ("Crumb", "Beans", "Tater", "Pickle", "Noodle", "Nugget", "Wobble", "Spud")
-
-# Each ending specifies the middle slot and postfix together, so the
-# capitalization and spacing of compounds and standalone names stay natural.
-REGULAR_ENDINGS = (
-    ("", ""), ("", "wick"), ("", "wood"), ("", "well"), ("", "ridge"),
-    (" ", "Stone"), (" ", "Wells"), (" ", "North"), (" ", "Brooks"), (" ", "Gray"),
+# Historical-sounding given names and invented heraldic houses. Prefixes
+# stay short so the scoreboard and pixel-art winner stamp can use them.
+GIVEN_PREFIXES = (
+    "Aldric", "Alaric", "Astrid", "Beren", "Bruna", "Cassia", "Cato", "Cerdic",
+    "Eadric", "Godwin", "Hadrian", "Harald", "Isolde", "Ivar", "Leofric", "Maud",
+    "Osric", "Rowan", "Sabina", "Selwyn", "Sigrid", "Thora", "Ulf", "Zenobia",
 )
-GOOFY_ENDINGS = (
-    ("", ""), ("", "sworth"), ("", "boots"), ("", "snout"), ("", "pants"),
-    (" ", "McSnack"), (" ", "Jr."), (" ", "III"), (" ", "No-Socks"), (" ", "the Bold"),
+HOUSE_PREFIXES = ("Ash", "Briar", "Crow", "Dusk", "Flint", "Grey", "Iron", "Raven", "Thorn")
+HOUSE_ENDINGS = tuple(("", ending) for ending in ("fell", "hold", "mere", "watch", "wick"))
+FORMAL_ENDINGS = (
+    ("", ""), (" ", "of Black Cairn"), (" ", "of Cinder Hall"), (" ", "of High Tarn"),
+    (" ", "of Saltmarsh"), (" ", "of the Old Ford"), (" ", "of the Nine Barrows"),
+    (" ", "of Dunmere"), (" ", "the Uncrowned"), (" ", "the Resolute"),
+    (" ", "Foxglove"), (" ", "Stonehand"), (" ", "the Steadfast"), (" ", "III"),
 )
+WRY_ENDINGS = tuple((" ", ending) for ending in (
+    "the Alleged", "the Brief", "the Dubious", "the Interim", "the Lesser",
+    "the Overdue", "the Slightly Bold", "the Twice-Taxed", "the Unamused",
+    "the Uninvited", "the Unready", "of No Fixed Realm", "of Questionable Claim",
+))
 
 
 @dataclass(frozen=True)
 class Team:
     parts: tuple[str, str, str]
     color: tuple[int, int, int]
-    goofy: bool
+    wry: bool
 
     @property
     def name(self):
@@ -57,17 +64,24 @@ PALETTE_COMBOS = tuple(
 
 
 def make_roster(seed):
-    # Keep the cosmetic draws separate from map generation and match physics.
-    rng = Random(f"ant-arena/roster/v1/{seed}")
-    colors = list(rng.choice(PALETTE_COMBOS))
-    rng.shuffle(colors)
-    styles = set(rng.sample(range(TEAM_COUNT), rng.randrange(1, TEAM_COUNT)))
-    regular_calls = iter(rng.sample(REGULAR_PREFIXES, TEAM_COUNT))
-    goofy_calls = iter(rng.sample(GOOFY_PREFIXES, TEAM_COUNT))
+    # Preserve the original palette roll, even when the names are revised.
+    palette_rng = Random(f"ant-arena/roster/v1/{seed}")
+    colors = list(palette_rng.choice(PALETTE_COMBOS))
+    palette_rng.shuffle(colors)
+    rng = Random(f"ant-arena/names/v2/{seed}")
+    wry_slots = set(rng.sample(range(TEAM_COUNT), rng.choice((1, 1, 2))))
+    given = iter(rng.sample(GIVEN_PREFIXES, TEAM_COUNT))
+    houses = iter(rng.sample(HOUSE_PREFIXES, TEAM_COUNT))
+    formal_endings = iter(rng.sample(FORMAL_ENDINGS, TEAM_COUNT))
+    house_endings = iter(rng.sample(HOUSE_ENDINGS, TEAM_COUNT))
+    wry_endings = iter(rng.sample(WRY_ENDINGS, len(wry_slots)))
     roster = []
-    for i, color in enumerate(colors):
-        goofy = i in styles
-        prefix = next(goofy_calls if goofy else regular_calls)
-        middle, postfix = rng.choice(GOOFY_ENDINGS if goofy else REGULAR_ENDINGS)
-        roster.append(Team((prefix, middle, postfix), color, goofy))
+    for index, color in enumerate(colors):
+        if index in wry_slots:
+            prefix, ending = next(given), next(wry_endings)
+        elif rng.randrange(4) == 0:
+            prefix, ending = next(houses), next(house_endings)
+        else:
+            prefix, ending = next(given), next(formal_endings)
+        roster.append(Team((prefix, *ending), color, index in wry_slots))
     return tuple(roster)

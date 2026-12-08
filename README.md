@@ -66,15 +66,16 @@ amber, rose, or jade outcrops; smaller shards disappear first as the ore
 runs out. Their color and shape are cosmetic. The last four seconds show
 the result.
 
-Each seed rolls a four-team palette and a mix of straight-faced and goofy
-names. A name joins a required prefix, an optional space, and an optional
-postfix: `Spud` + empty + `sworth` gives `Spudsworth`; `Spud` + space +
-`Jr.` gives `Spud Jr.`; an empty ending gives `Spud`. The opener shows
-full names, while the scoreboard uses each ant's unique prefix. The four
-opener portraits in `assets/portraits/` are editable SVGs. The renderer swaps
+Each seed rolls a four-team palette and a roster inspired by history and
+fantasy, with one or two dry epithets in the lineup. Names join a prefix,
+an optional space, and an optional postfix: `Isolde`, `Thornwatch`, or
+`Osric the Unready`. The opener shows full names; the scoreboard uses the
+unique prefix as each ant's callsign.
+
+The four opener portraits in `assets/portraits/` are editable SVGs. The renderer swaps
 their base, shadow, and highlight colors to match the roster, then rasterizes
-them with Pygame (no separate SVG tool needed). Reusing a
-seed preserves both the roster and the race.
+them with Pygame (no separate SVG tool needed). Reusing a seed preserves the
+roster and the race within a version of the generator.
 
 Change `--seed` for a different lineup, starting positions, and ore layout.
 By default the seed picks one of three layouts: scattered small sites,
