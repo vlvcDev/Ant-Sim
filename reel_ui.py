@@ -167,7 +167,8 @@ class ReelUI:
             shade(self.open_background, lambda y: 38 + 58 * max(0, 1 - abs(y-203)/268))
         s.blit(self.open_background, (0, 0))
         line(s, PAPER, (36, 105), (91, 105), 4)
-        txt(s, "Ant Arena", 105, 89, 25)
+        mode = {"scatter": "Scatter Run", "pockets": "Rich Pockets", "motherlode": "Motherlode"}
+        txt(s, f"Ant Arena / {mode[race.layout]}", 105, 89, 25, max_width=365)
         bitmap(s, "PICK A", 36, 140, 10)
         bitmap(s, "COLOR", 36, 219, 12)
         txt(s, "Most ore home wins.", 36, 315, 24)

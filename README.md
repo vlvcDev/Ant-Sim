@@ -40,7 +40,7 @@ To experiment, change the map size or number of colonies and food sites in [`mai
 
 ## Render an Ant Arena Reel
 
-Use the headless renderer to make a 30-second, 1080 × 1920 MP4. It runs on
+Use the headless renderer to make a 1080 × 1920 MP4 (30 seconds by default). It runs on
 the CPU and does not need CuPy, CUDA, or a display. Install FFmpeg (with
 `libx264`) and put it on your PATH, then use a Python 3.12 virtual environment:
 
@@ -49,17 +49,19 @@ python -m pip install pygame numpy numba
 python render_reel.py --seed 30 --output ant-arena.mp4
 ```
 
-The opening card gives viewers three seconds to pick a colony. Over the next
-23 seconds, the four colonies race to bring food home in an edge-to-edge cave. Each
-worker delivery adds one point, even after the nest spends that food to spawn
-ants. Soldiers'
-captures may help the nest grow, but aren't Reel points. Equal high scores are
-declared a tie. The HUD shows the current leader's margin, measured against
-second place. Workers carrying ore have a bright center; a pulse and a
-`+1` (or a combined total for quick deliveries) mark the delivery at both
-the nest and the scoreboard. Deposits use seeded quartz, amber, rose, or jade
-outcrops; smaller shards disappear first as the ore runs out. Their color and
-shape are cosmetic. The last four seconds show the result.
+The opening card gives viewers three seconds to pick a colony. Four colonies
+then race to bring ore home in an edge-to-edge cave. Each worker delivery
+adds one point, even after the nest spends that ore to spawn ants. Soldiers'
+captures may help the nest grow, but aren't Reel points. Equal high scores
+are declared a tie.
+
+The scoreboard shows the leader's margin over second place. A bright center
+marks workers carrying ore, and a small counter at the nest marks deliveries.
+When a colony takes the lead after the early scramble, its nest and
+ore-carrying workers get a brief highlight. Deposits use seeded quartz,
+amber, rose, or jade outcrops; smaller shards disappear first as the ore
+runs out. Their color and shape are cosmetic. The last four seconds show
+the result.
 
 Each seed rolls a four-team palette and a mix of straight-faced and goofy
 names. A name joins a required prefix, an optional space, and an optional
@@ -74,4 +76,23 @@ two rich pockets with a few smaller sites, or a single large center deposit.
 Use `--layout motherlode` to force the center-only race, or choose
 `--layout scatter` or `--layout pockets`. Use `--silent` if you
 plan to add your own audio. The export refuses to overwrite an existing file.
+Use `--duration 60` for a one-minute video, including the same three-second
+opening and four-second reveal. You can choose any whole number from 15 to 120.
+Changing duration gives the ants more or less time to play, so it can change
+the winner; it does not speed up the footage.
+
+Scout seeds without rendering video or installing FFmpeg:
+
+```sh
+python scout_reels.py --start 0 --count 90 --duration 60 --top 14 --balance-layouts
+python render_reel.py --seed 51 --layout motherlode --duration 60 --output motherlode-60.mp4
+```
+
+The JSON shortlist favors tight finishes, lead changes (especially late ones),
+and ore deliveries near the end. It never ranks by winner or color.
+`--balance-layouts` interleaves the best candidates from each represented format.
+Use each candidate's exact seed, layout, and duration to reproduce the result.
+For a posting test, alternate which duration gets each time slot and compare
+both average watch time and completion rate within the same layout.
+
 The original desktop simulation still runs with `python main.py`.

@@ -99,7 +99,7 @@ class Art:
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 
-    def cave(self, s, race, tick, *, show_deliveries=True):
+    def cave(self, s, race, tick, *, show_deliveries=True, lead_focus=None):
         s.blit(self.terrain, FIELD)
         trails = np.zeros((WIDTH, HEIGHT, 3), dtype=np.float32)
         for grid, team in zip(race.maps, race.teams):
@@ -127,6 +127,14 @@ class Art:
             pg.draw.rect(s, mix(INK, color, .30), (x - 2, y - 2, size + 4, size + 4))
             pg.draw.rect(s, color, (x - 2, y - 2, size + 4, size + 4), 3 if i in active else 1)
             nest_icon(s, x + 2, y + 7, color, 3)
+            if lead_focus is not None and lead_focus[0] == i:
+                fade = lead_focus[1]
+                start, end = (x - 7, y - 7), (x + size + 7, y + size + 7)
+                ink = mix(color, WHITE, fade)
+                for ax, dx in ((start[0], 1), (end[0], -1)):
+                    for ay, dy in ((start[1], 1), (end[1], -1)):
+                        pg.draw.line(s, ink, (ax, ay), (ax + dx * 9, ay), 2)
+                        pg.draw.line(s, ink, (ax, ay), (ax, ay + dy * 9), 2)
             if deliveries:
                 span = 3 + age // 2
                 strength = 1 - age / DELIVERY_FLASH
@@ -142,6 +150,8 @@ class Art:
             pg.draw.circle(s, INK, (x, y), 5)
             pg.draw.circle(s, color, (x, y), 4)
             if isinstance(ant, WorkerAnt) and ant.has_resource:
+                if lead_focus is not None and lead_focus[0] == ant.colony["id"]:
+                    pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
         for nest in race.nests if show_deliveries else ():
             deliveries, age = race.delivery_flash(nest["id"])
