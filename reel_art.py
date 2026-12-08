@@ -10,6 +10,7 @@ import pygame as pg
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
+from reel_war import HOLD_TICKS, RING_RADIUS, WarAnt
 
 SIZE = 540, 960
 CELL = SIZE[0] // WIDTH
@@ -139,7 +140,8 @@ class Art:
             center = FIELD.x + x * CELL + half_size, FIELD.y + y * CELL + half_size
             draw_site(s, deposit, center, CELL, self.ore_styles[position])
 
-        active = set(race.leaders()) if any(race.scores) else set()
+        war = race.layout == "war"
+        active = set(race.leaders()) if not war and any(race.scores) else set()
         for nest in race.nests:
             i = nest["id"]
             x, y = nest["position"]
@@ -149,11 +151,32 @@ class Art:
             deliveries, age = race.delivery_flash(i) if show_deliveries else (0, 0)
             pg.draw.rect(s, mix(INK, color, .30), (x - 2, y - 2, size + 4, size + 4))
             pg.draw.rect(s, color, (x - 2, y - 2, size + 4, size + 4), 3 if i in active else 1)
-            if race.population(i):
+            if war:
+                nest_up = i not in race.fallen
+            else:
+                nest_up = race.population(i) > 0
+            if nest_up:
                 nest_icon(s, x + 2, y + 7, color, 3)
             else:
                 pg.draw.line(s, color, (x + 7, y + 7), (x + size - 7, y + size - 7), 3)
                 pg.draw.line(s, color, (x + size - 7, y + 7), (x + 7, y + size - 7), 3)
+            if war and nest_up:
+                cx, cy = (int(pos * CELL) for pos in race.centers[i])
+                radius = round(RING_RADIUS * CELL)
+                siege = race.sieges[i]
+                circle = pg.Rect(cx - radius, cy - radius, radius * 2, radius * 2)
+                # The attacking color fills the ring. A contested ring breaks
+                # into four bright dashes instead of falsely showing progress.
+                pg.draw.circle(s, INK, (cx, cy), radius + 2, 6)
+                pg.draw.circle(s, mix(RIM, color, .38), (cx, cy), radius, 2)
+                if siege.contested:
+                    for part in range(4):
+                        offset = part * np.pi / 2
+                        pg.draw.arc(s, MUTED, circle, offset + .24, offset + .82, 3)
+                elif siege.owner is not None:
+                    attacker = race.teams[siege.owner].color
+                    sweep = 2 * np.pi * siege.ticks / HOLD_TICKS
+                    pg.draw.arc(s, attacker, circle, np.pi / 2, np.pi / 2 + sweep, 5)
             if lead_focus is not None and lead_focus[0] == i:
                 fade = lead_focus[1]
                 start, end = (x - 7, y - 7), (x + size + 7, y + size + 7)
@@ -174,7 +197,7 @@ class Art:
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
             color = ant.colony["color"]
-            if isinstance(ant, SoldierAnt):
+            if isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not ant.guard):
                 pg.draw.polygon(s, INK, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
                 pg.draw.polygon(s, color, ((x, y-5), (x+5, y), (x, y+5), (x-5, y)))
             else:

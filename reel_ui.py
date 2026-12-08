@@ -93,11 +93,13 @@ class ReelUI:
             shade(self.open_background, lambda y: 38 + 58 * max(0, 1 - abs(y-203)/268))
         s.blit(self.open_background, (0, 0))
         line(s, PAPER, (36, 105), (91, 105), 4)
-        mode = {"scatter": "Scatter Run", "pockets": "Rich Pockets", "motherlode": "Motherlode"}
+        mode = {"scatter": "Scatter Run", "pockets": "Rich Pockets",
+                "motherlode": "Motherlode", "war": "Ant War"}
         txt(s, f"Ant Arena / {mode[race.layout]}", 105, 89, 25, max_width=365)
         bitmap(s, "PICK A", 36, 140, 10)
         bitmap(s, "COLOR", 36, 219, 12)
-        txt(s, "Most ore home wins.", 36, 315, 24)
+        rule = "Hold a rival nest alone for 3s." if race.layout == "war" else "Most ore home wins."
+        txt(s, rule, 36, 315, 24)
         for i, team in enumerate(race.teams):
             cx = 144 + (i % 2) * 211
             top = 345 + (i // 2) * 211
@@ -132,6 +134,47 @@ class ReelUI:
                 txt(s, "OUT", x, 184, 18, team.color, style="Black")
             if i in leaders:
                 line(s, team.color, (x, 214), (x+103, 214), 4)
+
+    def war_hud(self, s, war, elapsed):
+        s.blit(self.top_scrim, (0, 0))
+        title, color = "Last nest standing", PAPER
+        if war.taken:
+            tick, attacker, defender = war.taken[-1]
+            if war.tick - tick < 72:
+                a, b = war.teams[attacker], war.teams[defender]
+                title, color = f"{a.callsign} took {b.callsign}'s nest", a.color
+        txt(s, title, 30, 64, 30, color, style="Black", max_width=365)
+        txt(s, f"{int(elapsed)}s", 472, 67, 27, align="right")
+        line(s, (71, 88, 114), (30, 109), (472, 109))
+        for i, team in enumerate(war.teams):
+            x = 30 + i * 112
+            nest_icon(s, x+1, 123, team.color, 2)
+            txt(s, team.callsign, x+24, 119, 19, team.color, max_width=84)
+            if i in war.fallen:
+                txt(s, "OUT", x, 145, 27, team.color, style="Black")
+            else:
+                n = war.population(i)
+                tint = team.color if war.recent_loss(i) else PAPER
+                txt(s, str(n), x, 139, 38, tint, style="Black")
+                txt(s, "ants left", x, 184, 18, (160, 179, 202))
+
+    def war_result(self, s, war):
+        shade(s, lambda y: max(18, 180 - abs(y-384)*.28))
+        remaining = war.leaders()
+        if len(remaining) == 1:
+            i, = remaining
+            winner = war.teams[i]
+            line(s, winner.color, (32, 188), (75, 188), 4)
+            txt(s, "Last nest standing", 86, 170, 27)
+            bitmap(s, winner.callsign.upper(), 32, 219, 10, winner.color)
+            bitmap(s, "WINS", 32, 306, 12)
+            txt(s, winner.name, 32, 405, 30, winner.color, max_width=442)
+            txt(s, f"{war.population(i)} ants left", 32, 478, 26)
+        else:
+            txt(s, "No nest won before time ran out" if remaining else "No nests left", 32, 169, 28)
+            bitmap(s, "DRAW", 32, 219, 12, ORE)
+            txt(s, " / ".join(war.teams[i].callsign for i in remaining),
+                32, 333, 30, ORE, max_width=442)
 
     def result(self, s, race):
         leaders = race.leaders()

@@ -103,3 +103,19 @@ For a posting test, alternate which duration gets each time slot and compare
 both average watch time and completion rate within the same layout.
 
 The original desktop simulation still runs with `python main.py`.
+
+### Ant War: Last Nest Standing
+
+```sh
+python render_reel.py --mode war --seed 11 --duration 60 --output ant-war.mp4
+```
+
+Four equal squads start with 14 ants each and no ore or reinforcements. An
+attacking colony must be the only colony inside a rival nest's ring for
+three consecutive seconds. A defender, a third colony, or an empty ring
+resets the hold. The ring fills in the attacking colony's color. A fallen
+nest is marked OUT and its remaining ants leave the arena.
+
+The last nest standing wins. If the time cap arrives first, the match
+is a draw. In War, `--duration` is a cap on the full video: a decisive
+game cuts to the winner early. Ore remains the default mode.

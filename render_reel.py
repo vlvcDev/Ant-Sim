@@ -4,6 +4,7 @@ Example: python render_reel.py --seed 30 --output ant-arena-v1.mp4
 """
 
 import argparse
+from math import ceil
 import os
 from pathlib import Path
 import shutil
@@ -22,7 +23,8 @@ from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
 from reel_layout import LAYOUTS
 from reel_race import Race
 from reel_ui import ReelUI
-from reel_timing import DEFAULT_DURATION, FPS, INTRO, match_seconds
+from reel_timing import DEFAULT_DURATION, FPS, INTRO, MIN_DURATION, REVEAL, match_seconds
+from reel_war import War
 
 RATE = 44_100
 
@@ -65,8 +67,23 @@ def soundtrack(path, duration=DEFAULT_DURATION):
         wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
 
 
-def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION):
+def war_match_length(seed, maximum):
+    """Find a natural ending before encoding, without changing the replay."""
+    trial = War(seed)
+    for _ in range(maximum * FPS):
+        trial.step()
+        if trial.finished:
+            return min(maximum, max(match_seconds(MIN_DURATION), ceil(trial.tick / FPS) + 1))
+    return maximum
+
+
+def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION, mode="ore"):
     match = match_seconds(duration)
+    if mode not in ("ore", "war"):
+        raise ValueError(f"Unknown mode: {mode!r}")
+    war = mode == "war"
+    if war and layout != "auto":
+        raise ValueError("War uses its own arena; omit --layout.")
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("FFmpeg must be installed and on PATH.")
     if output.suffix.lower() != ".mp4":
@@ -74,10 +91,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
+    if war:
+        match = war_match_length(seed, match)
+        duration = INTRO + match + REVEAL
     pg.init()
     pg.display.set_mode((1, 1))
     try:
-        race = Race(seed, layout)
+        race = War(seed) if war else Race(seed, layout)
         art = Art(race, seed)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
@@ -101,7 +121,9 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                     for frame in range(duration * FPS):
                         elapsed = (frame - INTRO * FPS) / FPS
                         live = 0 <= elapsed < match
-                        if live:
+                        if live and war:
+                            race.step()
+                        elif live:
                             old_lead = race.lead_changes
                             race.step()
                             if elapsed >= 5 and race.lead_changes > old_lead:
@@ -113,9 +135,15 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                         if elapsed < 0:
                             ui.opening(canvas, race, INTRO - frame // FPS)
                         elif elapsed >= match:
-                            ui.result(canvas, race)
+                            if war:
+                                ui.war_result(canvas, race)
+                            else:
+                                ui.result(canvas, race)
                         else:
-                            ui.hud(canvas, race, elapsed, match)
+                            if war:
+                                ui.war_hud(canvas, race, elapsed)
+                            else:
+                                ui.hud(canvas, race, elapsed, match)
                             if elapsed < .56:
                                 panel(canvas, (MIDDLE - 66, 430, 132, 70), ORE, radius=4)
                                 text(canvas, "GO!", MIDDLE, 438, 43, ORE, align="center")
@@ -137,16 +165,19 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("ant-arena.mp4"))
     parser.add_argument("--layout", choices=("auto", *LAYOUTS), default="auto",
                         help="choose an arena layout or let the seed decide")
+    parser.add_argument("--mode", choices=("ore", "war"), default="ore",
+                        help="play an ore race or Last Nest Standing")
     parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
-                        help="total seconds, including the color pick and reveal")
+                        help="total seconds, or a time cap for war, including opener and reveal")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
-                        duration=options.duration)
+                        duration=options.duration, mode=options.mode)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
-    print(f"{options.output} (seed {options.seed}, {options.duration}s): " +
+    label = f"up to {options.duration}s, nests taken" if options.mode == "war" else f"{options.duration}s"
+    print(f"{options.output} (seed {options.seed}, {label}): " +
           ", ".join(f"{team.name} {score}" for team, score in scores))
 
 
