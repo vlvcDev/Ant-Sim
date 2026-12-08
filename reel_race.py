@@ -1,5 +1,7 @@
 """A seeded Ant-Sim match with variable arenas and monotonic delivery scores."""
 
+from collections import deque
+from dataclasses import dataclass
 import math
 import random
 
@@ -12,10 +14,22 @@ from map_gen import (
 from pheromones import diffuse_pheromones_cpu
 from reel_layout import CENTER, HEIGHT, WIDTH, make_layout
 from reel_roster import make_roster
+from reel_timing import FPS
 
 SPEED = 5.0
 MAX_POPULATION = 100
 DELIVERY_FLASH = 22
+CAPTURE_FLASH = FPS
+LOSS_FLASH = FPS // 2
+
+
+@dataclass(frozen=True)
+class Capture:
+    tick: int
+    striker: tuple[float, float]
+    victim: tuple[float, float]
+    attacker_team: int
+    victim_team: int
 
 
 class Race:
@@ -31,6 +45,8 @@ class Race:
         self.last_delivery = [-DELIVERY_FLASH] * len(self.teams)
         self.delivery_batch = [0] * len(self.teams)
         self.tick = 0
+        self.capture_marks = deque()
+        self.last_loss = [-LOSS_FLASH] * len(self.teams)
         self.event = None
         self.lead_changes = 0
         self.previous_leader = None
@@ -95,13 +111,26 @@ class Race:
             angle = facing + (angle / 6 - 30)
         args = (x + 1.5, y + 1.5, angle)
         if soldier:
-            ant = SoldierAnt(*args, colony=colony, speed=SPEED, ants=self.ants)
+            ant = SoldierAnt(*args, colony=colony, speed=SPEED, ants=self.ants,
+                             on_capture=self._record_capture)
         else:
             ant = WorkerAnt(*args, colony=colony, speed=SPEED)
             if self.layout == "motherlode":
                 ant.sensor_distance = 6.0
         self.ants.append(ant)
         colony["ants"].append(ant)
+
+    def _record_capture(self, soldier, victim):
+        attacker_id, victim_id = soldier.colony["id"], victim.colony["id"]
+        self.capture_marks.append(Capture(
+            self.tick, (soldier.x, soldier.y), (victim.x, victim.y), attacker_id, victim_id))
+        self.last_loss[victim_id] = self.tick
+
+    def population(self, team):
+        return len(self.nests[team]["ants"])
+
+    def recent_loss(self, team):
+        return self.tick - self.last_loss[team] < LOSS_FLASH
 
     def leaders(self):
         best = max(self.scores)
@@ -118,6 +147,8 @@ class Race:
 
     def step(self):
         self.tick += 1
+        while self.capture_marks and self.tick - self.capture_marks[0].tick >= CAPTURE_FLASH:
+            self.capture_marks.popleft()
         old_combat = [c["ants_captured"] for c in self.nests]
         old_thefts = [c["parameters"]["resources_stolen"] for c in self.nests]
         for ant in tuple(self.ants):

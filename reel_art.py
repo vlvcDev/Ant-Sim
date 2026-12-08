@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 import pygame as pg
 
-from ant import WorkerAnt
+from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
-from reel_race import DELIVERY_FLASH, HEIGHT, WIDTH
+from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
 
 SIZE = 540, 960
 CELL = SIZE[0] // WIDTH
@@ -80,6 +80,29 @@ def nest_icon(s, x, y, color, k=3):
     pg.draw.rect(s, WHITE, (x + 3 * k, y + k, 2 * k, k))
 
 
+def capture_flash(surface, mark, age, teams):
+    """A quick contact spark, then a longer marker in the defeated ant's color."""
+    ax, ay = (int(n * CELL) for n in mark.striker)
+    x, y = (int(n * CELL) for n in mark.victim)
+    ax, x = ax + FIELD.x, x + FIELD.x
+    ay, y = ay + FIELD.y, y + FIELD.y
+    victim = teams[mark.victim_team].color
+    attacker = teams[mark.attacker_team].color
+    if age < 8:
+        pg.draw.line(surface, INK, (ax, ay), (x, y), 7)
+        pg.draw.line(surface, mix(attacker, WHITE, .55), (ax, ay), (x, y), 3)
+        r = 9 + age
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            pg.draw.line(surface, WHITE, (x + dx * r, y + dy * r),
+                         (x + dx * (r + 4), y + dy * (r + 4)), 3)
+    fade = min(1, (CAPTURE_FLASH - age) / 12)
+    ink = mix(INK, victim, fade)
+    for dx, dy in ((1, 1), (1, -1)):
+        a, b = (x - dx * 5, y - dy * 5), (x + dx * 5, y + dy * 5)
+        pg.draw.line(surface, INK, a, b, 6)
+        pg.draw.line(surface, ink, a, b, 3)
+
+
 class Art:
     def __init__(self, race, seed):
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -126,7 +149,11 @@ class Art:
             deliveries, age = race.delivery_flash(i) if show_deliveries else (0, 0)
             pg.draw.rect(s, mix(INK, color, .30), (x - 2, y - 2, size + 4, size + 4))
             pg.draw.rect(s, color, (x - 2, y - 2, size + 4, size + 4), 3 if i in active else 1)
-            nest_icon(s, x + 2, y + 7, color, 3)
+            if race.population(i):
+                nest_icon(s, x + 2, y + 7, color, 3)
+            else:
+                pg.draw.line(s, color, (x + 7, y + 7), (x + size - 7, y + size - 7), 3)
+                pg.draw.line(s, color, (x + size - 7, y + 7), (x + 7, y + size - 7), 3)
             if lead_focus is not None and lead_focus[0] == i:
                 fade = lead_focus[1]
                 start, end = (x - 7, y - 7), (x + size + 7, y + size + 7)
@@ -147,12 +174,19 @@ class Art:
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
             color = ant.colony["color"]
-            pg.draw.circle(s, INK, (x, y), 5)
-            pg.draw.circle(s, color, (x, y), 4)
+            if isinstance(ant, SoldierAnt):
+                pg.draw.polygon(s, INK, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
+                pg.draw.polygon(s, color, ((x, y-5), (x+5, y), (x, y+5), (x-5, y)))
+            else:
+                pg.draw.circle(s, INK, (x, y), 5)
+                pg.draw.circle(s, color, (x, y), 4)
             if isinstance(ant, WorkerAnt) and ant.has_resource:
                 if lead_focus is not None and lead_focus[0] == ant.colony["id"]:
                     pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+        if show_deliveries:
+            for mark in race.capture_marks:
+                capture_flash(s, mark, race.tick - mark.tick, race.teams)
         for nest in race.nests if show_deliveries else ():
             deliveries, age = race.delivery_flash(nest["id"])
             if deliveries:

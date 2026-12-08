@@ -53,7 +53,10 @@ The opening card gives viewers three seconds to pick a colony. Four colonies
 then race to bring ore home in an edge-to-edge cave. Each worker delivery
 adds one point, even after the nest spends that ore to spawn ants. Soldiers'
 captures may help the nest grow, but aren't Reel points. Equal high scores
-are declared a tie.
+are declared a tie. The live HUD tracks each colony's remaining ants, separate
+from its ore score. Diamonds are soldiers. A hit sparks at the point of contact
+and leaves a brief, team-colored cross where the defeated ant fell. A colony
+with no ants is marked OUT, but any ore it already delivered still counts.
 
 The scoreboard shows the leader's margin over second place. A bright center
 marks workers carrying ore, and a small counter at the nest marks deliveries.

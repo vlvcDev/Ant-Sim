@@ -155,9 +155,9 @@ def ant_portrait(index, c):
 class ReelUI:
     def __init__(self):
         self.open_background = None
-        self.top_scrim = p.Surface((FIELD.width, 215), p.SRCALPHA)
+        self.top_scrim = p.Surface((FIELD.width, 230), p.SRCALPHA)
         for y in range(self.top_scrim.get_height()):
-            self.top_scrim.fill((*INK, max(0, 230 - max(0, y - 158) * 4)),
+            self.top_scrim.fill((*INK, max(0, 230 - max(0, y - 175) * 4)),
                                 (0, y, FIELD.width, 1))
 
     def opening(self, s, race, seconds):
@@ -197,9 +197,15 @@ class ReelUI:
             x = 30+i*112
             nest_icon(s, x+1, 124, team.color, 2)
             txt(s, team.callsign, x+24, 119, 17, team.color, max_width=84)
-            txt(s, str(score), x, 142, 42, style="Black")
+            txt(s, str(score), x, 138, 42, style="Black")
+            alive = race.population(i)
+            if alive:
+                tint = PAPER if race.recent_loss(i) else (160, 179, 202)
+                txt(s, f"{alive} alive", x, 184, 18, tint, style="Heavy")
+            else:
+                txt(s, "OUT", x, 184, 18, team.color, style="Black")
             if i in leaders:
-                line(s, team.color, (x, 196), (x+103, 196), 4)
+                line(s, team.color, (x, 214), (x+103, 214), 4)
 
     def result(self, s, race):
         leaders = race.leaders()
