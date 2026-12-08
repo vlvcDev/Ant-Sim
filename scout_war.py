@@ -149,7 +149,7 @@ def select_pairs(matches, short, long):
         for a, b in product(*buckets):
             if a.seed == b.seed:
                 continue
-            similarity = (1.25 if a.layout == b.layout else 0) - abs(a.starting_ants-b.starting_ants)*.045
+            similarity = (.9 if a.layout == b.layout else 0) - abs(a.starting_ants-b.starting_ants)*.08
             pairs.append((a.story[kind].score + b.story[kind].score + similarity, a, b))
         options[kind] = sorted(pairs, key=lambda p: (-p[0], p[1].seed, p[2].seed))[:30]
 
@@ -158,7 +158,8 @@ def select_pairs(matches, short, long):
     def search(index, used, pairs, score):
         nonlocal best_score, best
         if index == len(STORIES):
-            key = (len(pairs), score)
+            variety = {match.layout for _, a, b in pairs for match in (a, b)}
+            key = (len(pairs), score + 1.25*len(variety))
             if key > best_score:
                 best_score, best = key, pairs
             return
