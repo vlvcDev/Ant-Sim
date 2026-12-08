@@ -1,4 +1,4 @@
-"""Ant Arena's seeded, resource-free Last Nest Standing mode."""
+"""Ant Arena's seeded, resource-free Last Colony Standing mode."""
 
 from collections import deque
 from dataclasses import dataclass, field
@@ -17,6 +17,8 @@ GUARDS = 4
 CAMP_RADIUS = 2.7
 CAMP_HOLD = 45
 REINFORCEMENTS = 4
+SPAWN_INTERVAL = 4 * FPS
+SPAWN_FLASH = 13
 MAX_HP = 4
 HIT_FLASH = 8
 HEALTH_VISIBLE = 34
@@ -65,10 +67,21 @@ class Siege:
 
 
 @dataclass
-class Camp:
+class Fortress:
     center: tuple[int, int]
     owner: int | None = None
+    home: bool = False
     siege: Siege = field(default_factory=Siege)
+    next_spawn: int = SPAWN_INTERVAL
+    spawned_at: int = -SPAWN_FLASH
+
+    @property
+    def radius(self):
+        return RING_RADIUS if self.home else CAMP_RADIUS
+
+    @property
+    def hold(self):
+        return HOLD_TICKS if self.home else CAMP_HOLD
 
 
 class War:
@@ -87,24 +100,25 @@ class War:
         self.knockback_breaks = []
         self.duel_at = None
         self.last_loss = [-LOSS_FLASH] * len(self.teams)
-        self.sieges = [Siege() for _ in self.teams]
         self.fallen = set()
         self.taken = []
         self.ants = []
         self.map = WarMap(seed)
         self.cave = self.map.tiles
-        self.camps = [Camp(center) for center in self.map.camp_centers]
         self.recruited = []
         positions = list(self.map.starts)
         self.rng.shuffle(positions)
         self.centers = tuple(positions)
+        self.forts = ([Fortress(point, team, home=True) for team, point in enumerate(positions)]
+                      + [Fortress(point) for point in self.map.camp_centers])
+        first_camp = len(self.teams)
         self.nests = [{"id": i, "position": (x - 1, y - 1), "size": 2,
                        "color": team.color}
                       for i, ((x, y), team) in enumerate(zip(self.centers, self.teams))]
         for team, (x, y) in enumerate(self.centers):
             phase = self.rng.random() * 2 * pi
-            nearby = sorted(range(len(self.camps)-1), key=lambda k: hypot(
-                x-self.camps[k].center[0], y-self.camps[k].center[1]))[:2]
+            nearby = sorted(range(first_camp, len(self.forts)-1), key=lambda k: hypot(
+                x-self.forts[k].center[0], y-self.forts[k].center[1]))[:2]
             self.rng.shuffle(nearby)
             for unit in range(STARTING_ANTS):
                 guard = unit < GUARDS
@@ -114,9 +128,10 @@ class War:
                 # Some raiders split off for the nearest camps; the rest
                 # keep the main assault moving toward a rival nest.
                 camp = (nearby[0] if unit < 8 else nearby[1] if unit < 10 else
-                        len(self.camps)-1 if unit < 12 else None) if not guard else None
+                        len(self.forts)-1 if unit < 12 else None) if not guard else None
                 self.ants.append(WarAnt(x + r*cos(a), y + r*sin(a), self.nests[team], guard,
-                                        a, self.rng.uniform(.14, .215), self.rng.randrange(14), camp))
+                                        a, self.rng.uniform(.14, .215), self.rng.randrange(14),
+                                        camp, garrison=team if guard else None))
         self.targets = {}
         self._choose_targets()
 
@@ -125,13 +140,13 @@ class War:
         return len(self.leaders()) <= 1
 
     def leaders(self):
-        return tuple(i for i in range(len(self.teams)) if i not in self.fallen)
+        return tuple(sorted({fort.owner for fort in self.forts if fort.owner is not None}))
 
     def population(self, team):
         return sum(ant.colony["id"] == team for ant in self.ants)
 
-    def camp_count(self, team):
-        return sum(camp.owner == team for camp in self.camps)
+    def fort_count(self, team):
+        return sum(fort.owner == team for fort in self.forts)
 
     def recent_loss(self, team):
         return self.tick - self.last_loss[team] < LOSS_FLASH
@@ -140,32 +155,34 @@ class War:
         return 0, 0
 
     def _choose_targets(self):
-        alive = self.leaders()
-        for team in alive:
-            if self.targets.get(team) in alive:
+        for team in self.leaders():
+            prior = self.targets.get(team)
+            if prior is not None and self.forts[prior].owner not in (None, team):
                 continue
-            x, y = self.centers[team]
-            # Teams commit to a target until it falls. Distance is only a
-            # preference: sometimes two teams converge on the same nest.
-            options = [other for other in alive if other != team]
-            if options:
-                self.targets[team] = min(options, key=lambda other: hypot(
-                    x-self.centers[other][0], y-self.centers[other][1]) + self.rng.uniform(0, 17))
+            held = [fort.center for fort in self.forts if fort.owner == team]
+            candidates = [i for i, fort in enumerate(self.forts)
+                          if fort.owner not in (None, team)]
+            if candidates:
+                def cost(index):
+                    x, y = self.forts[index].center
+                    return min(hypot(x-hx, y-hy) for hx, hy in held) + self.rng.uniform(0, 14)
+                self.targets[team] = min(candidates, key=cost)
 
     def _movement(self, ant, positions, duel=False):
         x, y = positions[ant]
         team = ant.colony["id"]
-        at_camp = ant.garrison is not None and self.camps[ant.garrison].owner == team
-        defending = ant.guard or at_camp
-        hx, hy = self.camps[ant.garrison].center if at_camp else self.centers[team]
-        patrol = CAMP_RADIUS + .55 if at_camp else RING_RADIUS + .65
+        home = self.forts[ant.garrison] if ant.garrison is not None else None
+        defending = home is not None and home.owner == team
+        goal = self.forts[self.targets[team]].center
+        hx, hy = home.center if defending else goal
+        patrol = home.radius + .55 if defending else 0
         enemies = [(hypot(x-ex, y-ey), enemy)
                    for enemy, (ex, ey) in positions.items()
                    if enemy.colony is not ant.colony
                    and (not defending or hypot(ex-hx, ey-hy) <= patrol)]
         pursuit = 4.4
         if duel and not defending:
-            gx, gy = self.centers[self.targets[team]]
+            gx, gy = goal
             # In a final duel, raiders don't peel off to chase stragglers.
             # They still fight at contact and clear defenders at the ring.
             pursuit = 3.3 if hypot(x-gx, y-gy) <= RING_RADIUS + 1 else 1.05
@@ -177,11 +194,11 @@ class War:
         elif defending:
             tx, ty = hx + 1.35*cos(ant.angle), hy + 1.35*sin(ant.angle)
         elif (not duel and ant.camp_target is not None
-              and self.camps[ant.camp_target].owner != team):
-            tx, ty = self.camps[ant.camp_target].center
+              and self.forts[ant.camp_target].owner != team):
+            tx, ty = self.forts[ant.camp_target].center
             tx, ty = tx + 1.25*cos(ant.angle), ty + 1.25*sin(ant.angle)
         else:
-            tx, ty = self.centers[self.targets[team]]
+            tx, ty = goal
             tx, ty = tx + 1.65*cos(ant.angle), ty + 1.65*sin(ant.angle)
         tx, ty = self.map.waypoint(x, y, tx, ty)
         dx, dy = tx-x, ty-y
@@ -240,62 +257,71 @@ class War:
                 self.hit_marks.append(Hit(self.tick, (x, y), (victim.x, victim.y), j))
         self.ants[:] = [ant for ant in self.ants if ant not in dead]
 
-    def _sieges(self):
-        completed = []
-        for team in self.leaders():
-            x, y = self.centers[team]
+    def _capture_forts(self):
+        transfers = []
+        for index, fort in enumerate(self.forts):
+            x, y = fort.center
+            r = fort.radius
             occupants = {a.colony["id"] for a in self.ants
-                         if hypot(a.x-x, a.y-y) <= RING_RADIUS}
-            siege = self.sieges[team]
+                         if hypot(a.x-x, a.y-y) <= r}
+            siege = fort.siege
             previous_attacker, previous_hold = siege.owner, siege.ticks
-            winner = siege.update(occupants, team)
-            if previous_hold >= FPS and previous_attacker not in occupants and any(
-                h.tick == self.tick and h.team == previous_attacker
-                and hypot(h.contact[0]-x, h.contact[1]-y) <= RING_RADIUS
-                and hypot(h.displaced[0]-x, h.displaced[1]-y) > RING_RADIUS
-                for h in reversed(self.hit_marks)
-            ):
-                self.knockback_breaks.append((self.tick, team, previous_hold))
+            winner = siege.update(occupants, fort.owner, fort.hold)
+            if (fort.owner is not None and previous_hold >= FPS and previous_attacker not in occupants
+                    and any(h.tick == self.tick and h.team == previous_attacker
+                            and hypot(h.contact[0]-x, h.contact[1]-y) <= r
+                            and hypot(h.displaced[0]-x, h.displaced[1]-y) > r
+                            for h in reversed(self.hit_marks))):
+                self.knockback_breaks.append((self.tick, fort.owner, previous_hold))
             if winner is not None:
-                completed.append((team, winner))
-        # Apply same-tick results together rather than favoring roster order.
-        for defender, winner in completed:
-            self.fallen.add(defender)
-            self.scores[winner] += 1
-            self.taken.append((self.tick, winner, defender))
-        if completed:
-            for camp in self.camps:
-                if camp.owner in self.fallen:
-                    camp.owner = None
-                    camp.siege = Siege()
-            self.ants[:] = [ant for ant in self.ants if ant.colony["id"] not in self.fallen]
-            self._choose_targets()
-            if len(self.leaders()) == 2 and self.duel_at is None:
-                self.duel_at = self.tick
+                transfers.append((index, winner))
+        if not transfers:
+            return
 
-    def _camps(self):
-        claims = []
-        for index, camp in enumerate(self.camps):
-            x, y = camp.center
-            occupants = {ant.colony["id"] for ant in self.ants
-                         if hypot(ant.x-x, ant.y-y) <= CAMP_RADIUS}
-            owner = camp.siege.update(occupants, defender=camp.owner, hold=CAMP_HOLD)
-            if owner is not None:
-                claims.append((index, owner))
-        for index, owner in claims:
-            camp = self.camps[index]
-            previous = camp.owner
-            camp.owner = owner
-            camp.siege = Siege()
-            self.recruited.append((self.tick, owner, index, previous))
-            x, y = camp.center
-            phase = self.rng.random() * 2*pi
-            for j in range(REINFORCEMENTS):
-                angle = phase + j * 2*pi / REINFORCEMENTS
-                self.ants.append(WarAnt(x + 1.2*cos(angle), y + 1.2*sin(angle),
-                                        self.nests[owner], False, angle,
-                                        self.rng.uniform(.14, .215), self.tick + 10,
-                                        garrison=index if j < 2 else None))
+        # Resolve all ownership changes before checking elimination. A team
+        # losing its last fort and taking another on the same tick stays alive.
+        before = set(self.leaders())
+        for index, winner in transfers:
+            fort = self.forts[index]
+            previous = fort.owner
+            fort.owner, fort.siege = winner, Siege()
+            fort.next_spawn = self.tick + SPAWN_INTERVAL
+            fort.spawned_at = self.tick
+            if previous is not None:
+                self.scores[winner] += 1
+                self.taken.append((self.tick, winner, previous, index))
+            if not fort.home:
+                self.recruited.append((self.tick, winner, index, previous))
+                for j in range(REINFORCEMENTS):
+                    self._spawn(index, guard=j < 2)
+        remaining = set(self.leaders())
+        self.fallen.update(before - remaining)
+        self.ants[:] = [ant for ant in self.ants if ant.colony["id"] in remaining]
+        for ant in self.ants:
+            if ant.garrison is not None and self.forts[ant.garrison].owner != ant.colony["id"]:
+                ant.garrison, ant.guard = None, False
+        self._choose_targets()
+        if len(remaining) == 2 and self.duel_at is None:
+            self.duel_at = self.tick
+
+    def _spawn(self, index, *, guard):
+        fort = self.forts[index]
+        x, y = fort.center
+        angle = self.rng.random() * 2*pi
+        radius = 1.35 if guard else fort.radius * .72
+        self.ants.append(WarAnt(x + radius*cos(angle), y + radius*sin(angle),
+                                self.nests[fort.owner], guard, angle,
+                                self.rng.uniform(.14, .215), self.tick + 10,
+                                garrison=index if guard else None))
+
+    def _spawn_reinforcements(self):
+        for i, fort in enumerate(self.forts):
+            if fort.owner is None or self.tick < fort.next_spawn:
+                continue
+            guards = sum(ant.garrison == i for ant in self.ants)
+            self._spawn(i, guard=guards < 2)
+            fort.spawned_at = self.tick
+            fort.next_spawn = self.tick + SPAWN_INTERVAL
 
     def step(self):
         self.tick += 1
@@ -310,6 +336,6 @@ class War:
         for ant in self.ants:
             ant.x, ant.y = self._movement(ant, positions, duel)
         self._fight()
-        self._sieges()
+        self._capture_forts()
         if not self.finished:
-            self._camps()
+            self._spawn_reinforcements()

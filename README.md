@@ -104,10 +104,10 @@ both average watch time and completion rate within the same layout.
 
 The original desktop simulation still runs with `python main.py`.
 
-### Ant War: Last Nest Standing
+### Ant War: Last Colony Standing
 
 ```sh
-python render_reel.py --mode war --seed 3 --duration 60 --output ant-war.mp4
+python render_reel.py --mode war --seed 7 --duration 60 --output ant-war.mp4
 ```
 
 War uses the same cave generator as the ore battles and selects a broad,
@@ -116,21 +116,19 @@ fortresses and five camps vary by seed. Sites have clear capture rings
 and no isolated starts.
 
 Four equal squads start with 14 ants each and no ore. Ants route around cave
-walls, which block both hits and knockback. Hold a gray territory uncontested
-for 1.5 seconds to claim it and recruit four soldiers on the spot. The
-territory flies its owner's flag, and two of those soldiers stay to guard
-it. A rival can take it the same way and recruit its own four. If a home nest
-falls, its territories go neutral. An
-attacking colony must be the only colony inside a rival nest's ring for
-three consecutive seconds. A defender, a third colony, or an empty ring
-resets the hold. The ring fills in the attacking colony's color. A fallen
-nest is marked OUT and its remaining ants leave the arena.
+walls, which block both hits and knockback. Hold a camp uncontested for 1.5
+seconds to claim it and gain four soldiers immediately; two guard it. A rival
+can take it and get its own four. Starting fortresses need a 3-second hold
+and change hands instead of disappearing. Every held site, including a
+captured camp, spawns one more ant every four seconds for its current owner.
 
-Every ant starts with four health. Nonlethal hits make a spark and push the
-ant back; pips show its remaining health briefly. A hit can knock the last
-attacker out of a ring and reset its capture timer. When two nests remain,
-raiders hurry straight to the opposing nest while guards still defend home.
+A defender, a third colony, or an empty ring resets a capture attempt. The
+ring fills in the attacker's color. Every ant has four health; hits spark and
+can knock an attacker out of the ring.
 
-The last nest standing wins. If the time cap arrives first, the match
-is a draw. In War, `--duration` is a cap on the full video: a decisive
-game cuts to the winner early. Ore remains the default mode.
+A colony only goes OUT after losing **all** its forts. It can lose its
+starting fort, keep spawning from another, and take forts back. When two
+colonies remain, their raiders push directly toward an enemy fort. The
+last surviving colony wins. If the time cap arrives first, the match is a
+draw. In War, `--duration` is a cap on the full video: a decisive game
+cuts to the winner early. Ore remains the default mode.

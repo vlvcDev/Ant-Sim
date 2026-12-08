@@ -10,8 +10,7 @@ import pygame as pg
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
-from reel_war import (CAMP_HOLD, CAMP_RADIUS, HEALTH_VISIBLE, HIT_FLASH, HOLD_TICKS,
-                      MAX_HP, RING_RADIUS, WarAnt)
+from reel_war import HEALTH_VISIBLE, HIT_FLASH, MAX_HP, SPAWN_FLASH, WarAnt
 
 SIZE = 540, 960
 CELL = SIZE[0] // WIDTH
@@ -128,28 +127,36 @@ def health_pips(surface, ant, age):
         pg.draw.rect(surface, color if i < ant.hp else RIM, (x+5*i, y, 4, 3))
 
 
-def camp_mark(surface, camp, teams):
-    cx, cy = (int(n*CELL) for n in camp.center)
-    radius = round(CAMP_RADIUS*CELL)
+def fort_mark(surface, fort, teams, tick):
+    cx, cy = (int(n*CELL) for n in fort.center)
+    radius = round(fort.radius*CELL)
     circle = pg.Rect(cx-radius, cy-radius, radius*2, radius*2)
     neutral = (158, 174, 192)
-    color = teams[camp.owner].color if camp.owner is not None else neutral
+    color = teams[fort.owner].color if fort.owner is not None else neutral
     pg.draw.circle(surface, mix(INK, color, .21), (cx, cy), radius-2)
     pg.draw.circle(surface, INK, (cx, cy), radius+2, 6)
     pg.draw.circle(surface, mix(RIM, color, .65), (cx, cy), radius, 2)
-    if camp.owner is not None:
+    if fort.owner is None:
+        text(surface, "+4", cx, cy-9, 18, neutral, "mono", "center")
+    elif fort.home:
+        pg.draw.rect(surface, mix(INK, color, .34), (cx-12, cy-12, 24, 24))
+        pg.draw.rect(surface, color, (cx-12, cy-12, 24, 24), 1)
+        nest_icon(surface, cx-9, cy-4, color, 3)
+    else:
         pg.draw.line(surface, color, (cx-6, cy+8), (cx-6,cy-9), 2)
         pg.draw.polygon(surface, color, ((cx-5,cy-9), (cx+9,cy-9),
                                         (cx+4,cy-4), (cx+9,cy+1), (cx-5,cy+1)))
-    else:
-        text(surface, "+4", cx, cy-9, 18, neutral, "mono", "center")
-    if camp.siege.contested:
+    age = tick - fort.spawned_at
+    if 0 <= age < SPAWN_FLASH:
+        pg.draw.circle(surface, mix(INK, color, 1-age/SPAWN_FLASH),
+                       (cx, cy), 14 + age, 2)
+    if fort.siege.contested:
         for part in range(4):
             offset = part * np.pi / 2
             pg.draw.arc(surface, neutral, circle, offset + .19, offset + .9, 3)
-    elif camp.siege.owner is not None:
-        attacker = teams[camp.siege.owner].color
-        sweep = 2 * np.pi * camp.siege.ticks / CAMP_HOLD
+    elif fort.siege.owner is not None:
+        attacker = teams[fort.siege.owner].color
+        sweep = 2 * np.pi * fort.siege.ticks / fort.hold
         pg.draw.arc(surface, attacker, circle, np.pi/2, np.pi/2+sweep, 4)
 
 
@@ -202,10 +209,10 @@ class Art:
 
         war = race.layout == "war"
         if war:
-            for camp in race.camps:
-                camp_mark(s, camp, race.teams)
+            for fort in race.forts:
+                fort_mark(s, fort, race.teams, race.tick)
         active = set(race.leaders()) if not war and any(race.scores) else set()
-        for nest in race.nests:
+        for nest in (() if war else race.nests):
             i = nest["id"]
             x, y = nest["position"]
             x, y = FIELD.x + x * CELL, FIELD.y + y * CELL
@@ -214,32 +221,11 @@ class Art:
             deliveries, age = race.delivery_flash(i) if show_deliveries else (0, 0)
             pg.draw.rect(s, mix(INK, color, .30), (x - 2, y - 2, size + 4, size + 4))
             pg.draw.rect(s, color, (x - 2, y - 2, size + 4, size + 4), 3 if i in active else 1)
-            if war:
-                nest_up = i not in race.fallen
-            else:
-                nest_up = race.population(i) > 0
-            if nest_up:
+            if race.population(i) > 0:
                 nest_icon(s, x + 2, y + 7, color, 3)
             else:
                 pg.draw.line(s, color, (x + 7, y + 7), (x + size - 7, y + size - 7), 3)
                 pg.draw.line(s, color, (x + size - 7, y + 7), (x + 7, y + size - 7), 3)
-            if war and nest_up:
-                cx, cy = (int(pos * CELL) for pos in race.centers[i])
-                radius = round(RING_RADIUS * CELL)
-                siege = race.sieges[i]
-                circle = pg.Rect(cx - radius, cy - radius, radius * 2, radius * 2)
-                # The attacking color fills the ring. A contested ring breaks
-                # into four bright dashes instead of falsely showing progress.
-                pg.draw.circle(s, INK, (cx, cy), radius + 2, 6)
-                pg.draw.circle(s, mix(RIM, color, .38), (cx, cy), radius, 2)
-                if siege.contested:
-                    for part in range(4):
-                        offset = part * np.pi / 2
-                        pg.draw.arc(s, MUTED, circle, offset + .24, offset + .82, 3)
-                elif siege.owner is not None:
-                    attacker = race.teams[siege.owner].color
-                    sweep = 2 * np.pi * siege.ticks / HOLD_TICKS
-                    pg.draw.arc(s, attacker, circle, np.pi / 2, np.pi / 2 + sweep, 5)
             if lead_focus is not None and lead_focus[0] == i:
                 fade = lead_focus[1]
                 start, end = (x - 7, y - 7), (x + size + 7, y + size + 7)
@@ -280,7 +266,7 @@ class Art:
                         health_pips(s, ant, age)
             for mark in race.capture_marks:
                 capture_flash(s, mark, race.tick - mark.tick, race.teams)
-        for nest in race.nests if show_deliveries else ():
+        for nest in race.nests if show_deliveries and not war else ():
             deliveries, age = race.delivery_flash(nest["id"])
             if deliveries:
                 x, y = nest["position"]

@@ -98,7 +98,7 @@ class ReelUI:
         txt(s, f"Ant Arena / {mode[race.layout]}", 105, 89, 25, max_width=365)
         bitmap(s, "PICK A", 36, 140, 10)
         bitmap(s, "COLOR", 36, 219, 12)
-        rule = "Hold nests 3s. Gray camps give +4." if race.layout == "war" else "Most ore home wins."
+        rule = "Every held fort spawns ants." if race.layout == "war" else "Most ore home wins."
         txt(s, rule, 36, 315, 24)
         for i, team in enumerate(race.teams):
             cx = 144 + (i % 2) * 211
@@ -137,22 +137,27 @@ class ReelUI:
 
     def war_hud(self, s, war, elapsed):
         s.blit(self.top_scrim, (0, 0))
-        title = "Final duel" if war.duel_at is not None else "Last nest standing"
+        title = "Final duel" if war.duel_at is not None else "Last colony standing"
         color = PAPER
         events = []
         if war.knockback_breaks:
             tick, defender, _ = war.knockback_breaks[-1]
             team = war.teams[defender]
-            events.append((tick, f"Siege broken at {team.callsign}", team.color))
+            events.append((tick, f"{team.callsign} holds the fort", team.color))
         if war.recruited:
             tick, owner, _, previous = war.recruited[-1]
             team = war.teams[owner]
             label = "flips a camp +4" if previous is not None else "takes a camp +4"
             events.append((tick, f"{team.callsign} {label}", team.color))
         if war.taken:
-            tick, attacker, defender = war.taken[-1]
+            tick, attacker, defender, index = war.taken[-1]
             a, b = war.teams[attacker], war.teams[defender]
-            events.append((tick, f"{a.callsign} took {b.callsign}'s nest", a.color))
+            if defender in war.fallen:
+                events.append((tick, f"{b.callsign} lost their last fort", a.color))
+            elif war.forts[index].home:
+                found = war.fort_count(defender)
+                label = f"{b.callsign} down to {found} fort{'s' if found != 1 else ''}"
+                events.append((tick, label, b.color))
         if events:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:
@@ -171,10 +176,9 @@ class ReelUI:
                 tint = team.color if war.recent_loss(i) else PAPER
                 txt(s, str(n), x, 139, 38, tint, style="Black")
                 txt(s, "ants left", x, 184, 18, (160, 179, 202))
-                camps = war.camp_count(i)
-                if camps:
-                    txt(s, f"{camps} camp{'s' if camps != 1 else ''}", x+51, 161, 15,
-                        team.color, max_width=53)
+                forts = war.fort_count(i)
+                txt(s, f"{forts} fort{'s' if forts != 1 else ''}", x+60, 161, 15,
+                    team.color, max_width=42)
 
     def war_result(self, s, war):
         shade(s, lambda y: max(18, 180 - abs(y-384)*.28))
@@ -183,13 +187,13 @@ class ReelUI:
             i, = remaining
             winner = war.teams[i]
             line(s, winner.color, (32, 188), (75, 188), 4)
-            txt(s, "Last nest standing", 86, 170, 27)
+            txt(s, "Last colony standing", 86, 170, 27)
             bitmap(s, winner.callsign.upper(), 32, 219, 10, winner.color)
             bitmap(s, "WINS", 32, 306, 12)
             txt(s, winner.name, 32, 405, 30, winner.color, max_width=442)
             txt(s, f"{war.population(i)} ants left", 32, 478, 26)
         else:
-            txt(s, "No nest won before time ran out" if remaining else "No nests left", 32, 169, 28)
+            txt(s, "Multiple colonies still hold forts" if remaining else "No forts held", 32, 169, 28)
             bitmap(s, "DRAW", 32, 219, 12, ORE)
             txt(s, " / ".join(war.teams[i].callsign for i in remaining),
                 32, 333, 30, ORE, max_width=442)

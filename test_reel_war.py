@@ -4,7 +4,7 @@ import unittest
 
 from reel_timing import FPS
 from reel_war import (CAMP_HOLD, HOLD_TICKS, MAX_HP, REINFORCEMENTS, RING_RADIUS,
-                      STARTING_ANTS, Siege, War)
+                      SPAWN_INTERVAL, STARTING_ANTS, Siege, War)
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP, WarMap
 from render_reel import war_match_length
 
@@ -56,7 +56,7 @@ class WarTests(unittest.TestCase):
         war.ants = [attacker, defender]
         war.tick = 90
         attacker.ready, defender.ready = 999, 0
-        siege = war.sieges[0]
+        siege = war.forts[0].siege
         siege.owner, siege.ticks = 1, 83
         self.assertGreater(hypot(defender.x-x, defender.y-y), RING_RADIUS)
         war._fight()
@@ -64,13 +64,13 @@ class WarTests(unittest.TestCase):
         self.assertEqual(attacker.hit_at, war.tick)
         self.assertGreater(hypot(attacker.x-x, attacker.y-y), RING_RADIUS)
         self.assertEqual(war.hit_marks[0].team, 1)
-        war._sieges()
+        war._capture_forts()
         self.assertEqual(siege.ticks, 0)
         self.assertEqual(war.knockback_breaks, [(90, 0, 83)])
 
     def test_duel_raiders_push_the_nest_but_guards_stay_home(self):
         war = War(11)
-        war.fallen.update({2, 3})
+        war.forts[2].owner = war.forts[3].owner = None
         war._choose_targets()
         raider = next(a for a in war.ants if a.colony["id"] == 0 and not a.guard)
         guard = next(a for a in war.ants if a.colony["id"] == 0 and a.guard)
@@ -89,17 +89,23 @@ class WarTests(unittest.TestCase):
         self.assertLess(hypot(guard_target[0]-home[0], guard_target[1]-home[1]), .25)
 
     def test_seeded_open_cave_runs_a_complete_match_without_wall_clipping(self):
-        seed = 0
+        seed = 7
         war = War(seed)
+        was_still_in = False
         for _ in range(53 * FPS):
             if war.finished:
                 break
             war.step()
             self.assertTrue(all(war.map.open(a.x, a.y) for a in war.ants))
+            if war.forts[0].owner != 0 and war.fort_count(0):
+                self.assertNotIn(0, war.fallen)
+                was_still_in = True
         self.assertLess(war.first_hit, 8 * FPS)
         self.assertIsNotNone(war.duel_at)
         self.assertEqual(len(war.leaders()), 1)
-        self.assertEqual(len(war.taken), 3)
+        self.assertTrue(was_still_in)
+        self.assertEqual(war.fallen, set(range(4)) - set(war.leaders()))
+        self.assertGreaterEqual(len(war.taken), 3)
         self.assertLess(war_match_length(seed, 53), 53)
         self.assertEqual(war_match_length(seed, 6), 6)
 
@@ -153,44 +159,98 @@ class WarTests(unittest.TestCase):
 
     def test_camp_holds_ownership_and_can_be_taken_by_a_rival(self):
         war = War(2)
-        camp = war.camps[0]
+        index = len(war.teams)
+        camp = war.forts[index]
         a, b = [next(ant for ant in war.ants if ant.colony["id"] == i) for i in (0, 1)]
         a.x, a.y = camp.center
         war.ants = [a, b]
         for _ in range(CAMP_HOLD - 1):
-            war._camps()
+            war._capture_forts()
         self.assertIsNone(camp.owner)
         b.x, b.y = camp.center
-        war._camps()
+        war._capture_forts()
         self.assertTrue(camp.siege.contested)
         self.assertEqual(camp.siege.ticks, 0)
         b.x, b.y = war.centers[1]
         for _ in range(CAMP_HOLD):
-            war._camps()
+            war._capture_forts()
         self.assertEqual(camp.owner, 0)
         self.assertEqual(war.population(0), 1 + REINFORCEMENTS)
         recruits = [ant for ant in war.ants if ant not in (a, b)]
-        self.assertTrue(all(not ant.guard and war.map.open(ant.x, ant.y) for ant in recruits))
-        self.assertEqual(sum(ant.garrison == 0 for ant in recruits), 2)
-        self.assertEqual(war.camp_count(0), 1)
+        self.assertTrue(all(war.map.open(ant.x, ant.y) for ant in recruits))
+        self.assertEqual(sum(ant.garrison == index for ant in recruits), 2)
+        self.assertEqual(war.fort_count(0), 2)
         # An empty territory remains owned; it isn't a disappearing pickup.
         war.ants = [b]
         for _ in range(CAMP_HOLD * 2):
-            war._camps()
+            war._capture_forts()
         self.assertEqual(camp.owner, 0)
         self.assertEqual(len(war.recruited), 1)
         b.x, b.y = camp.center
         for _ in range(CAMP_HOLD):
-            war._camps()
+            war._capture_forts()
         self.assertEqual(camp.owner, 1)
-        self.assertEqual(war.camp_count(0), 0)
-        self.assertEqual(war.camp_count(1), 1)
+        self.assertEqual(war.fort_count(0), 1)
+        self.assertEqual(war.fort_count(1), 2)
         self.assertEqual(war.population(1), 1 + REINFORCEMENTS)
         for _ in range(CAMP_HOLD * 2):
-            war._camps()
+            war._capture_forts()
         self.assertEqual(war.population(1), 1 + REINFORCEMENTS)
         self.assertEqual(len(war.recruited), 2)
-        self.assertEqual(war.recruited[-1][1:], (1, 0, 0))
+        self.assertEqual(war.recruited[-1][1:], (1, index, 0))
+
+    def test_zero_ants_can_recover_until_its_last_fort_is_taken(self):
+        war = War(11)
+        home, camp = war.forts[0], war.forts[4]
+        camp.owner = 0
+        enemy = next(ant for ant in war.ants if ant.colony["id"] == 1)
+        # Lose the starting fort with no other units alive.
+        enemy.x, enemy.y = home.center
+        war.ants = [enemy]
+        for _ in range(HOLD_TICKS):
+            war._capture_forts()
+        self.assertEqual(home.owner, 1)
+        self.assertIn(0, war.leaders())
+        self.assertNotIn(0, war.fallen)
+        self.assertEqual(war.population(0), 0)
+        # Both the captured home and the camp spawn for their current owner.
+        for tick in (SPAWN_INTERVAL, 2 * SPAWN_INTERVAL):
+            war.tick = tick - 1
+            war._spawn_reinforcements()
+            war.tick = tick
+            war._spawn_reinforcements()
+        self.assertEqual(war.population(0), 2)
+        self.assertTrue(all(hypot(a.x-camp.center[0], a.y-camp.center[1]) <= camp.radius
+                            for a in war.ants if a.colony["id"] == 0))
+        self.assertTrue(any(a.colony["id"] == 1 and a.garrison == 0 for a in war.ants))
+        # An ant outside the final fort cannot keep its colony in the match.
+        survivor = next(a for a in war.ants if a.colony["id"] == 0)
+        survivor.x, survivor.y = war.forts[3].center
+        enemy.x, enemy.y = camp.center
+        war.ants = [enemy, survivor]
+        for _ in range(CAMP_HOLD):
+            war._capture_forts()
+        self.assertEqual(camp.owner, 1)
+        self.assertNotIn(0, war.leaders())
+        self.assertIn(0, war.fallen)
+        self.assertEqual(war.population(0), 0)
+
+    def test_simultaneous_swap_does_not_eliminate_either_colony(self):
+        war = War(2)
+        a, b = [next(ant for ant in war.ants if ant.colony["id"] == i and ant.guard)
+                for i in (0, 1)]
+        home_a, home_b = war.forts[:2]
+        a.x, a.y = home_b.center
+        b.x, b.y = home_a.center
+        war.ants = [a, b]
+        for _ in range(HOLD_TICKS):
+            war._capture_forts()
+        self.assertEqual((home_a.owner, home_b.owner), (1, 0))
+        self.assertEqual(war.leaders(), (0, 1, 2, 3))
+        self.assertEqual(war.fallen, set())
+        self.assertFalse(a.guard or b.guard)
+        self.assertIsNone(a.garrison)
+        self.assertEqual(war.fort_count(0), 1)
 
 
 if __name__ == "__main__":

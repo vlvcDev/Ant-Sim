@@ -176,7 +176,7 @@ def main():
                         duration=options.duration, mode=options.mode)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
-    label = f"up to {options.duration}s, nests taken" if options.mode == "war" else f"{options.duration}s"
+    label = f"up to {options.duration}s, forts captured" if options.mode == "war" else f"{options.duration}s"
     print(f"{options.output} (seed {options.seed}, {label}): " +
           ", ".join(f"{team.name} {score}" for team, score in scores))
 
