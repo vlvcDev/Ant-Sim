@@ -201,7 +201,9 @@ fade. Twelve veins are spread through the cave, including a central pocket.
 Every vein is at least 10 tiles from every starting fort center. Each
 shard brought to a held fort creates exactly one warrior. Warriors attack rivals and take forts; ore is not a victory score.
 The last colony with a fort wins. No camps or passive warrior spawns. Veins
-replenish after a short pause, and a surviving colony that loses its entire
-mining crew gets one replacement worker at the next four-second interval.
+replenish after a short pause. Every four seconds, a one-fort colony below
+four workers gets one replacement worker. A colony holding multiple forts
+gets one emergency replacement only if it has no workers left. These
+respawns never produce warriors or award ore.
 If a seed takes more than 150 simulation seconds to resolve, the renderer
 rejects it instead of cutting off the match or naming an artificial winner.

@@ -13,6 +13,8 @@ from reel_war import MIN_STARTING_ANTS, SPAWN_FLASH, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 WORKERS = 16
+RECOVERY_CREW = 4
+WORKER_RESPAWN_TICKS = 4 * FPS
 VEINS = 12
 VEIN_SPACING = 5
 MIN_FORT_ORE_DISTANCE = 10
@@ -242,10 +244,11 @@ class OreSiege(War):
                             vein["restocks_at"] = self.tick+VEIN_REST
                 else:
                     ant.dig_ticks = 0
-        # If a raiding party kills the whole mining crew, re-seed one
-        # worker at a surviving fort. No free fighters or ore are awarded.
-        if self.tick % (4*FPS) == 0:
+        # A one-fort colony can rebuild a small mining crew. Larger colonies
+        # keep only the emergency replacement if every worker is gone.
+        if self.tick % WORKER_RESPAWN_TICKS == 0:
             for team in self.leaders():
-                if not counts[team]:
+                target = RECOVERY_CREW if self.fort_count(team) == 1 else 1
+                if counts[team] < target:
                     home = next(i for i, fort in enumerate(self.forts) if fort.owner == team)
                     self._spawn_worker(team, home, phase=self.economy_rng.random()*2*pi)
