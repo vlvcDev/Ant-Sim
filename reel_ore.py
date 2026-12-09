@@ -12,6 +12,8 @@ import pygame as pg
 MINERALS = ("quartz", "amber", "rose", "jade")
 ORE_DIR = Path(__file__).resolve().parent / "assets" / "ore"
 SHARD_STAGES = 6
+# Coordinates on the main shard's lit facet in each 80×80 SVG.
+_FACETS = ((42, 22), (43, 32), (45, 19), (53, 26))
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 
 
@@ -56,7 +58,7 @@ def _deposit_sprite(mineral_index, variant, count, footprint):
     return pg.transform.flip(image, True, False) if variant % 2 else image
 
 
-def draw_site(canvas, deposit, center, cell, style):
+def draw_site(canvas, deposit, center, cell, style, *, glint_age=None):
     count = shard_count(deposit["value"], deposit["initial"])
     if not count:
         return
@@ -65,4 +67,21 @@ def draw_site(canvas, deposit, center, cell, style):
     sprite = _deposit_sprite(index, variant, count, footprint)
     cx, cy = center
     # Align the cluster's base with the deposit and let the crystals rise above it.
-    canvas.blit(sprite, (cx - footprint // 2, cy - footprint * 5 // 8))
+    left, top = cx - footprint // 2, cy - footprint * 5 // 8
+    canvas.blit(sprite, (left, top))
+    if glint_age is None:
+        return
+    fx, fy = _FACETS[index]
+    sx, sy = int(fx*footprint/80), int(fy*footprint/80)
+    direction = -1 if variant % 2 else 1
+    if direction == -1:
+        sx = footprint-1-sx
+    strength = (.32, .65, .95, 1, .8, .55, .32, .15)[glint_age]
+    for dx, dy, weight in ((0,0,1), (-direction,0,.52), (0,1,.36)):
+        px, py = sx+dx, sy+dy
+        if sprite.get_at((px,py)).a < 240 or not canvas.get_clip().collidepoint(left+px,top+py):
+            continue
+        point = (left+px,top+py)
+        rgb = canvas.get_at(point)[:3]
+        lit = tuple(round(v+(255-v)*strength*weight) for v in rgb)
+        canvas.set_at(point, lit)

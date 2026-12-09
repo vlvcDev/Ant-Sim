@@ -278,7 +278,9 @@ stay wide. The camera can follow a moving Hero after the arrival, while
 the scoreboard stays fixed. In Ore Siege, workers and warriors keep their
 simple silhouettes in wide shots and switch to segmented, six-legged sprites
 once the camera reaches 1.8× magnification. Ore markers and the Hero's gold
-silhouette remain visible at both scales. In Ore Siege, every defeat kicks up
+silhouette remain visible at both scales. Ore Siege also uses theme-colored
+light on exposed rock lips, slow dust away from busy paths, and occasional
+glints on a single occupied crystal facet. These are visual only. In Ore Siege, every defeat kicks up
 a scatter of chunky pixels in the fallen colony's color, then leaves a fading
 patch under living ants. Combat and cave-ins share the same fragments; hits
 do not draw white flashes. Converted survivors leave no death effect. Ore deliveries

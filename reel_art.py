@@ -9,6 +9,8 @@ import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
 from reel_ant_sprites import draw_segmented_ant
+from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
+                             glint_order, wall_light_strength)
 from reel_event_camera import follow_center
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
@@ -410,6 +412,10 @@ class Art:
         self.camera_center = None
         self.tunnel_painted = False
         self.cave_in_painted = False
+        self.atmosphere = getattr(race, "ore_siege", False)
+        self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
+        self.motes = dust_sites(race, seed) if self.atmosphere else ()
+        self.glints = glint_order(seed, race.food) if self.atmosphere else ()
         war = race.layout == "war"
         for y, row in enumerate(race.cave):
             for x in range(len(row)):
@@ -434,6 +440,12 @@ class Art:
                 if 0 <= nx < WIDTH and 0 <= ny < HEIGHT and not tiles[ny][nx]:
                     rim = mix(color, palette.edge, .34 if dy == 1 else .18)
                     self.terrain.fill(rim, edge)
+                    if self.atmosphere:
+                        light = wall_light_strength(self.seed, x, y)
+                        if light > .12:
+                            self.terrain.fill(mix(color, self.wall_tint, .19*light),
+                                              (edge[0]-dx*2, edge[1]-dy*2, edge[2], edge[3]))
+                            self.terrain.fill(mix(rim, self.wall_tint, .47*light), edge)
         elif tile == 1 and y and tiles[y-1][x] != 1:
             self.terrain.fill(mix(color, palette.edge, .19), (xx, yy, CELL, 1))
         if rng.random() < (.22 if tile == 1 else .10):
@@ -518,12 +530,16 @@ class Art:
         pg.transform.scale(self.trail_grid, FIELD.size, self.trail_pixels)
         s.blit(self.trail_pixels, FIELD, special_flags=pg.BLEND_RGB_ADD)
 
+        if self.motes and show_deliveries:
+            draw_dust(s, race, trails, self.motes, CELL, self.wall_tint)
+        glint, age = active_glint(self.glints, race.tick) if show_deliveries else (None, 0)
         for deposit in race.food:
             position = deposit["position"]
             x, y = position
             half_size = deposit["size"] * CELL // 2
             center = FIELD.x + x * CELL + half_size, FIELD.y + y * CELL + half_size
-            draw_site(s, deposit, center, CELL, self.ore_styles[position])
+            draw_site(s, deposit, center, CELL, self.ore_styles[position],
+                      glint_age=age if position == glint else None)
 
         war = race.layout == "war"
         if war:
