@@ -342,10 +342,20 @@ def cave_in_mark(surface, event, tick, palette, teams):
             xx, yy = px+round(dx*(1+age*.62)), py+round(dy*(1+age*.52))
             pg.draw.rect(surface, mix(palette.rock, teams[owner].color, fade),
                          (xx, yy, max(1, round(5*fade)), max(1, round(4*fade))))
-        if 6 <= age < FPS:
-            ink = mix(palette.rock, teams[owner].color, fade)
-            for sign in (-1, 1):
-                pg.draw.line(surface, ink, (px-3, py-3*sign), (px+3, py+3*sign), 2)
+
+
+def cave_in_defeats(surface, event, tick, palette, teams):
+    if event.fell_at is None:
+        return
+    age = tick-event.fell_at
+    if not 6 <= age < FPS:
+        return
+    fade = 1-age/(CAVE_DUST+FPS//2)
+    for x, y, owner, _ in event.losses:
+        px, py = round(x*CELL), round(y*CELL)
+        ink = mix(palette.rock, teams[owner].color, fade)
+        for sign in (-1, 1):
+            pg.draw.line(surface, ink, (px-3, py-3*sign), (px+3, py+3*sign), 2)
 
 
 HERO_GOLD = (255, 213, 114)
@@ -531,6 +541,17 @@ class Art:
 
         old_clip = s.get_clip()
         s.set_clip(FIELD)
+        # Defeat marks belong to the arena, below every living unit.
+        if show_deliveries:
+            for mark in race.capture_marks:
+                capture_flash(s, mark, race.tick - mark.tick, race.teams)
+        if collapse:
+            cave_in_defeats(s, collapse, race.tick, self.palette, race.teams)
+        if getattr(race, "ore_siege", False):
+            for tick, owner, position in reversed(race.hero_impacts):
+                if race.tick-tick >= HERO_IMPACT_FRAMES:
+                    break
+                hero_impact(s, position, race.tick-tick, race.teams[owner].color)
         # One simple silhouette per ant. A bright center means it is carrying ore.
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
@@ -563,10 +584,6 @@ class Art:
             if race.hero_exit:
                 tick, owner, position, _ = race.hero_exit
                 hero_burst(s, position, race.tick-tick, race.teams[owner].color)
-            for tick, owner, position in reversed(race.hero_impacts):
-                if race.tick-tick >= HERO_IMPACT_FRAMES:
-                    break
-                hero_impact(s, position, race.tick-tick, race.teams[owner].color)
         if show_deliveries:
             if war:
                 for mark in race.hit_marks:
@@ -578,8 +595,6 @@ class Art:
                     age = min(race.tick - ant.hit_at, heal_age)
                     if heal_age < HEAL_FLASH or (age < HEALTH_VISIBLE and ant.hp < MAX_HP):
                         health_pips(s, ant, age, heal_age=heal_age)
-            for mark in race.capture_marks:
-                capture_flash(s, mark, race.tick - mark.tick, race.teams)
         for nest in race.nests if show_deliveries and not war else ():
             deliveries, age = race.delivery_flash(nest["id"])
             if deliveries:
