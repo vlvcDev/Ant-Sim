@@ -8,6 +8,7 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
+from reel_event_camera import follow_center
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
@@ -390,6 +391,8 @@ class Art:
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
         self.seed = seed
+        self.camera_shot = None
+        self.camera_center = None
         self.tunnel_painted = False
         self.cave_in_painted = False
         war = race.layout == "war"
@@ -429,6 +432,20 @@ class Art:
         for x, y in region:
             rng = random.Random(f"ant-arena/breach-art/{self.seed}/{x}/{y}")
             self._paint_tile(race.cave, x, y, rng, True)
+
+    def _closeup_center(self, race, shot):
+        if self.camera_shot != shot:
+            self.camera_shot = shot
+            self.camera_center = shot.center
+        if shot.kind == "hero-rises" and race.tick-shot.tick >= 2*FPS//3:
+            if race.hero_exit is not None:
+                target = race.hero_exit[2]
+            elif race.hero_unit is not None:
+                target = race.hero_unit.x, race.hero_unit.y
+            else:
+                target = shot.center
+            self.camera_center = follow_center(self.camera_center, target)
+        return self.camera_center
 
     def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None):
         tunnel = race.tunnel if race.layout == "war" else None
@@ -582,7 +599,7 @@ class Art:
             if view is None and closeup and closeup.kind != "cave-in":
                 zoom = closeup.zoom_at(race.tick)
                 if zoom is not None and zoom > 1:
-                    x, y = (coord*CELL for coord in closeup.center)
+                    x, y = (coord*CELL for coord in self._closeup_center(race, closeup))
                     width, height = (round(n/zoom) for n in FIELD.size)
                     view = pg.Rect(round(x-width*.50), round(y-height*.57), width, height).clamp(FIELD)
         if view is not None:

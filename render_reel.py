@@ -20,7 +20,7 @@ import numpy as np
 import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
-from reel_event_camera import active_closeup, event_closeups
+from reel_event_camera import GAP as CLOSEUP_GAP, active_closeup, event_closeups
 from reel_layout import LAYOUTS
 from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, starting_worker_count
 from reel_palette import PALETTES, apply_colony_palette, select_palette
@@ -130,6 +130,10 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
     if playback is not None:
         for shot in closeups or ():
             probe.protected.update(range(shot.tick, shot.tick+shot.duration))
+        # Keep the wide breather in the edit, not just in simulation time.
+        for shot in (closeups or ())[:-1]:
+            end = shot.tick+shot.duration
+            probe.protected.update(range(end, end+CLOSEUP_GAP))
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected))
     return total_frames // FPS
 
@@ -263,7 +267,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 ui.result(canvas, race)
                         else:
                             if war:
-                                ui.war_hud(canvas, race, battle_elapsed, fast=fast, closeup=shot)
+                                ui.war_hud(canvas, race, battle_elapsed, fast=fast)
                             else:
                                 ui.hud(canvas, race, elapsed, match)
                             if elapsed < .56:

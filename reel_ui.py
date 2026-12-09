@@ -141,7 +141,7 @@ class ReelUI:
             if i in leaders:
                 line(s, team.color, (x, 214), (x+103, 214), 4)
 
-    def war_hud(self, s, war, elapsed, *, fast=False, closeup=None):
+    def war_hud(self, s, war, elapsed, *, fast=False):
         s.blit(self.top_scrim, (0, 0))
         title = "Final duel" if war.duel_at is not None else "Last colony standing"
         color = PAPER
@@ -215,9 +215,6 @@ class ReelUI:
             title, color = f"{team.callsign}: LAST STAND +{RALLY_ANTS}", team.color
         if war.overtime and war.tick <= OVERTIME_TICK + 2 * FPS:
             title, color = "OVERTIME: NO LIFESTEAL", ORE
-        if closeup and closeup.kind == "fort-falls":
-            team = war.teams[closeup.team]
-            title, color = f"{team.callsign}: FINAL FORT FALLS", team.color
         collapse = getattr(war, "cave_in", None)
         if collapse:
             if collapse.fell_at is None:

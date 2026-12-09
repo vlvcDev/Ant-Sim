@@ -264,7 +264,8 @@ all remaining walkable tiles can still reach each other. Forts and ore
 sites are protected. At most one collapse can happen per match; some
 maps or matches never qualify.
 
-Reels briefly zoom in on Hero arrivals and exits, Last Stands, and early
-eliminations at a colony's final fort. The close-up stays on the arena;
-the scoreboard remains fixed and the camera returns to the full map.
-Overlapping events keep the higher-priority shot instead of jumping to a second location.
+Reels use at most two close-ups, with at least three seconds of wide view
+between them. The cave-in keeps its existing shot. A Hero arrival or
+Last Stand gets a four-and-a-half-second shot when it fits; other events
+stay wide. The camera can follow a moving Hero after the arrival, while
+the scoreboard stays fixed.
