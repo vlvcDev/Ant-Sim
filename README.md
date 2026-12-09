@@ -275,6 +275,11 @@ It requires at least 12 ants in the zone and the same connectivity check.
 Eligible maps give the larger event an eight-second head start before
 ordinary cave-ins can trigger.
 
+Add `--event-lighting` to preview local gold light on exposed rock faces
+when the Hero arrives and warm spill as a cave-in lands. Pair it with
+`--hero-event` and/or `--cave-in-event`. It is off by default, including
+for automated renders, and has no effect on the simulation.
+
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or
 Last Stand gets a four-and-a-half-second shot when it fits; other events

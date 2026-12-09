@@ -1,6 +1,7 @@
 """Pixel cave art, race HUD, and opening and result cards."""
 
 import random
+from math import hypot
 from functools import lru_cache
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from reel_ant_sprites import draw_hero_ant, draw_segmented_ant
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_event_camera import follow_center
+from reel_event_light import EventLight, fall_light
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
@@ -285,7 +287,7 @@ def rock_chunk(surface, x, y, r, light, dark):
     pg.draw.lines(surface, light, False, corners[:4], max(1, r//4))
 
 
-def cave_in_mark(surface, event, tick, palette):
+def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_visible=None):
     box = cave_in_bounds(event)
     cx, cy = box.center
     amber = (255, 199, 101)
@@ -326,6 +328,7 @@ def cave_in_mark(surface, event, tick, palette):
                        (cx, cy), radius, 3 if age < 5 else 2)
     extra = max(0, len(event.cells)-8)
     spread = 1 + .06*extra
+    dust_light = fall_light(age) if event_lighting else 0.
     for j in range(28 + 3*extra):
         # Pixel clumps burst outward and settle; keep the initial impact localized.
         travel = min(1, age/24)
@@ -333,7 +336,11 @@ def cave_in_mark(surface, event, tick, palette):
         xx = cx+round(dx*(.48+1.75*travel)*spread)
         yy = cy+round(dy*(.42+1.35*travel)*spread)
         size = max(1, round((3+j % 5)*fade))
-        pg.draw.rect(surface, mix(palette.rock, chalk, .75*fade), (xx, yy, size, size))
+        dust = mix(palette.rock, chalk, .75*fade)
+        if dust_light and (dust_visible is None or dust_visible(xx//CELL, yy//CELL)):
+            near = max(0., 1-hypot(xx-cx, yy-cy)/(CELL*8))
+            dust = mix(dust, (255, 209, 142), .82*near*dust_light)
+        pg.draw.rect(surface, dust, (xx, yy, size, size))
     for i, (x, y) in enumerate(event.cells):
         r = 5+i % 3
         px, py = x*CELL+CELL//2, y*CELL+CELL//2
@@ -394,7 +401,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -406,6 +413,7 @@ class Art:
         self.tunnel_painted = False
         self.cave_in_painted = False
         self.atmosphere = getattr(race, "ore_siege", False)
+        self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
         self.glints = glint_order(seed, race.food) if self.atmosphere else ()
@@ -498,7 +506,7 @@ class Art:
             ore_flash(s, position, race.forts[index].center,
                       race.tick-when, race.teams[team].color, CELL)
 
-    def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None):
+    def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None, terrain_visible=None):
         tunnel = race.tunnel if race.layout == "war" else None
         if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
             self._repaint_terrain(race, tunnel.rock)
@@ -518,6 +526,10 @@ class Art:
                     pg.draw.rect(self.terrain, self.palette.edge, (px+2, py+3, 2, 1))
             self.cave_in_painted = True
         s.blit(self.terrain, FIELD)
+        if self.event_light and show_deliveries:
+            source = (None if collapse is None else
+                      tuple(n/CELL for n in cave_in_bounds(collapse).center))
+            self.event_light.draw(s, race, collapse, source, visible=terrain_visible)
         if tunnel:
             tunnel_mark(s, tunnel, race.tick)
         trails = trail_colors(race.maps, race.teams, bright=getattr(race, "ore_siege", False))
@@ -671,7 +683,9 @@ class Art:
                 panel(s, (x - 24, y, 48, 29), color, INK, radius=6)
                 text(s, f"+{deliveries}", x, y + 2, 20, WHITE, "mono", "center")
         if collapse:
-            cave_in_mark(s, collapse, race.tick, self.palette)
+            cave_in_mark(s, collapse, race.tick, self.palette,
+                         event_lighting=self.event_light is not None and show_deliveries,
+                         dust_visible=terrain_visible)
         s.set_clip(old_clip)
         if view is not None:
             enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)

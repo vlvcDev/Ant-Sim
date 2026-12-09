@@ -154,7 +154,8 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
-           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
+           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
+           event_lighting=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -162,6 +163,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     war = mode != "ore"
     if truce_event is not None and not hybrid:
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
+    if event_lighting and not hybrid:
+        raise ValueError("--event-lighting only applies to Ore Siege.")
     if cave_in_event and not hybrid:
         raise ValueError("--cave-in-event only applies to Ore Siege.")
     if hero_event and not hybrid:
@@ -234,7 +237,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             race = Race(seed, layout)
         apply_colony_palette(race, seed, cave)
         truce_presentation = truce_cues[0] if truce_cues else None
-        art = Art(race, seed, cave, truce_presentation=truce_presentation)
+        art = Art(race, seed, cave, truce_presentation=truce_presentation,
+                  event_lighting=event_lighting)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -344,6 +348,8 @@ def main():
     truce.add_argument("--no-truce", dest="truce_event", action="store_false",
                        help="Ore Siege: disable truces (default: around half of matches get one)")
     parser.set_defaults(truce_event=None)
+    parser.add_argument("--event-lighting", action="store_true",
+                        help="Ore Siege: prototype warm local lighting for the Hero and cave-in")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -353,7 +359,7 @@ def main():
                         fort_workers=options.fort_workers, convert_survivors=options.convert_survivors,
                         last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
                         starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event,
-                        cave_in_event=options.cave_in_event)
+                        cave_in_event=options.cave_in_event, event_lighting=options.event_lighting)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
