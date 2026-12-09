@@ -5,7 +5,7 @@ import pygame as pg
 
 from reel_ant_sprites import (HERO_GOLD, INK, blend, hero_legs, hero_orient, hero_sprite,
                               orient, segmented_sprite, thorax_legs)
-from reel_art import Art, SIZE
+from reel_art import Art, CELL, FIELD, ORE_LIGHT, SIZE
 from reel_cave_in import CaveIn
 from reel_event_camera import Closeup, RAMP_IN
 from reel_hybrid import OreSiege
@@ -41,19 +41,25 @@ class ZoomSpriteTests(unittest.TestCase):
         self.assertEqual(self.renders_segmented(closeup=shot), self.match.ants)
         self.assertEqual(self.renders_segmented(closeup=shot, show_deliveries=False), [])
 
-    def test_hero_uses_its_own_sprite_before_and_during_zoom(self):
+    def test_hero_switches_from_diamond_to_ant_and_back_with_other_ants(self):
         self.match.cave_in = CaveIn(((24, 51), (25, 51)), 100)
         hero = self.match.ants[0]
         hero.hero_until = 200
         with patch("reel_art.draw_hero_ant") as draw:
+            x, y = FIELD.x + int(hero.x*CELL), FIELD.y + int(hero.y*CELL)
+            self.match.tick = 99
+            self.assertEqual(self.renders_segmented(), [])
+            self.assertEqual(self.canvas.get_at((x+9, y))[:3], ORE_LIGHT)
             self.match.tick = 100
             self.assertEqual(self.renders_segmented(), [])
             self.match.tick = 117
             self.assertEqual(self.renders_segmented(), self.match.ants[1:])
+            self.assertEqual(self.renders_segmented(show_deliveries=False), [])
+            self.assertEqual(self.canvas.get_at((x+9, y))[:3], ORE_LIGHT)
             hero.hero_until = 0
             self.assertEqual(self.renders_segmented(), self.match.ants)
         self.assertEqual([call.args[3:] for call in draw.call_args_list],
-                         [(hero, 100), (hero, 117)])
+                         [(hero, 117)])
 
     def test_hero_has_six_independent_feet_in_all_sixteen_poses(self):
         color = (97, 207, 228)

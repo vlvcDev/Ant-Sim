@@ -613,8 +613,8 @@ class Art:
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
                     break
                 hero_impact(s, position, race.tick-tick, race.teams[owner].color)
-        # Wide shots keep simple silhouettes for regular ants; the Hero
-        # keeps its distinct model and draws over the crowd at either zoom.
+        # All units use simplified silhouettes in wide shots. Draw the Hero
+        # above the crowd in both views so it stays recognizable.
         heroes = []
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
@@ -641,9 +641,15 @@ class Art:
                     pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
         for x, y, hero in heroes:
-            draw_hero_ant(s, x, y, hero, race.tick)
-            pg.draw.rect(s, INK, (x-11, y-19, 22, 4))
-            pg.draw.rect(s, ORE_LIGHT, (x-10, y-18, round(20*hero.hp/hero.max_hp), 2))
+            if segmented:
+                draw_hero_ant(s, x, y, hero, race.tick)
+            else:
+                for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
+                    pg.draw.polygon(s, color, ((x, y-radius), (x+radius, y),
+                                               (x, y+radius), (x-radius, y)))
+            bar_y = y - (19 if segmented else 16)
+            pg.draw.rect(s, INK, (x-11, bar_y, 22, 4))
+            pg.draw.rect(s, ORE_LIGHT, (x-10, bar_y+1, round(20*hero.hp/hero.max_hp), 2))
         if getattr(race, "ore_siege", False):
             if race.hero_arrival:
                 tick, owner, site, _, _ = race.hero_arrival
