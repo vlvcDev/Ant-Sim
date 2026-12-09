@@ -15,6 +15,7 @@ from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
 from reel_event_camera import follow_center
 from reel_event_light import EventLight, fall_light
 from reel_rubble import draw_rubble, make_rubble
+from reel_trail_pulses import TrailPulses
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
@@ -47,7 +48,7 @@ def mix(a, b, amount):
 
 
 
-def trail_colors(maps, teams, *, bright=False):
+def trail_colors(maps, teams, *, bright=False, gain=1.):
     """Convert each colony's scent field to a colored terrain overlay."""
     trails = np.zeros((WIDTH, HEIGHT, 3), dtype=np.float32)
     if not maps:
@@ -59,7 +60,7 @@ def trail_colors(maps, teams, *, bright=False):
         owners = fields.argmax(axis=0).T
         strength = np.clip((fields.max(axis=0).T - 3) / 152, 0, 1)
         colors = np.array([team.color for team in teams], dtype=np.float32)
-        trails = colors[owners] * (.79 * np.sqrt(strength))[..., None]
+        trails = colors[owners] * (.79 * gain * np.sqrt(strength))[..., None]
     else:
         for grid, team in zip(maps, teams):
             strength = np.minimum(grid.T / 155, 1) * .49
@@ -404,7 +405,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, trail_pulses=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -417,6 +418,7 @@ class Art:
         self.cave_in_painted = False
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
         self.rubble = ()
+        self.trail_pulses = TrailPulses() if trail_pulses and getattr(race, "ore_siege", False) else None
         self.atmosphere = getattr(race, "ore_siege", False)
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
@@ -539,11 +541,14 @@ class Art:
             self.event_light.draw(s, race, collapse, source, visible=terrain_visible)
         if tunnel:
             tunnel_mark(s, tunnel, race.tick)
-        trails = trail_colors(race.maps, race.teams, bright=getattr(race, "ore_siege", False))
+        trails = trail_colors(race.maps, race.teams, bright=siege,
+                              gain=.80 if self.trail_pulses and show_deliveries else 1.)
         pg.surfarray.blit_array(self.trail_grid, trails)
         pg.transform.scale(self.trail_grid, FIELD.size, self.trail_pixels)
         s.blit(self.trail_pixels, FIELD, special_flags=pg.BLEND_RGB_ADD)
 
+        if self.trail_pulses and show_deliveries:
+            self.trail_pulses.draw(s, race, CELL, visible=terrain_visible)
         if self.rubble and show_deliveries:
             draw_rubble(s, self.rubble, race.tick-collapse.fell_at, self.palette, CELL,
                         lit=self.event_light is not None, visible=terrain_visible)
