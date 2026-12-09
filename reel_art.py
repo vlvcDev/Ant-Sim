@@ -430,7 +430,7 @@ class Art:
             rng = random.Random(f"ant-arena/breach-art/{self.seed}/{x}/{y}")
             self._paint_tile(race.cave, x, y, rng, True)
 
-    def cave(self, s, race, *, show_deliveries=True, lead_focus=None):
+    def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None):
         tunnel = race.tunnel if race.layout == "war" else None
         if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
             self._repaint_terrain(race, tunnel.rock)
@@ -575,8 +575,16 @@ class Art:
         if collapse:
             cave_in_mark(s, collapse, race.tick, self.palette, race.teams)
         s.set_clip(old_clip)
-        if collapse and show_deliveries:
-            view = cave_in_view(collapse, race.tick)
-            if view is not None:
-                enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)
-                s.blit(enlarged, FIELD)
+        view = None
+        if show_deliveries:
+            if collapse:
+                view = cave_in_view(collapse, race.tick)
+            if view is None and closeup and closeup.kind != "cave-in":
+                zoom = closeup.zoom_at(race.tick)
+                if zoom is not None and zoom > 1:
+                    x, y = (coord*CELL for coord in closeup.center)
+                    width, height = (round(n/zoom) for n in FIELD.size)
+                    view = pg.Rect(round(x-width*.50), round(y-height*.57), width, height).clamp(FIELD)
+        if view is not None:
+            enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)
+            s.blit(enlarged, FIELD)

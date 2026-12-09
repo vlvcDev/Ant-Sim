@@ -263,3 +263,8 @@ The event picks by traffic, not the score, and only closes a route if
 all remaining walkable tiles can still reach each other. Forts and ore
 sites are protected. At most one collapse can happen per match; some
 maps or matches never qualify.
+
+Reels briefly zoom in on Hero arrivals and exits, Last Stands, and early
+eliminations at a colony's final fort. The close-up stays on the arena;
+the scoreboard remains fixed and the camera returns to the full map.
+Overlapping events keep the higher-priority shot instead of jumping to a second location.

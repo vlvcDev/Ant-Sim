@@ -20,6 +20,7 @@ import numpy as np
 import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
+from reel_event_camera import active_closeup, event_closeups
 from reel_layout import LAYOUTS
 from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, starting_worker_count
 from reel_palette import PALETTES, apply_colony_palette, select_palette
@@ -97,7 +98,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 
 
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
-                     tunnel_ticks=None, playback=None, fortress_layout="auto", hybrid=False,
+                     tunnel_ticks=None, playback=None, closeups=None, fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
@@ -124,7 +125,11 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         if collapse.fell_at is not None:
             tunnel_ticks.append((collapse.fell_at, "collapse"))
     total_frames = full_match_frames(trial.tick)
+    if closeups is not None:
+        closeups.extend(event_closeups(trial))
     if playback is not None:
+        for shot in closeups or ():
+            probe.protected.update(range(shot.tick, shot.tick+shot.duration))
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected))
     return total_frames // FPS
 
@@ -173,11 +178,12 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
-    siege_cues, tunnel_ticks = [], []
+    siege_cues, tunnel_ticks, closeups = [], [], []
     playback = [] if war and not realtime else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
-                                 tunnel_ticks=tunnel_ticks, playback=playback, fortress_layout=fortress_layout,
+                                 tunnel_ticks=tunnel_ticks, playback=playback, closeups=closeups,
+                                 fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
                                  starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event)
@@ -246,7 +252,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                         focus_age = frame - focus_frame
                         focus = ((focus_team, 1 - focus_age / FPS)
                                  if live and focus_team is not None and focus_age < FPS else None)
-                        art.cave(canvas, race, show_deliveries=live, lead_focus=focus)
+                        shot = active_closeup(closeups, race.tick) if live and war else None
+                        art.cave(canvas, race, show_deliveries=live, lead_focus=focus, closeup=shot)
                         if elapsed < 0:
                             ui.opening(canvas, race, INTRO - frame // FPS)
                         elif elapsed >= match:
@@ -256,7 +263,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 ui.result(canvas, race)
                         else:
                             if war:
-                                ui.war_hud(canvas, race, battle_elapsed, fast=fast)
+                                ui.war_hud(canvas, race, battle_elapsed, fast=fast, closeup=shot)
                             else:
                                 ui.hud(canvas, race, elapsed, match)
                             if elapsed < .56:
