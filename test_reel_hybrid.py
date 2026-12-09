@@ -443,8 +443,12 @@ class OreSiegeTests(unittest.TestCase):
         match._maybe_spawn_hero()
         self.assertEqual(sum(bool(a.hero_until) for a in match.ants), 1)
         match.tick = hero.hero_until-1
+        terminal = (hero.x, hero.y)
         match.step()
         self.assertNotIn(hero, match.ants)
+        self.assertEqual(match.hero_exit, (hero.hero_until, 0, terminal, "expired"))
+        match.step()
+        self.assertEqual(match.hero_exit, (hero.hero_until, 0, terminal, "expired"))
         match._maybe_spawn_hero()
         self.assertFalse(any(a.hero_until for a in match.ants))
 
@@ -466,6 +470,26 @@ class OreSiegeTests(unittest.TestCase):
         self.assertTrue(all(a not in match.ants for a in victims[:3]))
         self.assertIn(victims[3], match.ants)
         self.assertEqual(len(match.hero_defeats), 3)
+        self.assertEqual(list(match.hero_impacts),
+                         [(match.tick, 0, (a.x, a.y)) for a in victims[:3]])
+
+    def test_hero_killed_in_combat_records_fallen_not_expired(self):
+        match = OreSiege(89, hero_event=True, last_stand=False)
+        fort = match.forts[0]
+        match.tick = HERO_OPENING_DELAY
+        fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+        for _ in range(10):
+            match._spawn(1, guard=False)
+        foe = match.ants[-1]
+        match._maybe_spawn_hero()
+        hero = match.hero_unit
+        hero.hp = 1
+        foe.x, foe.y = hero.x+.4, hero.y
+        foe.ready = match.tick
+        with patch.object(match, "_movement", side_effect=lambda ant, positions, duel: positions[ant]):
+            match.step()
+        self.assertNotIn(hero, match.ants)
+        self.assertEqual(match.hero_exit, (match.tick, 0, (hero.x, hero.y), "fallen"))
 
     def test_sample_finishes_and_every_delivery_has_a_warrior_birth(self):
         match = OreSiege(41, starting_workers=16)

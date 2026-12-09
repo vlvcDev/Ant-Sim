@@ -40,6 +40,9 @@ class PaceProbe:
         hero = getattr(war, "hero_arrival", None)
         if hero and hero[0] == tick:
             self._protect(tick, FPS//2, 2*FPS)
+        hero_exit = getattr(war, "hero_exit", None)
+        if hero_exit and hero_exit[0] == tick:
+            self._protect(tick, FPS//2, FPS)
         births = getattr(war, "births", ())
         if births and tick == births[0][0]:
             self._protect(tick, FPS, FPS)

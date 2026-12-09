@@ -238,3 +238,6 @@ warriors and whose army is at most half the attacker's gets one Hero. The
 Hero has 24 HP, can strike up to three nearby enemies for four damage
 each, and lasts up to 18 seconds. It can be killed before then or disappear
 when its colony falls. No other free warriors are added.
+The arrival has a gold burst, landed knockouts flash at the impact point,
+and the HUD shows warrior knockouts and time remaining. A hero that expires
+or falls leaves a separate particle burst at its final position.

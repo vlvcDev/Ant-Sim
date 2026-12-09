@@ -185,6 +185,16 @@ class ReelUI:
             tick, owner, _, _, _ = war.hero_arrival
             team = war.teams[owner]
             events.append((tick, f"HERO RISES: {team.callsign}", team.color))
+            if war.hero_exit is None:
+                warriors = sum(is_warrior for _, _, is_warrior in war.hero_defeats)
+                ticks_left = war.hero_unit.hero_until-war.tick
+                seconds = max(0, (ticks_left+FPS-1)//FPS)
+                txt(s, f"Hero · {warriors} warrior KOs · {seconds}s left",
+                    30, 32, 17, team.color, max_width=365)
+        if hybrid and war.hero_exit:
+            tick, owner, _, reason = war.hero_exit
+            label = "HERO FADES" if reason == "expired" else "HERO FALLS"
+            events.append((tick, f"{label}: {war.teams[owner].callsign}", war.teams[owner].color))
         if events:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:

@@ -1,6 +1,6 @@
 """Ore Siege: each delivered shard creates exactly one attacking warrior."""
 
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from math import atan2, cos, hypot, pi, sin
 from random import Random
@@ -18,6 +18,8 @@ HERO_HP = 24
 HERO_TICKS = 18 * FPS
 HERO_OPENING_DELAY = 15 * FPS
 HERO_RIVAL_MIN = 10
+HERO_BURST_FRAMES = 27
+HERO_IMPACT_FRAMES = 11
 STAND_SECONDS = 8
 STAND_TICKS = STAND_SECONDS * FPS
 STAND_WAVE_FLASH = 18
@@ -76,7 +78,10 @@ class OreSiege(War):
         self.territory_damage = territory_damage
         self.hero_event = hero_event
         self.hero_arrival = None
+        self.hero_unit = None
+        self.hero_exit = None
         self.hero_defeats = []
+        self.hero_impacts = deque(maxlen=72)
         self.first_territory_hits = {}
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
@@ -355,6 +360,7 @@ class OreSiege(War):
     def _record_defeat(self, attacker, victim):
         if attacker.hero_until:
             self.hero_defeats.append((self.tick, victim.colony["id"], not victim.worker))
+            self.hero_impacts.append((self.tick, attacker.colony["id"], (victim.x, victim.y)))
 
     def _maybe_spawn_hero(self):
         if not self.hero_event or self.hero_arrival is not None or self.tick < HERO_OPENING_DELAY:
@@ -380,12 +386,17 @@ class OreSiege(War):
         hero.speed = .27
         hero.ready = self.tick + 2
         hero.hero_until = self.tick + HERO_TICKS
+        self.hero_unit = hero
 
     def step(self):
-        if self.hero_arrival is not None:
-            self.ants[:] = [ant for ant in self.ants
-                            if not ant.hero_until or ant.hero_until > self.tick+1]
+        hero = self.hero_unit
+        if (hero is not None and self.hero_exit is None and hero in self.ants
+                and self.tick+1 >= hero.hero_until):
+            self.hero_exit = (self.tick+1, hero.colony["id"], (hero.x, hero.y), "expired")
+            self.ants.remove(hero)
         super().step()
+        if hero is not None and self.hero_exit is None and hero not in self.ants:
+            self.hero_exit = (self.tick, hero.colony["id"], (hero.x, hero.y), "fallen")
         if not self.finished:
             self._maybe_spawn_hero()
 

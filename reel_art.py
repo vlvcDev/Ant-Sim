@@ -9,7 +9,7 @@ import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
-from reel_hybrid import STAND_WAVE_FLASH, STAND_WAVE_FRINGE
+from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
 from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
 from reel_war_tunnel import CRACK_TICKS, DUST_TICKS
@@ -242,6 +242,43 @@ def tunnel_mark(surface, tunnel, tick):
                 pg.draw.rect(surface, shade, (x, y, size, size))
 
 
+
+HERO_GOLD = (255, 213, 114)
+
+
+def hero_burst(surface, position, age, team_color, *, arrival=False):
+    if not 0 <= age < HERO_BURST_FRAMES:
+        return
+    x, y = (round(n*CELL) for n in position)
+    progress = age / HERO_BURST_FRAMES
+    fade = 1-progress
+    if arrival:
+        radius = round(9+34*(1-fade*fade))
+        pg.draw.circle(surface, mix(INK, HERO_GOLD, fade), (x, y), radius, max(1, 4-age//7))
+        if age < 10:
+            pg.draw.line(surface, mix(INK, WHITE, 1-age/10), (x, y-38), (x, y+14), 3)
+    # Rectangular, staggered pixel fragments pull apart at the hero's
+    # exact position instead of fading the unit out invisibly.
+    for i in range(16 if arrival else 24):
+        angle = i*2.399963
+        radius = 5 + (18+(i*13)%24)*(1-fade*fade)
+        px = round(x + np.cos(angle)*radius)
+        py = round(y + np.sin(angle)*radius + (0 if arrival else 11*progress**2))
+        ink = mix(INK, (HERO_GOLD, team_color, WHITE)[i%3], fade)
+        size = max(1, round((2+i%4)*fade))
+        pg.draw.rect(surface, ink, (px, py, size, size))
+
+
+def hero_impact(surface, position, age, team_color):
+    if not 0 <= age < HERO_IMPACT_FRAMES:
+        return
+    x, y = (round(n*CELL) for n in position)
+    span = 6+age
+    color = mix(INK, mix(HERO_GOLD, team_color, .32), 1-age/HERO_IMPACT_FRAMES)
+    for dx, dy in ((-1,-1), (1,-1), (-1,1), (1,1)):
+        pg.draw.line(surface, color, (x+dx*span, y+dy*span),
+                     (x+dx*(span+5), y+dy*(span+5)), 3)
+
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"]):
         self.palette = palette
@@ -386,6 +423,18 @@ class Art:
                 if lead_focus is not None and lead_focus[0] == ant.colony["id"]:
                     pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+        if getattr(race, "ore_siege", False):
+            if race.hero_arrival:
+                tick, owner, site, _, _ = race.hero_arrival
+                hero_burst(s, race.forts[site].center, race.tick-tick,
+                           race.teams[owner].color, arrival=True)
+            if race.hero_exit:
+                tick, owner, position, _ = race.hero_exit
+                hero_burst(s, position, race.tick-tick, race.teams[owner].color)
+            for tick, owner, position in reversed(race.hero_impacts):
+                if race.tick-tick >= HERO_IMPACT_FRAMES:
+                    break
+                hero_impact(s, position, race.tick-tick, race.teams[owner].color)
         if show_deliveries:
             if war:
                 for mark in race.hit_marks:
