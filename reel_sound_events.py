@@ -48,7 +48,7 @@ ORE_CUE_NAMES = {
 }
 
 
-def battle_sound_cues(match):
+def battle_sound_cues(match, *, truce_presentation=None):
     """One cue per kind and tick; losing a last fort uses the elimination sound."""
     cues = set()
     final_loss = {}
@@ -77,9 +77,12 @@ def battle_sound_cues(match):
         cues.add((ending[0], "hero-fades" if ending[3] == "expired" else "hero-falls"))
     truce = getattr(match, "truce", None)
     if truce:
-        cues.add((truce.tick, "truce-start"))
-        if match.truce_ended is not None:
-            cues.add((match.truce_ended, "truce-end"))
+        start = truce.tick if truce_presentation is None else truce_presentation.start
+        end = match.truce_ended if truce_presentation is None else truce_presentation.end
+        if start is not None:
+            cues.add((start, "truce-start"))
+        if end is not None:
+            cues.add((end, "truce-end"))
     if match.duel_at is not None and match.duel_at < match.tick:
         cues.add((match.duel_at, "duel"))
     if match.tick > OVERTIME_TICK:

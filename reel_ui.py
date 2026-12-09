@@ -7,6 +7,7 @@ from pathlib import Path
 import pygame as p
 
 from reel_art import CELL, FIELD, ORE, nest_icon
+from reel_event_cues import TRUCE_LABEL_FRAMES
 from reel_portraits import ant_portrait
 from reel_war import OVERTIME_TICK, RALLY_ANTS
 from reel_timing import FPS
@@ -146,7 +147,7 @@ class ReelUI:
             if i in leaders:
                 line(s, team.color, (x, 214), (x+103, 214), 4)
 
-    def war_hud(self, s, war, elapsed, *, fast=False):
+    def war_hud(self, s, war, elapsed, *, fast=False, truce_presentation=None):
         hybrid = getattr(war, "ore_siege", False)
         s.blit(self.siege_scrim if hybrid else self.top_scrim, (0, 0))
         offset = 38 if hybrid else 0
@@ -196,17 +197,27 @@ class ReelUI:
             tick, owner, _, reason = war.hero_exit
             label = "HERO FADES" if reason == "expired" else "HERO FALLS"
             events.append((tick, f"{label}: {war.teams[owner].callsign}", war.teams[owner].color))
+        truce_label = None
         if hybrid and war.truce is not None:
             truce = war.truce
             a, b = (war.teams[i].callsign for i in truce.allies)
-            if war.truce_ended is None:
-                events.append((truce.tick, f"TRUCE: {a} + {b}", PAPER))
+            label = f"TRUCE: {a} + {b}"
+            if truce_presentation is None:
+                if war.truce_ended is None:
+                    events.append((truce.tick, label, PAPER))
+                else:
+                    events.append((war.truce_ended, "TRUCE ENDS", PAPER))
             else:
-                events.append((war.truce_ended, "TRUCE ENDS", PAPER))
+                for when, caption in ((truce_presentation.start, label),
+                                      (truce_presentation.end, "TRUCE ENDS")):
+                    if when is not None and 0 <= war.tick-when < TRUCE_LABEL_FRAMES:
+                        truce_label = caption
         if events:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:
                 title, color = label, tint
+        if truce_label is not None:
+            title, color = truce_label, PAPER
         if war.rallies and war.tick - war.rallies[-1].tick < 50:
             team = war.teams[war.rallies[-1].team]
             title, color = f"{team.callsign}: LAST STAND +{RALLY_ANTS}", team.color

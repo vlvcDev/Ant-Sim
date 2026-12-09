@@ -21,6 +21,7 @@ import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
 from reel_event_camera import GAP as CLOSEUP_GAP, active_closeup, event_closeups
+from reel_event_cues import TRUCE_LABEL_FRAMES, schedule_truce
 from reel_layout import LAYOUTS
 from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, starting_worker_count
 from reel_palette import PALETTES, apply_colony_palette, select_palette
@@ -98,7 +99,8 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 
 
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
-                     tunnel_ticks=None, event_ticks=None, playback=None, closeups=None, fortress_layout="auto", hybrid=False,
+                     tunnel_ticks=None, event_ticks=None, playback=None, closeups=None, truce_cues=None,
+                     fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
@@ -124,12 +126,20 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         tunnel_ticks.append((collapse.warned_at, "ceiling-crack"))
         if collapse.fell_at is not None:
             tunnel_ticks.append((collapse.fell_at, "collapse"))
-    if event_ticks is not None:
-        event_ticks.extend(battle_sound_cues(trial))
     total_frames = full_match_frames(trial.tick)
+    shots = event_closeups(trial) if closeups is not None or truce_cues is not None else ()
     if closeups is not None:
-        closeups.extend(event_closeups(trial))
+        closeups.extend(shots)
+    presentation = schedule_truce(trial, shots) if truce_cues is not None else None
+    if truce_cues is not None:
+        truce_cues.append(presentation)
+    if event_ticks is not None:
+        event_ticks.extend(battle_sound_cues(trial, truce_presentation=presentation))
     if playback is not None:
+        if presentation is not None:
+            for tick in (presentation.start, presentation.end):
+                if tick is not None:
+                    probe.protected.update(range(tick, tick+TRUCE_LABEL_FRAMES))
         probe.protected.update(tick for tick, _ in event_ticks or ())
         for shot in closeups or ():
             probe.protected.update(range(shot.tick, shot.tick+shot.duration))
@@ -187,10 +197,11 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     output.parent.mkdir(parents=True, exist_ok=True)
     siege_cues, tunnel_ticks, event_ticks, closeups = [], [], [], []
     playback = [] if war and not realtime else None
+    truce_cues = [] if hybrid else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
                                  tunnel_ticks=tunnel_ticks, event_ticks=event_ticks,
-                                 playback=playback, closeups=closeups,
+                                 playback=playback, closeups=closeups, truce_cues=truce_cues,
                                  fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
@@ -222,7 +233,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         else:
             race = Race(seed, layout)
         apply_colony_palette(race, seed, cave)
-        art = Art(race, seed, cave)
+        truce_presentation = truce_cues[0] if truce_cues else None
+        art = Art(race, seed, cave, truce_presentation=truce_presentation)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -275,7 +287,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 ui.result(canvas, race)
                         else:
                             if war:
-                                ui.war_hud(canvas, race, battle_elapsed, fast=fast)
+                                ui.war_hud(canvas, race, battle_elapsed, fast=fast,
+                                           truce_presentation=truce_presentation)
                             else:
                                 ui.hud(canvas, race, elapsed, match)
                             if elapsed < .56:

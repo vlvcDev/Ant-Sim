@@ -255,7 +255,10 @@ They can help hold an ally's fort or work together in an enemy siege, but
 their ore, troops, and captures stay separate. The truce ends early if any
 of the three colonies is eliminated, and only one colony can win. When the
 truce begins, each allied fort briefly pulses in its partner's color without
-changing ownership or moving the camera.
+changing ownership or moving the camera. If a truce overlaps a major event
+or a close-up, the replay gives its banner, fort pulse, and chime one later
+beat together. The alliance itself still starts on the original tick, and
+a truce that ends before there is room to show it is not announced late.
 
 Add `--cave-in-event` to try a cave-in in Ore Siege. From 16 seconds in,
 a narrow tunnel with at least six ants in the collapse zone can crack.

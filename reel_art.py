@@ -402,8 +402,9 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"]):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None):
         self.palette = palette
+        self.truce_presentation = truce_presentation
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
@@ -495,8 +496,10 @@ class Art:
         ground_splats(s, deaths, race.tick, race.teams, CELL)
         for index, (when, team) in recent_transfers(race.taken, race.recruited, race.tick).items():
             fort_ripple(s, race.forts[index], race.tick-when, race.teams[team].color, CELL)
-        for fort, ally in truce_forts(race.forts, race.truce, race.truce_ended, race.tick):
-            truce_rim_pulse(s, fort, race.tick-race.truce.tick, race.teams[ally].color, CELL)
+        for fort, ally in truce_forts(race.forts, race.truce, race.truce_ended, race.tick,
+                                     presentation=self.truce_presentation):
+            start = race.truce.tick if self.truce_presentation is None else self.truce_presentation.start
+            truce_rim_pulse(s, fort, race.tick-start, race.teams[ally].color, CELL)
         for when, index, team, position in reversed(race.ore_flashes):
             if race.tick-when >= ORE_FLASH_FRAMES:
                 break

@@ -108,9 +108,12 @@ def truce_rim_pulse(surface, fort, age, ally_color, cell):
     surface.blit(ring, (x-radius, y-radius))
 
 
-def truce_forts(forts, truce, ended, tick):
+def truce_forts(forts, truce, ended, tick, *, presentation=None):
     """Return allied forts and their partner IDs for the opening pulse only."""
-    if truce is None or ended is not None or not 0 <= tick-truce.tick < TRUCE_PULSE_FRAMES:
+    if truce is None or ended is not None:
+        return ()
+    start = truce.tick if presentation is None else presentation.start
+    if start is None or not 0 <= tick-start < TRUCE_PULSE_FRAMES:
         return ()
     a, b = truce.allies
     partner = {a: b, b: a}
