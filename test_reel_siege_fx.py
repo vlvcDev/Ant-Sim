@@ -4,9 +4,10 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from reel_hybrid import ORE_FLASH_SPACING, OreSiege
-from reel_siege_fx import (DEFEAT_BURST_FRAMES, FORT_RIPPLE_FRAMES, ORE_FLASH_FRAMES, SPLAT_FRAMES,
-                           fort_ripple, ground_splats, ore_flash, recent_transfers)
+from reel_hybrid import ORE_FLASH_SPACING, OreSiege, Truce
+from reel_siege_fx import (DEFEAT_BURST_FRAMES, FORT_RIPPLE_FRAMES, ORE_FLASH_FRAMES, SPLAT_FRAMES, TRUCE_PULSE_FRAMES,
+                           fort_ripple, ground_splats, ore_flash, recent_transfers,
+                           truce_forts, truce_rim_pulse)
 
 
 class SiegeEffectTests(unittest.TestCase):
@@ -87,6 +88,27 @@ class SiegeEffectTests(unittest.TestCase):
         self.assertEqual(match.warriors(team), 3)
         self.assertEqual(list(match.ore_flashes),
                          [(t, team, team, (worker.x, worker.y)) for t in (10, 10+ORE_FLASH_SPACING)])
+
+    def test_truce_pulse_only_selects_allied_sites_and_pairs_colors(self):
+        forts = [SimpleNamespace(owner=owner) for owner in (0, 1, 2, None, 0)]
+        truce = Truce(100, (0, 2), 1, (6, 8, 21))
+        self.assertEqual(truce_forts(forts, truce, None, 100),
+                         ((forts[0], 2), (forts[2], 0), (forts[4], 2)))
+        self.assertEqual(truce_forts(forts, truce, None, 99), ())
+        self.assertEqual(truce_forts(forts, truce, 105, 105), ())
+        self.assertEqual(truce_forts(forts, truce, None, 100+TRUCE_PULSE_FRAMES), ())
+
+    def test_truce_rim_lights_partner_color_but_not_fort_center(self):
+        fort = SimpleNamespace(center=(5, 5), radius=2)
+        s = pg.Surface((100, 100))
+        floor, partner = (22, 20, 28), (220, 80, 160)
+        s.fill(floor)
+        before = pg.image.tobytes(s, "RGB")
+        truce_rim_pulse(s, fort, TRUCE_PULSE_FRAMES, partner, 10)
+        self.assertEqual(pg.image.tobytes(s, "RGB"), before)
+        truce_rim_pulse(s, fort, 8, partner, 10)
+        self.assertEqual(s.get_at((50, 50))[:3], floor)
+        self.assertGreater(s.get_at((50, 26))[0], 195)
 
     def test_camp_recaptures_draw_one_ripple_and_old_effects_disappear(self):
         take = [(100, 2, 1, 4), (104, 3, 2, 4)]

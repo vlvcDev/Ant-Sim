@@ -14,7 +14,8 @@ from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
 from reel_siege_fx import (DEFEAT_X_FRAMES, ORE_FLASH_FRAMES, fort_ripple,
-                            ground_splats, ore_flash, recent_transfers)
+                            ground_splats, ore_flash, recent_transfers,
+                            truce_forts, truce_rim_pulse)
 from reel_timing import FPS
 from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
@@ -482,6 +483,8 @@ class Art:
         ground_splats(s, deaths, race.tick, race.teams, CELL)
         for index, (when, team) in recent_transfers(race.taken, race.recruited, race.tick).items():
             fort_ripple(s, race.forts[index], race.tick-when, race.teams[team].color, CELL)
+        for fort, ally in truce_forts(race.forts, race.truce, race.truce_ended, race.tick):
+            truce_rim_pulse(s, fort, race.tick-race.truce.tick, race.teams[ally].color, CELL)
         for when, index, team, position in reversed(race.ore_flashes):
             if race.tick-when >= ORE_FLASH_FRAMES:
                 break

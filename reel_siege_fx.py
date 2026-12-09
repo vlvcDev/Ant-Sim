@@ -1,5 +1,6 @@
 """Small, deterministic arena effects for Ore Siege."""
 from itertools import chain
+from math import pi
 
 import pygame as pg
 
@@ -11,6 +12,7 @@ DEFEAT_BURST_FRAMES = 3*FPS//4
 ORE_STREAK_FRAMES = 7
 ORE_FLASH_FRAMES = 13
 FORT_RIPPLE_FRAMES = 20
+TRUCE_PULSE_FRAMES = FPS + 4
 # Four little marks are left behind after the initial burst.
 _SPLAT = ((0, 0, 3, 2), (-3, -1, 2, 2), (3, 1, 2, 1), (1, -3, 1, 2))
 # The same chunky four-way scatter used for cave-in casualties.
@@ -87,6 +89,32 @@ def fort_ripple(surface, fort, age, color, cell):
     alpha = round(195*(1-progress)**1.25)
     pg.draw.circle(ring, (*color, alpha), (radius, radius), radius, 2 if age < 8 else 1)
     surface.blit(ring, (center[0]-radius, center[1]-radius))
+
+
+def truce_rim_pulse(surface, fort, age, ally_color, cell):
+    """Echo the partner tint around the rim without painting over its owner."""
+    if not 0 <= age < TRUCE_PULSE_FRAMES:
+        return
+    # One quick swell, a short hold, then a softer falloff.
+    fade = min(1, (age+1)/5, (TRUCE_PULSE_FRAMES-age)/22)
+    radius = round(fort.radius*cell) + 5
+    size = radius*2+1
+    ring = pg.Surface((size, size), pg.SRCALPHA)
+    bounds = ring.get_rect()
+    for start in (pi/5, 6*pi/5):
+        pg.draw.arc(ring, (*ally_color, round(245*fade**1.25)),
+                    bounds, start, start+3*pi/5, 4 if fade > .55 else 2)
+    x, y = (round(n*cell) for n in fort.center)
+    surface.blit(ring, (x-radius, y-radius))
+
+
+def truce_forts(forts, truce, ended, tick):
+    """Return allied forts and their partner IDs for the opening pulse only."""
+    if truce is None or ended is not None or not 0 <= tick-truce.tick < TRUCE_PULSE_FRAMES:
+        return ()
+    a, b = truce.allies
+    partner = {a: b, b: a}
+    return tuple((fort, partner[fort.owner]) for fort in forts if fort.owner in partner)
 
 
 def recent_transfers(taken, recruited, tick):
