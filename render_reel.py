@@ -21,7 +21,7 @@ import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
 from reel_layout import LAYOUTS
-from reel_hybrid import OreSiege
+from reel_hybrid import MAX_STARTING_WORKERS, WORKERS, OreSiege
 from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
 from reel_ui import ReelUI
@@ -90,11 +90,11 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      tunnel_ticks=None, playback=None, fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
-                     last_stand=True, territory_damage=True):
+                     last_stand=True, territory_damage=True, starting_workers=WORKERS):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
-                      territory_damage=territory_damage) if hybrid else
+                      territory_damage=territory_damage, starting_workers=starting_workers) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     while not trial.finished:
@@ -118,12 +118,16 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
-           last_stand=True, territory_damage=True):
+           last_stand=True, territory_damage=True, starting_workers=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
     war = mode != "ore"
+    if starting_workers is not None and not hybrid:
+        raise ValueError("--starting-workers only applies to Ore Siege.")
+    if starting_workers is None:
+        starting_workers = WORKERS
     if not territory_damage and not hybrid:
         raise ValueError("--no-territory-bonus only applies to Ore Siege.")
     if not last_stand and not hybrid:
@@ -155,7 +159,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
                                  tunnel_ticks=tunnel_ticks, playback=playback, fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
-                                 convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage)
+                                 convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
+                                 starting_workers=starting_workers)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -173,7 +178,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     try:
         if hybrid:
             race = OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
-                            convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage)
+                            convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
+                            starting_workers=starting_workers)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -273,6 +279,8 @@ def main():
                         help="disable Ore Siege Last Stand for a comparison render")
     parser.add_argument("--no-territory-bonus", action="store_true",
                         help="disable Ore Siege territory damage for a comparison render")
+    parser.add_argument("--starting-workers", type=int,
+                        help=f"Ore Siege workers per colony (1–{MAX_STARTING_WORKERS}, default {WORKERS})")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -280,13 +288,15 @@ def main():
                         duration=options.duration, mode=options.mode, starting_ants=options.starting_ants,
                         realtime=options.real_time, fortress_layout=options.fortresses, theme=options.theme,
                         fort_workers=options.fort_workers, convert_survivors=options.convert_survivors,
-                        last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus)
+                        last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
+                        starting_workers=options.starting_workers)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
              if options.mode == "war" else f"{options.duration}s")
     if options.mode == "ore-siege":
-        label = "Ore Siege, forts captured"
+        count = WORKERS if options.starting_workers is None else options.starting_workers
+        label = f"Ore Siege, {count} starting workers per colony, forts captured"
     print(f"{options.output} (seed {options.seed}, {select_palette(options.seed, options.theme).name}, {label}): " +
           ", ".join(f"{team.name} {score}" for team, score in scores))
 

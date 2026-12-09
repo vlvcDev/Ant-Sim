@@ -43,6 +43,24 @@ class OreSiegeTests(unittest.TestCase):
                     self.assertEqual(ore["value"], ORE_PER_VEIN)
                     self.assertTrue(match.map.path(match.centers[0], ore["position"]))
 
+    def test_doubled_opening_spawns_only_workers_on_open_ground(self):
+        for layout in ("compact", "wide", "staggered"):
+            trial = OreSiege(42, fortress_layout=layout, starting_workers=32)
+            default = OreSiege(42, fortress_layout=layout)
+            self.assertEqual(trial.cave, default.cave)
+            self.assertEqual(trial.food, default.food)
+            self.assertEqual(len(trial.ants), 128)
+            self.assertEqual(len({(a.x, a.y) for a in trial.ants}), 128)
+            for i in trial.leaders():
+                self.assertEqual(trial.population(i), 32)
+                self.assertEqual(trial.warriors(i), 0)
+            for ant in trial.ants:
+                self.assertTrue(trial.map.open(ant.x, ant.y))
+                self.assertIsNone(trial._visible_vein(ant.x, ant.y))
+        for invalid in (0, 33):
+            with self.assertRaises(ValueError):
+                OreSiege(42, starting_workers=invalid)
+
     def test_undiscovered_ore_cannot_steer_a_worker_at_a_distance(self):
         with_ore = OreSiege(89)
         without_ore = OreSiege(89)

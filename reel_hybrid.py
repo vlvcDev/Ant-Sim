@@ -13,6 +13,7 @@ from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAW
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 WORKERS = 16
+MAX_STARTING_WORKERS = 32
 STAND_SECONDS = 8
 STAND_TICKS = STAND_SECONDS * FPS
 STAND_WAVE_FLASH = 18
@@ -48,7 +49,11 @@ class OreSiege(War):
     ore_siege = True
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
-                 last_stand=True, territory_damage=True, stand_shockwave=True):
+                 last_stand=True, territory_damage=True, stand_shockwave=True,
+                 starting_workers=WORKERS):
+        if type(starting_workers) is not int or not 1 <= starting_workers <= MAX_STARTING_WORKERS:
+            raise ValueError(f"Starting workers per colony must be 1–{MAX_STARTING_WORKERS}.")
+        self.starting_workers = starting_workers
         self.fort_workers = fort_workers
         self.convert_survivors = convert_survivors
         self.conversions = []
@@ -71,7 +76,10 @@ class OreSiege(War):
         for team in self.leaders():
             phase = self.economy_rng.random() * 2*pi
             # Stagger the outside rank so workers are visible individually.
-            for count, radius, offset in ((6, 1.2, 0), (WORKERS-6, 2.55, .5)):
+            starting_workers = self.starting_workers
+            for capacity, radius, offset in ((6, 1.2, 0), (10, 2.55, .5), (16, 3.7, .23)):
+                count = min(capacity, starting_workers)
+                starting_workers -= count
                 for slot in range(count):
                     angle = phase + (slot + offset) * 2*pi / count
                     self._spawn_worker(team, team, phase=angle, radius=radius)
