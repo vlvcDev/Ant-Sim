@@ -45,12 +45,15 @@ class Forager(WarAnt):
 class OreSiege(War):
     ore_siege = True
 
-    def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False, last_stand=True):
+    def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
+                 last_stand=True, territory_damage=True):
         self.fort_workers = fort_workers
         self.convert_survivors = convert_survivors
         self.conversions = []
         self.last_stand_enabled = last_stand
         self.last_stands = []
+        self.territory_damage = territory_damage
+        self.first_territory_hits = {}
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
         # Reuse the cave and neutral camps, but open with no free warriors.
@@ -311,7 +314,14 @@ class OreSiege(War):
             self._spawn_worker(team, fort, phase=self.economy_rng.random()*2*pi)
 
     def _strike_damage(self, ant):
-        return 2 if 0 < ant.surge_until and self.tick <= ant.surge_until else 1
+        damage = 2 if 0 < ant.surge_until and self.tick <= ant.surge_until else 1
+        owner = ant.colony["id"]
+        if self.territory_damage and any(
+                fort.owner == owner and hypot(ant.x-fort.center[0], ant.y-fort.center[1]) <= fort.radius
+                for fort in self.forts):
+            damage *= 2
+            self.first_territory_hits.setdefault(damage, (self.tick, owner))
+        return damage
 
     def _last_stands(self):
         if not self.last_stand_enabled:

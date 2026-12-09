@@ -156,7 +156,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(sum(match.ore_delivered), 0)
 
     def test_last_stand_heals_existing_fighters_and_doubles_hits_once(self):
-        match = OreSiege(89)
+        match = OreSiege(89, territory_damage=False)
         match._spawn(0, guard=False)
         fighter = match.ants[-1]
         fighter.hp = 1
@@ -184,7 +184,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(len(match.last_stands), 1)
 
     def test_empowered_warrior_actually_deals_two_damage(self):
-        match = OreSiege(89)
+        match = OreSiege(89, territory_damage=False)
         match._spawn(0, guard=False)
         attacker = match.ants[-1]
         match._spawn(1, guard=False)
@@ -196,6 +196,37 @@ class OreSiegeTests(unittest.TestCase):
         attacker.surge_until = 20
         match._fight()
         self.assertEqual(defender.hp, MAX_HP-2)
+
+    def test_owned_ring_damage_and_capture_follow_current_owner(self):
+        match = OreSiege(89)
+        match._spawn(0, guard=False)
+        ant = match.ants[-1]
+        home, camp = match.forts[0], match.forts[4]
+        match.tick = 100
+        ant.x, ant.y = home.center
+        self.assertEqual(match._strike_damage(ant), 2)
+        ant.x += home.radius + .01
+        self.assertEqual(match._strike_damage(ant), 1)
+        ant.x, ant.y = camp.center
+        self.assertEqual(match._strike_damage(ant), 1)
+        camp.owner = 0
+        self.assertEqual(match._strike_damage(ant), 2)
+        camp.owner = 1
+        self.assertEqual(match._strike_damage(ant), 1)
+
+    def test_in_territory_last_stand_deals_four_and_one_shots_full_health(self):
+        match = OreSiege(89)
+        for team in (0, 1):
+            match._spawn(team, guard=False)
+        attacker, defender = match.ants[-2:]
+        attacker.x, attacker.y = match.forts[0].center
+        defender.x, defender.y = attacker.x+.3, attacker.y
+        match.tick = 11
+        defender.ready = 100
+        attacker.surge_until = 20
+        match._fight()
+        self.assertNotIn(defender, match.ants)
+        self.assertEqual(match.first_territory_hits[4], (11, 0))
 
     def test_last_stand_requires_one_site_and_a_two_to_one_deficit(self):
         match = OreSiege(89)

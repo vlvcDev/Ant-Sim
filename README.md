@@ -210,6 +210,9 @@ If its last site is under siege by a colony with at least twice its living
 warriors, it can trigger Last Stand once per match. Existing warriors heal
 to full and deal double damage for eight seconds. No new warriors spawn and
 their orders do not change. Use `--no-last-stand` to disable the boost.
+Warriors inside an owned fort or camp ring deal double damage. That bonus
+multiplies with Last Stand for four damage per hit. Workers remain unarmed.
+Use `--no-territory-bonus` for a comparison render.
 If a seed takes more than 150 simulation seconds to resolve, the renderer
 rejects it instead of cutting off the match or naming an artificial winner.
 

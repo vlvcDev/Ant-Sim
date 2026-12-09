@@ -35,6 +35,8 @@ class PaceProbe:
                        for events in (war.rallies, war.siege_cues))
                 or tick == OVERTIME_TICK + 1):
             self._protect(tick, 3*FPS//4, FPS)
+        if any(tick == t for t, _ in getattr(war, "first_territory_hits", {}).values()):
+            self._protect(tick, FPS//2, FPS)
         births = getattr(war, "births", ())
         if births and tick == births[0][0]:
             self._protect(tick, FPS, FPS)

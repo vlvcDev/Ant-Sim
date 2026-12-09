@@ -342,11 +342,13 @@ class War:
         if strikes and self.first_hit is None:
             self.first_hit = self.tick
         dead = set()
+        damage = {victim: sum(self._strike_damage(ant) for ant in attackers)
+                  for victim, attackers in strikes.items()}
         # Resolve simultaneous hits from the contact positions, not from
         # iteratively displaced positions.
         positions = {ant: (ant.x, ant.y) for ant in self.ants}
         for victim, attackers in strikes.items():
-            victim.hp -= sum(self._strike_damage(ant) for ant in attackers)
+            victim.hp -= damage[victim]
             victim.hit_at = self.tick
             x, y = positions[victim]
             attacker = attackers[-1]

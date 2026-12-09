@@ -176,6 +176,11 @@ class ReelUI:
             tick, owner, _, _ = war.last_stands[-1]
             team = war.teams[owner]
             events.append((tick, f"{team.callsign}: LAST STAND", team.color))
+        if hybrid:
+            for damage, (tick, owner) in war.first_territory_hits.items():
+                team = war.teams[owner]
+                label = f"{team.callsign}: {damage}× at home"
+                events.append((tick, label, team.color))
         if events:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:
