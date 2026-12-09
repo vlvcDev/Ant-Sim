@@ -1,2 +1,7 @@
 __pycache__
 .venv
+# Local Buffer credentials and draft configuration
+.env
+.env.*
+buffer.key
+buffer.conf

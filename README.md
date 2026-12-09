@@ -299,3 +299,10 @@ Ore races also cue lead changes, raids, and captured rivals. The sounds
 follow the edited match frames even when quiet travel speeds up. Ordinary
 hits and ore deliveries do not compete with the music. Use `--silent`
 for a reel without music or event sounds.
+
+
+## Optional Buffer publishing
+
+The [Buffer publisher setup](docs/buffer-publishing.md) explains how to scout
+and render Ore Siege clips, run an offline dry run, and opt in to automatic
+Instagram Reels and YouTube Shorts twice daily on an Ubuntu/Linux host.
