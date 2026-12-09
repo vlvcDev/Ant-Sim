@@ -183,6 +183,48 @@ class OreSiegeTests(unittest.TestCase):
         match._last_stands()
         self.assertEqual(len(match.last_stands), 1)
 
+    def test_last_stand_wave_pushes_all_nearby_enemy_roles_without_damage(self):
+        match = OreSiege(89)
+        fort = match.forts[0]
+        x, y = fort.center
+        ally = next(a for a in match.ants if a.colony["id"] == 0)
+        ally.x, ally.y = x+.1, y
+        worker = next(a for a in match.ants if a.colony["id"] == 2)
+        worker.x, worker.y = x, y-1
+        match._spawn(1, guard=False)
+        foe = match.ants[-1]
+        foe.x, foe.y = x+1, y
+        match._spawn(1, guard=False)
+        distant = match.ants[-1]
+        distant_position = distant.x, distant.y
+        match._spawn(0, guard=False)
+        match.tick = 100
+        fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+        before = (len(match.ants), worker.hp, foe.hp)
+        match._last_stands()
+        self.assertGreater(dist((foe.x, foe.y), (x, y)), fort.radius)
+        self.assertGreater(dist((worker.x, worker.y), (x, y)), fort.radius)
+        self.assertEqual((ally.x, ally.y), (x+.1, y))
+        self.assertEqual((distant.x, distant.y), distant_position)
+        self.assertEqual((len(match.ants), worker.hp, foe.hp), before)
+        self.assertEqual(match.stand_waves, [(100, 0, 0, 2, 2)])
+        match.tick += 1
+        match._last_stands()
+        self.assertEqual(len(match.stand_waves), 1)
+
+    def test_last_stand_wave_does_not_push_through_a_wall(self):
+        match = OreSiege(89)
+        fort = match.forts[0]
+        x, y = fort.center
+        enemy = next(a for a in match.ants if a.colony["id"] == 1)
+        enemy.x, enemy.y = x+1.15, y+.25
+        match.cave[int(y)][int(x)+2] = 1
+        match._stand_shockwave(0)
+        self.assertGreater(enemy.x, x+1.15)
+        self.assertLess(enemy.x, x+2)
+        self.assertTrue(match.map.open(enemy.x, enemy.y))
+        self.assertEqual(enemy.hp, 3)
+
     def test_empowered_warrior_actually_deals_two_damage(self):
         match = OreSiege(89, territory_damage=False)
         match._spawn(0, guard=False)

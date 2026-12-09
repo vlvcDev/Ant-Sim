@@ -209,7 +209,9 @@ colony spawns one worker at a held site, regardless of how many sites it owns.
 If its last site is under siege by a colony with at least twice its living
 warriors, it can trigger Last Stand once per match. Existing warriors heal
 to full and deal double damage for eight seconds. No new warriors spawn and
-their orders do not change. Use `--no-last-stand` to disable the boost.
+their orders do not change. The activation also sends out one shockwave
+that knocks nearby enemy workers and warriors away without damaging them.
+Walls stop the push. Use `--no-last-stand` to disable the boost and pulse.
 Warriors inside an owned fort or camp ring deal double damage. That bonus
 multiplies with Last Stand for four damage per hit. Workers remain unarmed.
 Use `--no-territory-bonus` for a comparison render.

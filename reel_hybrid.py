@@ -15,6 +15,8 @@ from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 WORKERS = 16
 STAND_SECONDS = 8
 STAND_TICKS = STAND_SECONDS * FPS
+STAND_WAVE_FLASH = 18
+STAND_WAVE_FRINGE = .9
 WORKER_RESPAWN_TICKS = 4 * FPS
 VEINS = 12
 VEIN_SPACING = 5
@@ -46,12 +48,14 @@ class OreSiege(War):
     ore_siege = True
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
-                 last_stand=True, territory_damage=True):
+                 last_stand=True, territory_damage=True, stand_shockwave=True):
         self.fort_workers = fort_workers
         self.convert_survivors = convert_survivors
         self.conversions = []
         self.last_stand_enabled = last_stand
         self.last_stands = []
+        self.stand_shockwave = stand_shockwave
+        self.stand_waves = []
         self.territory_damage = territory_damage
         self.first_territory_hits = {}
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
@@ -323,6 +327,29 @@ class OreSiege(War):
             self.first_territory_hits.setdefault(damage, (self.tick, owner))
         return damage
 
+    def _stand_shockwave(self, index):
+        """Send nearby enemies outward along walkable ground, without damage."""
+        fort = self.forts[index]
+        x, y = fort.center
+        pushed = cleared = 0
+        for ant in self.ants:
+            if ant.colony["id"] == fort.owner:
+                continue
+            dx, dy = ant.x-x, ant.y-y
+            distance = hypot(dx, dy)
+            if distance > fort.radius + STAND_WAVE_FRINGE:
+                continue
+            ux, uy = (dx/distance, dy/distance) if distance else (cos(ant.angle), sin(ant.angle))
+            length = max(2.2, fort.radius + .75 - distance)
+            point = self.map.shove(ant.x, ant.y, length*ux, length*uy)
+            if point == (ant.x, ant.y):
+                continue
+            ant.x, ant.y = point
+            ant.recoil_x, ant.recoil_y = .26*ux, .26*uy
+            pushed += 1
+            cleared += int(distance <= fort.radius < hypot(ant.x-x, ant.y-y))
+        self.stand_waves.append((self.tick, index, fort.owner, pushed, cleared))
+
     def _last_stands(self):
         if not self.last_stand_enabled:
             return
@@ -342,6 +369,8 @@ class OreSiege(War):
                 continue
             self.last_stands.append((self.tick, team, i, count))
             used.add(team)
+            if self.stand_shockwave:
+                self._stand_shockwave(i)
             for ant in warriors:
                 if ant.colony["id"] != team:
                     continue

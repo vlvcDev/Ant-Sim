@@ -9,6 +9,7 @@ import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
 from reel_ore import draw_site, site_styles
+from reel_hybrid import STAND_WAVE_FLASH, STAND_WAVE_FRINGE
 from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
 from reel_war_tunnel import CRACK_TICKS, DUST_TICKS
@@ -311,6 +312,17 @@ class Art:
         if war:
             for fort in race.forts:
                 fort_mark(s, fort, race.teams, race.tick)
+            for tick, index, team, _, _ in getattr(race, "stand_waves", ()):
+                age = race.tick - tick
+                if 0 <= age < STAND_WAVE_FLASH:
+                    fort = race.forts[index]
+                    center = tuple(int(n*CELL) for n in fort.center)
+                    progress = age / STAND_WAVE_FLASH
+                    radius = round((fort.radius+STAND_WAVE_FRINGE+1.3)*CELL *
+                                   (.19 + .81*(1-(1-progress)**2)))
+                    color = mix(ORE_LIGHT, race.teams[team].color, .45)
+                    color = mix(INK, color, 1-progress)
+                    pg.draw.circle(s, color, center, radius, max(1, 4-age//5))
             for rally in race.rallies:
                 age = race.tick - rally.tick
                 if 0 <= age < RALLY_FLASH:
