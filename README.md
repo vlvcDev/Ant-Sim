@@ -275,10 +275,10 @@ It requires at least 12 ants in the zone and the same connectivity check.
 Eligible maps give the larger event an eight-second head start before
 ordinary cave-ins can trigger.
 
-Add `--event-lighting` to preview local gold light on exposed rock faces
-when the Hero arrives and warm spill as a cave-in lands. Pair it with
-`--hero-event` and/or `--cave-in-event`. It is off by default, including
-for automated renders, and has no effect on the simulation.
+Wider event lighting is on by default in Ore Siege, including automated
+renders. The Hero's arrival and cave-in briefly light up nearby rock
+faces when those events are enabled. Use `--no-event-lighting` for the
+unlit comparison. This does not affect the simulation.
 
 Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is

@@ -155,7 +155,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-           event_lighting=False, settling_rubble=False):
+           event_lighting=None, settling_rubble=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -165,6 +165,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
     if settling_rubble and not hybrid:
         raise ValueError("--settling-rubble only applies to Ore Siege.")
+    if event_lighting is None:
+        event_lighting = hybrid
     if event_lighting and not hybrid:
         raise ValueError("--event-lighting only applies to Ore Siege.")
     if cave_in_event and not hybrid:
@@ -350,8 +352,12 @@ def main():
     truce.add_argument("--no-truce", dest="truce_event", action="store_false",
                        help="Ore Siege: disable truces (default: around half of matches get one)")
     parser.set_defaults(truce_event=None)
-    parser.add_argument("--event-lighting", action="store_true",
-                        help="Ore Siege: prototype warm local lighting for the Hero and cave-in")
+    lighting = parser.add_mutually_exclusive_group()
+    lighting.add_argument("--event-lighting", dest="event_lighting", action="store_true",
+                          help="Ore Siege: enable wide event lighting (on by default)")
+    lighting.add_argument("--no-event-lighting", dest="event_lighting", action="store_false",
+                          help="Ore Siege: disable wide event lighting")
+    parser.set_defaults(event_lighting=None)
     parser.add_argument("--settling-rubble", action="store_true",
                         help="Ore Siege: prototype bouncing and settling cave-in rocks")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
