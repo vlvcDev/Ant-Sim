@@ -290,6 +290,10 @@ Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is
 visual only and off by default, including for automated renders.
 
+Try `--shallow-pool` for a decorative mineral pool in a traveled chamber.
+It emerges from fog, ripples when ants cross, and can reflect a nearby
+Hero arrival. There is no change to pathing or movement speed.
+
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or
 Last Stand gets a four-and-a-half-second shot when it fits; other events

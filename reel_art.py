@@ -16,6 +16,7 @@ from reel_event_camera import follow_center
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
+from reel_pool import MineralPool
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
@@ -408,7 +409,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_site=None):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -426,6 +427,7 @@ class Art:
         self.atmosphere = getattr(race, "ore_siege", False)
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
+        self.pool = MineralPool(pool_site, palette, CELL) if pool_site is not None else None
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
@@ -562,6 +564,9 @@ class Art:
             terrain_visible = (fog.tile_visible if supplied_mask is None else
                                lambda x, y: supplied_mask(x, y) and fog.tile_visible(x, y))
         s.blit(self.terrain, FIELD)
+        if self.pool is not None:
+            self.pool.draw(s, race, art_tick, animate=show_deliveries,
+                           event_lighting=self.event_light is not None, visible=terrain_visible)
         if self.event_light and show_deliveries:
             source = (None if collapse is None else
                       tuple(n/CELL for n in cave_in_bounds(collapse).center))

@@ -31,6 +31,8 @@ from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
 from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
 from reel_war_map import FORTRESS_LAYOUTS
+from collections import Counter
+from reel_pool import choose_pool
 from reel_motion import capture_positions, midpoint_positions
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
@@ -101,7 +103,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      tunnel_ticks=None, event_ticks=None, playback=None, closeups=None, truce_cues=None,
-                     playback_rates=None,
+                     playback_rates=None, pool_sites=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
@@ -111,10 +113,14 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                       territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
+    traffic = Counter() if pool_sites is not None else None
+    opening_cave = tuple(map(tuple,trial.cave)) if traffic is not None else None
     while not trial.finished:
         if hybrid and trial.tick >= 150 * FPS:
             raise ValueError("Ore Siege did not finish in 150 simulation seconds; try another seed.")
         trial.step()
+        if traffic is not None and trial.tick <= 18*FPS and trial.tick % 4 == 0:
+            traffic.update((int(ant.x),int(ant.y)) for ant in trial.ants)
         if probe is not None:
             probe.observe(trial)
     if siege_cues is not None:
@@ -152,6 +158,9 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         slow = closeup_slow_windows(shots, collapse, trial.tick)
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
                                        slow_windows=slow, rates=playback_rates))
+    if pool_sites is not None:
+        hero = trial.forts[trial.hero_arrival[2]].center if trial.hero_arrival else None
+        pool_sites.append(choose_pool(opening_cave,trial.forts,trial.food,traffic,seed,hero))
     return total_frames // FPS
 
 
@@ -159,7 +168,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-           event_lighting=None, settling_rubble=False, discovery_fog=None):
+           event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -169,6 +178,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
     if settling_rubble and not hybrid:
         raise ValueError("--settling-rubble only applies to Ore Siege.")
+    if shallow_pool and not hybrid:
+        raise ValueError("--shallow-pool only applies to Ore Siege.")
     if discovery_fog is None:
         discovery_fog = hybrid
     if discovery_fog and not hybrid:
@@ -213,12 +224,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     siege_cues, tunnel_ticks, event_ticks, closeups = [], [], [], []
     playback = [] if war and not realtime else None
     playback_rates = [] if playback is not None else None
+    pool_sites = [] if shallow_pool else None
     truce_cues = [] if hybrid else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
                                  tunnel_ticks=tunnel_ticks, event_ticks=event_ticks,
                                  playback=playback, closeups=closeups, truce_cues=truce_cues,
-                                 playback_rates=playback_rates,
+                                 playback_rates=playback_rates, pool_sites=pool_sites,
                                  fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
@@ -253,7 +265,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         truce_presentation = truce_cues[0] if truce_cues else None
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
                   event_lighting=event_lighting, settling_rubble=settling_rubble,
-                  discovery_fog=discovery_fog)
+                  discovery_fog=discovery_fog, pool_site=pool_sites[0] if pool_sites else None)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -291,6 +303,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             previous = capture_positions(race.ants) if extra_picture else None
                             while race.tick < tick:
                                 race.step()
+                                if art.pool is not None:
+                                    art.pool.observe(race)
                                 if art.discovery_fog is not None:
                                     art.discovery_fog.update(race)
                             if previous is not None:
@@ -388,6 +402,8 @@ def main():
     parser.set_defaults(discovery_fog=None)
     parser.add_argument("--settling-rubble", action="store_true",
                         help="Ore Siege: prototype bouncing and settling cave-in rocks")
+    parser.add_argument("--shallow-pool", action="store_true",
+                        help="Ore Siege: add one decorative pool and crossing ripples")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -398,7 +414,8 @@ def main():
                         last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
                         starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event,
                         cave_in_event=options.cave_in_event, event_lighting=options.event_lighting,
-                        settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog)
+                        settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog,
+                        shallow_pool=options.shallow_pool)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
