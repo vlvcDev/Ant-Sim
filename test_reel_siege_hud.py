@@ -28,11 +28,11 @@ class SiegeHudTests(unittest.TestCase):
         match.truce = Truce(590, (0, 1), 2, (1, 1, 3))
         match.ore_delivered[:] = [41] * 4
         labels = self.labels(match)
-        self.assertIn((f"TRUCE: {match.teams[0].callsign} + {match.teams[1].callsign}", 42), labels)
+        self.assertIn((f"TRUCE: {match.teams[0].callsign} + {match.teams[1].callsign}", 26), labels)
 
         match.hero_arrival = (600, 1, (0, 0), 0, 0)
         labels = self.labels(match)
-        self.assertIn((f"HERO RISES: {match.teams[1].callsign}", 42), labels)
+        self.assertIn((f"HERO RISES: {match.teams[1].callsign}", 26), labels)
         self.assertIn("20s", [label for label, _ in labels])
         self.assertIn("2×", [label for label, _ in labels])
         self.assertEqual(sum(label == "warriors" for label, _ in labels), 4)
@@ -43,10 +43,10 @@ class SiegeHudTests(unittest.TestCase):
     def test_siege_scrim_ends_earlier_without_changing_war(self):
         self.screen.fill((255, 255, 255))
         self.labels(OreSiege(47))
-        self.assertEqual(self.screen.get_at((0, 200))[:3], (255, 255, 255))
+        self.assertEqual(self.screen.get_at((0, 180))[:3], (255, 255, 255))
         labels = self.labels(War(47))
         self.assertIn(("Last colony standing", 64), labels)
-        self.assertNotEqual(self.screen.get_at((0, 200))[:3], (255, 255, 255))
+        self.assertNotEqual(self.screen.get_at((0, 180))[:3], (255, 255, 255))
 
     def test_siege_winner_reveal_omits_ore_total(self):
         match = OreSiege(47)

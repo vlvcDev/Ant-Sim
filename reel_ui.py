@@ -84,7 +84,7 @@ class ReelUI:
     def __init__(self):
         self.open_background = None
         self.top_scrim = self._scrim(230, 175, 4)
-        self.siege_scrim = self._scrim(190, 152, 6)
+        self.siege_scrim = self._scrim(174, 136, 6)
 
     @staticmethod
     def _scrim(height, fade_from, fade_step):
@@ -149,7 +149,7 @@ class ReelUI:
     def war_hud(self, s, war, elapsed, *, fast=False):
         hybrid = getattr(war, "ore_siege", False)
         s.blit(self.siege_scrim if hybrid else self.top_scrim, (0, 0))
-        offset = 22 if hybrid else 0
+        offset = 38 if hybrid else 0
         title = "Final duel" if war.duel_at is not None else "Last colony standing"
         color = PAPER
         if hybrid and not war.taken and war.first_hit is None:
