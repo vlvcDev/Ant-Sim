@@ -8,7 +8,7 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
-from reel_ant_sprites import draw_segmented_ant
+from reel_ant_sprites import draw_hero_ant, draw_segmented_ant
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_event_camera import follow_center
@@ -613,17 +613,16 @@ class Art:
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
                     break
                 hero_impact(s, position, race.tick-tick, race.teams[owner].color)
-        # Wide shots use simple silhouettes. The ore marker stays visible in both styles.
+        # Wide shots keep simple silhouettes for regular ants; the Hero
+        # keeps its distinct model and draws over the crowd at either zoom.
+        heroes = []
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
             color = ant.colony["color"]
             if isinstance(ant, WarAnt) and ant.hero_until:
-                pg.draw.polygon(s, INK, ((x, y-12), (x+12, y), (x, y+12), (x-12, y)))
-                pg.draw.polygon(s, ORE_LIGHT, ((x, y-10), (x+10, y), (x, y+10), (x-10, y)))
-                pg.draw.polygon(s, color, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
-                pg.draw.rect(s, INK, (x-11, y-16, 22, 4))
-                pg.draw.rect(s, ORE_LIGHT, (x-10, y-15, round(20*ant.hp/ant.max_hp), 2))
-            elif segmented:
+                heroes.append((x, y, ant))
+                continue
+            if segmented:
                 draw_segmented_ant(s, x, y, ant, race.tick)
                 if not ant.worker and 0 < ant.surge_until and race.tick <= ant.surge_until:
                     pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
@@ -641,6 +640,10 @@ class Art:
                 if lead_focus is not None and lead_focus[0] == ant.colony["id"]:
                     pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+        for x, y, hero in heroes:
+            draw_hero_ant(s, x, y, hero, race.tick)
+            pg.draw.rect(s, INK, (x-11, y-19, 22, 4))
+            pg.draw.rect(s, ORE_LIGHT, (x-10, y-18, round(20*hero.hp/hero.max_hp), 2))
         if getattr(race, "ore_siege", False):
             if race.hero_arrival:
                 tick, owner, site, _, _ = race.hero_arrival

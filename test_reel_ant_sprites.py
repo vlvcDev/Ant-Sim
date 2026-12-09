@@ -3,7 +3,8 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from reel_ant_sprites import INK, blend, orient, segmented_sprite, thorax_legs
+from reel_ant_sprites import (HERO_GOLD, INK, blend, hero_legs, hero_orient, hero_sprite,
+                              orient, segmented_sprite, thorax_legs)
 from reel_art import Art, SIZE
 from reel_cave_in import CaveIn
 from reel_event_camera import Closeup, RAMP_IN
@@ -40,14 +41,31 @@ class ZoomSpriteTests(unittest.TestCase):
         self.assertEqual(self.renders_segmented(closeup=shot), self.match.ants)
         self.assertEqual(self.renders_segmented(closeup=shot, show_deliveries=False), [])
 
-    def test_cave_in_uses_same_rule_and_hero_keeps_gold_sprite(self):
+    def test_hero_uses_its_own_sprite_before_and_during_zoom(self):
         self.match.cave_in = CaveIn(((24, 51), (25, 51)), 100)
         hero = self.match.ants[0]
         hero.hero_until = 200
-        self.match.tick = 100
-        self.assertEqual(self.renders_segmented(), [])
-        self.match.tick = 117
-        self.assertEqual(self.renders_segmented(), self.match.ants[1:])
+        with patch("reel_art.draw_hero_ant") as draw:
+            self.match.tick = 100
+            self.assertEqual(self.renders_segmented(), [])
+            self.match.tick = 117
+            self.assertEqual(self.renders_segmented(), self.match.ants[1:])
+            hero.hero_until = 0
+            self.assertEqual(self.renders_segmented(), self.match.ants)
+        self.assertEqual([call.args[3:] for call in draw.call_args_list],
+                         [(hero, 100), (hero, 117)])
+
+    def test_hero_has_six_independent_feet_in_all_sixteen_poses(self):
+        color = (97, 207, 228)
+        tint = blend(color, HERO_GOLD, .32)
+        for facing in range(8):
+            for stride in (0, 1):
+                tile = hero_sprite(color, facing, stride)
+                feet = {hero_orient(facing, *foot) for _, _, foot in hero_legs(stride)}
+                self.assertEqual(len(feet), 6)
+                self.assertTrue(all(tile.get_at(pos)[:3] == tint for pos in feet))
+            self.assertNotEqual(pg.image.tobytes(hero_sprite(color, facing, 0), "RGBA"),
+                                pg.image.tobytes(hero_sprite(color, facing, 1), "RGBA"))
 
     def test_six_separate_legs_attach_to_the_thorax_in_both_strides(self):
         color = (180, 240, 104)

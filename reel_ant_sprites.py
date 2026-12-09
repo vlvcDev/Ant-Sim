@@ -1,4 +1,4 @@
-"""Segmented sprites for Ore Siege close-ups. Purely renderer-side."""
+"""Segmented sprites for Ore Siege ants and the Hero. Purely renderer-side."""
 from functools import lru_cache
 from math import cos, pi, sin
 
@@ -74,3 +74,76 @@ def draw_segmented_ant(surface, x, y, ant, tick):
     stride = (tick//4 + (ant.ready & 1)) % 2
     surface.blit(segmented_sprite(ant.colony["color"], not ant.worker, facing, stride),
                  (x-RADIUS, y-RADIUS))
+
+HERO_RADIUS = 15
+HERO_GOLD = (255, 216, 132)
+HERO_SHADE = (124, 66, 34)
+HERO_GLINT = (255, 245, 200)
+
+
+def hero_legs(stride):
+    """Alternating tripods anchored to the armored thorax."""
+    for side in (-1, 1):
+        for index, root in enumerate((-3, 0, 3)):
+            swing = 1 if (index + (side > 0) + stride) % 2 else -1
+            yield ((root, side*2), ((-5, 0, 5)[index], side*6),
+                   ((-8, 0, 8)[index]+swing, side*(9 if index == 1 else 8)))
+
+
+def hero_orient(facing, u, v):
+    x, y = orient(facing, u, v)
+    return x + HERO_RADIUS-RADIUS, y + HERO_RADIUS-RADIUS
+
+
+@lru_cache(maxsize=512)
+def hero_sprite(color, facing, stride):
+    """A broad-headed soldier with a gold carapace and colony-colored body."""
+    tile = pg.Surface((2*HERO_RADIUS+1, 2*HERO_RADIUS+1), pg.SRCALPHA)
+
+    def pt(u, v):
+        return hero_orient(facing, u, v)
+
+    def lines(points, tint, width=1):
+        pg.draw.lines(tile, tint, False, [pt(*p) for p in points], width)
+
+    def poly(points, tint):
+        pg.draw.polygon(tile, tint, [pt(*p) for p in points])
+
+    legs = tuple(hero_legs(stride))
+    leg_tint = blend(color, HERO_GOLD, .32)
+    for leg in legs:
+        lines(leg, INK, 3)
+    for leg in legs:
+        lines(leg, leg_tint)
+
+    # Antennae point forward; the short jaws are separate from the legs.
+    for side in (-1, 1):
+        antenna = ((7, 3*side), (10, 6*side), (13, 5*side))
+        jaw = ((9, 2*side), (11, 2*side), (12, side))
+        lines(antenna, INK, 2)
+        lines(antenna, HERO_GOLD)
+        lines(jaw, INK, 3)
+        lines(jaw, HERO_GLINT)
+
+    lines(((-9, 0), (8, 0)), INK, 5)
+    lines(((-9, 0), (8, 0)), blend(INK, color, .70))
+    # Leave a one-pixel waist between the abdomen and the armored thorax.
+    poly(((-14, 0), (-11, -5), (-7, -5), (-4, -2), (-4, 2), (-7, 5), (-11, 5)), INK)
+    poly(((-13, 0), (-10, -4), (-7, -4), (-5, -1), (-5, 1), (-7, 4), (-10, 4)), color)
+    lines(((-11, -1), (-9, -3), (-7, -3)), blend(color, WHITE, .65))
+    poly(((-4, -2), (-2, -4), (2, -4), (4, -2), (4, 2), (2, 4), (-2, 4), (-4, 2)), INK)
+    poly(((-3, -2), (-1, -3), (2, -3), (3, -2), (3, 2), (1, 3), (-2, 3), (-3, 2)), HERO_SHADE)
+    poly(((-3, -2), (-1, -3), (2, -3), (3, -2), (1, 1), (-2, 1)), HERO_GOLD)
+    lines(((-1, -2), (1, -2)), HERO_GLINT)
+    poly(((3, 0), (5, -4), (8, -4), (10, -2), (10, 2), (8, 4), (5, 4)), INK)
+    poly(((4, 0), (6, -3), (8, -3), (9, -2), (9, 2), (8, 3), (6, 3)), blend(color, WHITE, .22))
+    for side in (-1, 1):
+        tile.set_at(pt(8, 2*side), INK)
+    return tile
+
+
+def draw_hero_ant(surface, x, y, ant, tick):
+    facing = round(4*ant.angle/pi) % 8
+    stride = (tick//4 + (ant.ready & 1)) % 2
+    surface.blit(hero_sprite(ant.colony["color"], facing, stride),
+                 (x-HERO_RADIUS, y-HERO_RADIUS))
