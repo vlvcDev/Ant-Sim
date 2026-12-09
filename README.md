@@ -194,8 +194,9 @@ The shortlist includes video timestamps; render any pick with its seed.
 python render_reel.py --mode ore-siege --seed 41 --theme moss --output ore-siege.mp4
 ```
 
-Four colonies open with 16 unarmed workers each and no warriors. Set
-`--starting-workers 32` to try a doubled opening. Workers explore
+Each seed rolls 16–32 unarmed starting workers per colony, the same count
+for all four colonies. No warriors start on the map. Use `--starting-workers 16`
+(or another fixed count) to override the roll when comparing replays. Workers explore
 without a map of the ore: they detect only nearby, visible veins and follow
 color-coded pheromones left by their own returning carriers. Unused trails
 fade. Twelve veins are spread through the cave, including a central pocket.

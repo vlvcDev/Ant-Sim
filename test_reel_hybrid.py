@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from reel_art import trail_colors
-from reel_hybrid import ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, WORKERS, OreSiege
+from reel_hybrid import ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
 from reel_timing import FPS
 from reel_war import MAX_HP, RALLY_HOLD
 
@@ -33,15 +33,26 @@ class OreSiegeTests(unittest.TestCase):
                                     for ant in match.ants))
                 self.assertGreater(max(x for x, _ in sites)-min(x for x, _ in sites), 20)
                 self.assertGreater(max(y for _, y in sites)-min(y for _, y in sites), 30)
-                self.assertEqual(len({(a.x, a.y) for a in match.ants}), 64)
+                self.assertEqual(len({(a.x, a.y) for a in match.ants}), 4*match.starting_workers)
                 self.assertTrue(all(match.map.open(a.x, a.y) for a in match.ants))
                 for team in match.leaders():
-                    self.assertEqual(match.population(team), 16)
-                    self.assertEqual(match.population(team), WORKERS)
+                    self.assertEqual(match.population(team), match.starting_workers)
                     self.assertEqual(match.warriors(team), 0)
                 for ore in match.food:
                     self.assertEqual(ore["value"], ORE_PER_VEIN)
                     self.assertTrue(match.map.path(match.centers[0], ore["position"]))
+
+    def test_seeded_worker_roll_is_shared_replayable_and_inclusive(self):
+        counts = [starting_worker_count(seed) for seed in range(100)]
+        self.assertEqual(set(counts), set(range(16, 33)))
+        for seed in (41, 42, 89):
+            first, second = OreSiege(seed), OreSiege(seed)
+            self.assertEqual(first.starting_workers, counts[seed])
+            self.assertEqual(second.starting_workers, counts[seed])
+            self.assertEqual([first.population(i) for i in first.leaders()], [counts[seed]]*4)
+            self.assertEqual([(a.x, a.y) for a in first.ants], [(a.x, a.y) for a in second.ants])
+        self.assertEqual(starting_worker_count(42, 16), 16)
+        self.assertEqual(starting_worker_count(42, 32), 32)
 
     def test_doubled_opening_spawns_only_workers_on_open_ground(self):
         for layout in ("compact", "wide", "staggered"):
@@ -62,8 +73,8 @@ class OreSiegeTests(unittest.TestCase):
                 OreSiege(42, starting_workers=invalid)
 
     def test_undiscovered_ore_cannot_steer_a_worker_at_a_distance(self):
-        with_ore = OreSiege(89)
-        without_ore = OreSiege(89)
+        with_ore = OreSiege(89, starting_workers=16)
+        without_ore = OreSiege(89, starting_workers=16)
         without_ore.food = []
         a, b = with_ore.ants[0], without_ore.ants[0]
         self.assertIsNone(with_ore._visible_vein(a.x, a.y))
@@ -78,7 +89,7 @@ class OreSiegeTests(unittest.TestCase):
             self.assertIsNone(with_ore._visible_vein(x+.8, y))
 
     def test_workers_follow_only_their_colonys_scent(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         scout = match.ants[0]
         x, y = match.centers[0]
         x, y = x+.5, y+.5
@@ -96,7 +107,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertLess(with_scent[1], y)
 
     def test_ore_siege_overlay_strengthens_trails_in_the_owners_color(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         x, y = 5, 7
         match.maps[0][y, x] = 47
         base = trail_colors(match.maps, match.teams)
@@ -108,7 +119,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(overlap[x, y].tolist(), bright[x, y].tolist())
 
     def test_only_carrying_workers_lay_scent_and_it_fades(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         scout = match.ants[0]
         positions = {scout: (scout.x, scout.y)}
         grid = match.maps[0]
@@ -125,7 +136,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertFalse(match.maps[1].any())
 
     def test_cargo_converts_once_and_only_at_a_held_fort(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         worker = next(a for a in match.ants if a.colony["id"] == 0)
         self.assertFalse(match._deliver(worker, 0))
         worker.cargo = True
@@ -140,7 +151,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertIsNotNone(match.targets[warrior.colony["id"]])
 
     def test_workers_cannot_fight_or_capture(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         rival = next(a for a in match.ants if a.colony["id"] == 1)
         rival.x, rival.y = match.forts[0].center
         own = match.ants[0]
@@ -152,7 +163,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(match.forts[0].siege.ticks, 0)
 
     def test_worker_loss_replacement_never_creates_warriors(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         match.ants[:] = [a for a in match.ants if a.colony["id"] != 0]
         match.tick = 4*FPS
         match._spawn_reinforcements()
@@ -161,7 +172,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(sum(match.ore_delivered), 0)
 
     def test_cap_gives_even_a_multi_fort_colony_only_one_worker_per_interval(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         match.forts[1].owner = 0
         match.ants[:] = [a for a in match.ants if a.colony["id"] != 1]
         for tick, extra in ((4*FPS-1, 0), (4*FPS, 1), (8*FPS, 2)):
@@ -174,7 +185,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(sum(match.ore_delivered), 0)
 
     def test_last_stand_heals_existing_fighters_and_doubles_hits_once(self):
-        match = OreSiege(89, territory_damage=False)
+        match = OreSiege(89, starting_workers=16, territory_damage=False)
         match._spawn(0, guard=False)
         fighter = match.ants[-1]
         fighter.hp = 1
@@ -202,7 +213,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(len(match.last_stands), 1)
 
     def test_last_stand_wave_pushes_all_nearby_enemy_roles_without_damage(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         fort = match.forts[0]
         x, y = fort.center
         ally = next(a for a in match.ants if a.colony["id"] == 0)
@@ -231,7 +242,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(len(match.stand_waves), 1)
 
     def test_last_stand_wave_does_not_push_through_a_wall(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         fort = match.forts[0]
         x, y = fort.center
         enemy = next(a for a in match.ants if a.colony["id"] == 1)
@@ -244,7 +255,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(enemy.hp, 3)
 
     def test_empowered_warrior_actually_deals_two_damage(self):
-        match = OreSiege(89, territory_damage=False)
+        match = OreSiege(89, starting_workers=16, territory_damage=False)
         match._spawn(0, guard=False)
         attacker = match.ants[-1]
         match._spawn(1, guard=False)
@@ -258,7 +269,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(defender.hp, MAX_HP-2)
 
     def test_owned_ring_damage_and_capture_follow_current_owner(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         match._spawn(0, guard=False)
         ant = match.ants[-1]
         home, camp = match.forts[0], match.forts[4]
@@ -275,7 +286,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(match._strike_damage(ant), 1)
 
     def test_in_territory_last_stand_deals_four_and_one_shots_full_health(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         for team in (0, 1):
             match._spawn(team, guard=False)
         attacker, defender = match.ants[-2:]
@@ -289,7 +300,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(match.first_territory_hits[4], (11, 0))
 
     def test_last_stand_requires_one_site_and_a_two_to_one_deficit(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         match._spawn(0, guard=False)
         match._spawn(1, guard=False)
         fort = match.forts[0]
@@ -307,7 +318,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertFalse(match.last_stands)
 
     def test_experimental_forts_spawn_for_their_current_owners(self):
-        match = OreSiege(89, fort_workers=True)
+        match = OreSiege(89, starting_workers=16, fort_workers=True)
         match.tick = 4*FPS-1
         match._spawn_reinforcements()
         self.assertEqual([match.population(i) for i in range(4)], [16]*4)
@@ -330,7 +341,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(sum(match.ore_delivered), 0)
 
     def test_camp_capture_and_recapture_each_spawn_four_workers_only(self):
-        match = OreSiege(89)
+        match = OreSiege(89, starting_workers=16)
         camp = match.forts[4]
         for team in (0, 1, 0):
             match.ants[:] = [ant for ant in match.ants if ant.worker]
@@ -351,7 +362,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(sum(match.ore_delivered), 0)
 
     def test_only_last_held_site_converts_living_ants_with_roles_intact(self):
-        match = OreSiege(89, convert_survivors=True)
+        match = OreSiege(89, starting_workers=16, convert_survivors=True)
         camp = match.forts[4]
         camp.owner = 1
         match._spawn(0, guard=False)
@@ -394,7 +405,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertFalse(match.births)
 
     def test_simultaneous_final_losses_choose_home_fort_captor(self):
-        match = OreSiege(89, convert_survivors=True)
+        match = OreSiege(89, starting_workers=16, convert_survivors=True)
         camp = match.forts[4]
         camp.owner = 1
         worker = next(a for a in match.ants if a.worker and a.colony["id"] == 1)
@@ -410,7 +421,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertIs(worker.colony, match.nests[0])
 
     def test_sample_finishes_and_every_delivery_has_a_warrior_birth(self):
-        match = OreSiege(41)
+        match = OreSiege(41, starting_workers=16)
         for _ in range(120*FPS):
             match.step()
             if match.finished:

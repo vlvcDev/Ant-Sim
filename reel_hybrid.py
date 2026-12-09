@@ -12,7 +12,7 @@ from reel_timing import FPS
 from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
-WORKERS = 16
+MIN_ROLLED_WORKERS = 16
 MAX_STARTING_WORKERS = 32
 STAND_SECONDS = 8
 STAND_TICKS = STAND_SECONDS * FPS
@@ -35,6 +35,16 @@ SCENT_DEPOSIT = 25
 SCENT_MAX = 155
 
 
+def starting_worker_count(seed, fixed=None):
+    """Roll one count per match, without consuming the world or combat RNG."""
+    if fixed is None:
+        return Random(f"ant-arena/ore-siege/starting-workers/v1/{seed}").randint(
+            MIN_ROLLED_WORKERS, MAX_STARTING_WORKERS)
+    if type(fixed) is not int or not 1 <= fixed <= MAX_STARTING_WORKERS:
+        raise ValueError(f"Starting workers per colony must be 1–{MAX_STARTING_WORKERS}.")
+    return fixed
+
+
 @dataclass(eq=False)
 class Forager(WarAnt):
     worker: bool = field(default=True, init=False)
@@ -50,10 +60,8 @@ class OreSiege(War):
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
-                 starting_workers=WORKERS):
-        if type(starting_workers) is not int or not 1 <= starting_workers <= MAX_STARTING_WORKERS:
-            raise ValueError(f"Starting workers per colony must be 1–{MAX_STARTING_WORKERS}.")
-        self.starting_workers = starting_workers
+                 starting_workers=None):
+        self.starting_workers = starting_worker_count(seed, starting_workers)
         self.fort_workers = fort_workers
         self.convert_survivors = convert_survivors
         self.conversions = []
@@ -76,10 +84,10 @@ class OreSiege(War):
         for team in self.leaders():
             phase = self.economy_rng.random() * 2*pi
             # Stagger the outside rank so workers are visible individually.
-            starting_workers = self.starting_workers
+            remaining_workers = self.starting_workers
             for capacity, radius, offset in ((6, 1.2, 0), (10, 2.55, .5), (16, 3.7, .23)):
-                count = min(capacity, starting_workers)
-                starting_workers -= count
+                count = min(capacity, remaining_workers)
+                remaining_workers -= count
                 for slot in range(count):
                     angle = phase + (slot + offset) * 2*pi / count
                     self._spawn_worker(team, team, phase=angle, radius=radius)
