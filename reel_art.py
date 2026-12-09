@@ -14,6 +14,7 @@ from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_event_camera import follow_center
 from reel_event_light import EventLight, fall_light
+from reel_rubble import draw_rubble, make_rubble
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
@@ -287,7 +288,7 @@ def rock_chunk(surface, x, y, r, light, dark):
     pg.draw.lines(surface, light, False, corners[:4], max(1, r//4))
 
 
-def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_visible=None):
+def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_visible=None, settling_rubble=False):
     box = cave_in_bounds(event)
     cx, cy = box.center
     amber = (255, 199, 101)
@@ -341,6 +342,8 @@ def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_vi
             near = max(0., 1-hypot(xx-cx, yy-cy)/(CELL*12))
             dust = mix(dust, (255, 209, 142), .82*near*dust_light)
         pg.draw.rect(surface, dust, (xx, yy, size, size))
+    if settling_rubble:
+        return
     for i, (x, y) in enumerate(event.cells):
         r = 5+i % 3
         px, py = x*CELL+CELL//2, y*CELL+CELL//2
@@ -401,7 +404,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -412,6 +415,8 @@ class Art:
         self.camera_center = None
         self.tunnel_painted = False
         self.cave_in_painted = False
+        self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
+        self.rubble = ()
         self.atmosphere = getattr(race, "ore_siege", False)
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
@@ -524,6 +529,8 @@ class Art:
                            self.palette.shadow)
                 if i % 2 == 0:
                     pg.draw.rect(self.terrain, self.palette.edge, (px+2, py+3, 2, 1))
+            if self.settling_rubble:
+                self.rubble = make_rubble(race.cave, collapse.cells, self.seed, CELL)
             self.cave_in_painted = True
         s.blit(self.terrain, FIELD)
         if self.event_light and show_deliveries:
@@ -537,6 +544,9 @@ class Art:
         pg.transform.scale(self.trail_grid, FIELD.size, self.trail_pixels)
         s.blit(self.trail_pixels, FIELD, special_flags=pg.BLEND_RGB_ADD)
 
+        if self.rubble and show_deliveries:
+            draw_rubble(s, self.rubble, race.tick-collapse.fell_at, self.palette, CELL,
+                        lit=self.event_light is not None, visible=terrain_visible)
         if self.motes and show_deliveries:
             draw_dust(s, race, trails, self.motes, CELL, self.wall_tint)
         glint, age = active_glint(self.glints, race.tick) if show_deliveries else (None, 0)
@@ -685,7 +695,7 @@ class Art:
         if collapse:
             cave_in_mark(s, collapse, race.tick, self.palette,
                          event_lighting=self.event_light is not None and show_deliveries,
-                         dust_visible=terrain_visible)
+                         dust_visible=terrain_visible, settling_rubble=self.settling_rubble)
         s.set_clip(old_clip)
         if view is not None:
             enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)
