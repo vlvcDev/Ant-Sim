@@ -324,7 +324,7 @@ def main():
     parser.add_argument("--hero-event", action="store_true",
                         help="Ore Siege experiment: one endangered colony can recruit a short-lived Hero")
     parser.add_argument("--cave-in-event", action="store_true",
-                        help="Ore Siege experiment: a busy tunnel can collapse and crush nearby ants")
+                        help="Ore Siege experiment: a busy tunnel or junction can collapse and crush ants inside")
     truce = parser.add_mutually_exclusive_group()
     truce.add_argument("--truce-event", dest="truce_event", action="store_true",
                        help="Ore Siege: always allow a truce if the armies qualify")

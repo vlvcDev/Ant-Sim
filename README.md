@@ -262,7 +262,11 @@ colony-colored fragments show the losses without changing the simulation.
 The event picks by traffic, not the score, and only closes a route if
 all remaining walkable tiles can still reach each other. Forts and ore
 sites are protected. At most one collapse can happen per match; some
-maps or matches never qualify.
+maps or matches never qualify. A separate seeded roll makes one quarter of
+cave-in-enabled matches eligible for a larger 3×5 collapse at a junction.
+It requires at least 12 ants in the zone and the same connectivity check.
+Eligible maps give the larger event an eight-second head start before
+ordinary cave-ins can trigger.
 
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or

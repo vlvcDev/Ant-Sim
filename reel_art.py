@@ -322,11 +322,14 @@ def cave_in_mark(surface, event, tick, palette, teams):
         radius = 9+age*3
         pg.draw.circle(surface, mix(palette.floor, chalk, .92-age*.075),
                        (cx, cy), radius, 3 if age < 5 else 2)
-    for j in range(28):
+    extra = max(0, len(event.cells)-8)
+    spread = 1 + .06*extra
+    for j in range(28 + 3*extra):
         # Pixel clumps burst outward and settle; keep the initial impact localized.
         travel = min(1, age/24)
         dx, dy = (j*13) % 39-19, (j*19) % 31-15
-        xx, yy = cx+round(dx*(.48+1.75*travel)), cy+round(dy*(.42+1.35*travel))
+        xx = cx+round(dx*(.48+1.75*travel)*spread)
+        yy = cy+round(dy*(.42+1.35*travel)*spread)
         size = max(1, round((3+j % 5)*fade))
         pg.draw.rect(surface, mix(palette.rock, chalk, .75*fade), (xx, yy, size, size))
     for i, (x, y) in enumerate(event.cells):

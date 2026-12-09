@@ -2,6 +2,7 @@
 
 from collections import Counter, deque
 from dataclasses import dataclass
+from random import Random
 
 from reel_timing import FPS
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
@@ -10,6 +11,9 @@ OPENING = 16 * FPS
 WARNING = 2 * FPS // 3
 DUST = FPS
 MIN_TRAFFIC = 6
+LARGE_MIN_TRAFFIC = 12
+LARGE_ROLL_CHANCE = .25
+LARGE_GRACE = 8 * FPS
 POLL = 6
 NEIGHBORS = ((-1, 0), (1, 0), (0, -1), (0, 1))
 
@@ -22,8 +26,12 @@ class CaveIn:
     losses: tuple = ()
 
 
-def spans(cave, forts, veins):
-    """Find short cross-sections with rock on both sides, away from sites."""
+def large_roll(seed):
+    """Independent of the RNG used for spawning, maps, and combat."""
+    return Random(f"ant-arena/ore-siege/large-cave-in/v1/{seed}").random() < LARGE_ROLL_CHANCE
+
+
+def _terrain(cave, forts, veins):
     protected = set()
     for fort in forts:
         fx, fy = fort.center
@@ -36,6 +44,12 @@ def spans(cave, forts, veins):
                          for y in range(vy-1, vy+vein["size"]+1))
     floor = {(x, y) for y in range(TOP, BOTTOM+1) for x in range(LEFT, RIGHT+1)
              if cave.open(x+.5, y+.5)}
+    return floor, protected
+
+
+def spans(cave, forts, veins):
+    """Find short cross-sections with rock on both sides, away from sites."""
+    floor, protected = _terrain(cave, forts, veins)
     candidates = set()
     for along, across in (((1, 0), (0, 1)), ((0, 1), (1, 0))):
         ax, ay = along
@@ -55,6 +69,31 @@ def spans(cave, forts, veins):
                         and any((x+2*ax+bx*j, y+2*ay+by*j) in floor for j in range(width))):
                     candidates.add(tuple(sorted(cells)))
                 break
+    return tuple(sorted(candidates))
+
+
+def junctions(cave, forts, veins):
+    """Find 15-tile footprints where at least three lanes meet beside rock."""
+    floor, protected = _terrain(cave, forts, veins)
+    eligible = floor - protected
+    candidates = set()
+    for x, y in eligible:
+        for w, h in ((3, 5), (5, 3)):
+            corners = ((x+w-1, y), (x, y+h-1), (x+w-1, y+h-1))
+            if any(pt not in eligible for pt in corners):
+                continue
+            cells = tuple((x+i, y+j) for i in range(w) for j in range(h))
+            if not all(pt in eligible for pt in cells):
+                continue
+            entrances = (
+                sum((x+i, y-1) in floor for i in range(w)),
+                sum((x+i, y+h) in floor for i in range(w)),
+                sum((x-1, y+j) in floor for j in range(h)),
+                sum((x+w, y+j) in floor for j in range(h)),
+            )
+            # Skip open-room rectangles and require at least three distinct approaches.
+            if sum(n > 0 for n in entrances) >= 3 and sum(entrances) <= 2*(w+h)-4:
+                candidates.add(cells)
     return tuple(sorted(candidates))
 
 
@@ -81,8 +120,8 @@ def safe_to_close(cave, cells):
     return not remaining
 
 
-def busy_span(cave, candidates, ants):
+def busy_span(cave, candidates, ants, *, minimum=MIN_TRAFFIC):
     traffic = Counter((int(ant.x), int(ant.y)) for ant in ants)
     ranked = sorted(((-sum(traffic[cell] for cell in cells), cells) for cells in candidates))
     return next((cells for count, cells in ranked
-                 if count <= -MIN_TRAFFIC and safe_to_close(cave, cells)), None)
+                 if count <= -minimum and safe_to_close(cave, cells)), None)

@@ -7,7 +7,8 @@ from random import Random
 
 import numpy as np
 
-from reel_cave_in import CaveIn, OPENING, POLL, WARNING, busy_span, spans
+from reel_cave_in import (CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, OPENING, POLL,
+                          WARNING, busy_span, junctions, large_roll, spans)
 from reel_layout import HEIGHT, WIDTH
 from reel_timing import FPS
 from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
@@ -112,6 +113,8 @@ class OreSiege(War):
         self.food = self._place_veins()
         self.cave_in = None
         self._cave_in_spans = spans(self.map, self.forts, self.food) if cave_in_event else ()
+        self._cave_in_junctions = (junctions(self.map, self.forts, self.food)
+                                   if cave_in_event and large_roll(seed) else ())
         self.maps = [np.zeros((HEIGHT, WIDTH), dtype=np.float32) for _ in self.teams]
         self.ore_delivered = [0] * len(self.teams)
         self.last_ore = [-DELIVERY_PULSE] * len(self.teams)
@@ -478,12 +481,18 @@ class OreSiege(War):
         self._choose_targets()
 
     def _breach_step(self):
-        if not self._cave_in_spans or self.tick < OPENING:
+        if not (self._cave_in_spans or self._cave_in_junctions) or self.tick < OPENING:
             return
         event = self.cave_in
         if event is None:
             if self.tick % POLL == 0:
-                cells = busy_span(self.map, self._cave_in_spans, self.ants)
+                cells = None
+                if self._cave_in_junctions:
+                    cells = busy_span(self.map, self._cave_in_junctions, self.ants,
+                                      minimum=LARGE_MIN_TRAFFIC)
+                if (cells is None and
+                        (not self._cave_in_junctions or self.tick >= OPENING + LARGE_GRACE)):
+                    cells = busy_span(self.map, self._cave_in_spans, self.ants)
                 if cells:
                     self.cave_in = CaveIn(cells, self.tick)
             return
