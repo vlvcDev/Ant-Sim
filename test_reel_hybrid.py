@@ -492,6 +492,22 @@ class OreSiegeTests(unittest.TestCase):
         self.assertNotIn(hero, match.ants)
         self.assertEqual(match.hero_exit, (match.tick, 0, (hero.x, hero.y), "fallen"))
 
+    def test_truce_default_is_seeded_and_has_explicit_overrides(self):
+        for seed, expected in ((6, True), (7, False)):
+            with self.subTest(seed=seed):
+                self.assertIs(OreSiege(seed).truce_event, expected)
+                self.assertIs(OreSiege(seed, starting_workers=16, hero_event=True).truce_event, expected)
+                self.assertTrue(OreSiege(seed, truce_event=True).truce_event)
+                self.assertFalse(OreSiege(seed, truce_event=False).truce_event)
+        match = OreSiege(7)
+        for team, count in ((0, 16), (1, 6), (2, 8)):
+            for _ in range(count):
+                match._spawn(team, guard=False)
+        for elapsed in range(TRUCE_LEAD_TICKS+2):
+            match.tick = TRUCE_OPENING_DELAY+elapsed
+            match._maybe_start_truce()
+        self.assertIsNone(match.truce)
+
     def test_a_sustained_lead_creates_one_truce_and_points_both_at_leader(self):
         match = OreSiege(89, truce_event=True)
         for team, count in ((0, 16), (1, 6), (2, 8), (3, 2)):

@@ -90,7 +90,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      tunnel_ticks=None, playback=None, fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
-                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=False):
+                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
@@ -118,14 +118,14 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
-           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=False):
+           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
     war = mode != "ore"
-    if truce_event and not hybrid:
-        raise ValueError("--truce-event only applies to Ore Siege.")
+    if truce_event is not None and not hybrid:
+        raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
     if hero_event and not hybrid:
         raise ValueError("--hero-event only applies to Ore Siege.")
     if starting_workers is not None and not hybrid:
@@ -288,8 +288,12 @@ def main():
                              f"{MIN_ROLLED_WORKERS}–{MAX_STARTING_WORKERS} from the seed")
     parser.add_argument("--hero-event", action="store_true",
                         help="Ore Siege experiment: one endangered colony can recruit a short-lived Hero")
-    parser.add_argument("--truce-event", action="store_true",
-                        help="Ore Siege experiment: two outnumbered colonies can form a 12-second truce")
+    truce = parser.add_mutually_exclusive_group()
+    truce.add_argument("--truce-event", dest="truce_event", action="store_true",
+                       help="Ore Siege: always allow a truce if the armies qualify")
+    truce.add_argument("--no-truce", dest="truce_event", action="store_false",
+                       help="Ore Siege: disable truces (default: around half of matches get one)")
+    parser.set_defaults(truce_event=None)
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:

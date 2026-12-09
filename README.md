@@ -242,9 +242,13 @@ The arrival has a gold burst, landed knockouts flash at the impact point,
 and the HUD shows warrior knockouts and time remaining. A hero that expires
 or falls leaves a separate particle burst at its final position.
 
-The optional `--truce-event` lets two smaller armies ally once per match.
-After the opening, each partner must have at least three warriors and at
-most half the leading colony's army for two seconds. The allies stop
+Ore Siege aims for a truce in about half of matches. A seed-based roll
+decides whether a match is open to a truce, but the armies still have to
+qualify: after 15 seconds, a leader with at least 16 warriors must outnumber
+each of two smaller colonies by at least 2:1 for two seconds. Each partner
+needs at least three warriors. Use `--no-truce` to disable truces, or
+`--truce-event` to skip the roll and allow a truce whenever the armies
+qualify. Only one truce can form per match. The allies stop
 attacking each other and target the leader's sites for up to 12 seconds.
 They can help hold an ally's fort or work together in an enemy siege, but
 their ore, troops, and captures stay separate. The truce ends early if any

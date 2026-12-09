@@ -14,6 +14,8 @@ from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 MIN_ROLLED_WORKERS = 16
 MAX_STARTING_WORKERS = 32
+# Only qualifying matches can form a truce. This gate targets half of all matches.
+TRUCE_ROLL_CHANCE = .77
 TRUCE_TICKS = 12 * FPS
 TRUCE_LEAD_TICKS = 2 * FPS
 TRUCE_OPENING_DELAY = 15 * FPS
@@ -77,9 +79,11 @@ class OreSiege(War):
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
-                 starting_workers=None, hero_event=False, truce_event=False):
+                 starting_workers=None, hero_event=False, truce_event=None):
         self.starting_workers = starting_worker_count(seed, starting_workers)
-        self.truce_event = truce_event
+        # Separate from the world and combat RNG so skipped truces leave the match unchanged.
+        self.truce_event = (Random(f"ant-arena/ore-siege/truce/v1/{seed}").random() < TRUCE_ROLL_CHANCE
+                            if truce_event is None else truce_event)
         self.truce = None
         self.truce_ended = None
         self._truce_candidate = None
