@@ -28,7 +28,7 @@ class TestWarScout(unittest.TestCase):
 
     def test_scout_checks_winner_and_edited_length(self):
         result = scout(219, limit=70)
-        self.assertEqual((result.seconds, result.starting_ants, result.winner), (46, 64, "Dusk"))
+        self.assertEqual((result.seconds, result.starting_ants, result.winner), (48, 64, "Dusk"))
         self.assertIsNone(scout(219, limit=1))
 
 

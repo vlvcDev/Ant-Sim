@@ -147,7 +147,7 @@ class ReelUI:
             if i in leaders:
                 line(s, team.color, (x, 214), (x+103, 214), 4)
 
-    def war_hud(self, s, war, elapsed, *, fast=False, truce_presentation=None):
+    def war_hud(self, s, war, elapsed, *, speed=1., truce_presentation=None):
         hybrid = getattr(war, "ore_siege", False)
         s.blit(self.siege_scrim if hybrid else self.top_scrim, (0, 0))
         offset = 38 if hybrid else 0
@@ -234,8 +234,10 @@ class ReelUI:
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64-offset, 30, color, style="Black", max_width=353)
         txt(s, clock, 472, 67-offset, 27, ORE if war.overtime else PAPER, align="right")
-        if fast:
-            txt(s, "2×", 472, 36-offset//2, 18, ORE, align="right", style="Bold")
+        rate = round(speed, 1)
+        if rate != 1:
+            label = f"{rate:g}×"
+            txt(s, label, 472, 36-offset//2, 18, ORE, align="right", style="Bold")
         line(s, (71, 88, 114), (30, 109-offset), (472, 109-offset))
         for i, team in enumerate(war.teams):
             x = 30 + i * 112

@@ -31,7 +31,7 @@ from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
 from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
 from reel_war_map import FORTRESS_LAYOUTS
-from reel_war_pace import PaceProbe, full_match_frames, playback_ticks
+from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
 RATE = 44_100
 
@@ -100,6 +100,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      tunnel_ticks=None, event_ticks=None, playback=None, closeups=None, truce_cues=None,
+                     playback_rates=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
@@ -147,7 +148,9 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         for shot in (closeups or ())[:-1]:
             end = shot.tick+shot.duration
             probe.protected.update(range(end, end+CLOSEUP_GAP))
-        playback.extend(playback_ticks(total_frames, trial.tick, probe.protected))
+        slow = closeup_slow_windows(shots, collapse, trial.tick)
+        playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
+                                       slow_windows=slow, rates=playback_rates))
     return total_frames // FPS
 
 
@@ -155,7 +158,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-           event_lighting=None, settling_rubble=False):
+           event_lighting=None, settling_rubble=False, discovery_fog=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -165,6 +168,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
     if settling_rubble and not hybrid:
         raise ValueError("--settling-rubble only applies to Ore Siege.")
+    if discovery_fog is None:
+        discovery_fog = hybrid
+    if discovery_fog and not hybrid:
+        raise ValueError("--fog only applies to Ore Siege.")
     if event_lighting is None:
         event_lighting = hybrid
     if event_lighting and not hybrid:
@@ -204,11 +211,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     output.parent.mkdir(parents=True, exist_ok=True)
     siege_cues, tunnel_ticks, event_ticks, closeups = [], [], [], []
     playback = [] if war and not realtime else None
+    playback_rates = [] if playback is not None else None
     truce_cues = [] if hybrid else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
                                  tunnel_ticks=tunnel_ticks, event_ticks=event_ticks,
                                  playback=playback, closeups=closeups, truce_cues=truce_cues,
+                                 playback_rates=playback_rates,
                                  fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
@@ -242,7 +251,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         apply_colony_palette(race, seed, cave)
         truce_presentation = truce_cues[0] if truce_cues else None
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
-                  event_lighting=event_lighting, settling_rubble=settling_rubble)
+                  event_lighting=event_lighting, settling_rubble=settling_rubble,
+                  discovery_fog=discovery_fog)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -266,15 +276,16 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                     for frame in range(duration * FPS):
                         elapsed = (frame - INTRO * FPS) / FPS
                         live = 0 <= elapsed < match
-                        battle_elapsed, fast = elapsed, False
+                        battle_elapsed, speed = elapsed, 1.
                         if live and war:
                             index = frame - INTRO*FPS
                             tick = index + 1 if playback is None else playback[index]
-                            fast = tick - race.tick > 1 or (
-                                playback is not None and index+1 < len(playback)
-                                and playback[index+1] - tick > 1)
+                            if playback_rates is not None:
+                                speed = playback_rates[index]
                             while race.tick < tick:
                                 race.step()
+                                if art.discovery_fog is not None:
+                                    art.discovery_fog.update(race)
                             battle_elapsed = (race.tick-1) / FPS
                         elif live:
                             old_lead = race.lead_changes
@@ -295,7 +306,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 ui.result(canvas, race)
                         else:
                             if war:
-                                ui.war_hud(canvas, race, battle_elapsed, fast=fast,
+                                ui.war_hud(canvas, race, battle_elapsed, speed=speed,
                                            truce_presentation=truce_presentation)
                             else:
                                 ui.hud(canvas, race, elapsed, match)
@@ -328,7 +339,7 @@ def main():
                         help="total seconds for an ore race, including opener and reveal; War plays to a winner")
     parser.add_argument("--fortresses", choices=("auto", *FORTRESS_LAYOUTS),
                         help="choose the Ant War fortress spread or let the seed decide")
-    parser.add_argument("--real-time", action="store_true", help="disable quiet-travel speedups in War")
+    parser.add_argument("--real-time", action="store_true", help="disable speed ramps and slow-motion close-ups in siege modes")
     parser.add_argument("--theme", choices=("auto", *PALETTES), default="auto",
                         help="seeded cave and colony colors; classic keeps the original look")
     parser.add_argument("--fort-workers", action="store_true",
@@ -358,6 +369,12 @@ def main():
     lighting.add_argument("--no-event-lighting", dest="event_lighting", action="store_false",
                           help="Ore Siege: disable wide event lighting")
     parser.set_defaults(event_lighting=None)
+    fog = parser.add_mutually_exclusive_group()
+    fog.add_argument("--fog", dest="discovery_fog", action="store_true",
+                     help="Ore Siege: reveal the cave as ants explore (on by default)")
+    fog.add_argument("--no-fog", dest="discovery_fog", action="store_false",
+                     help="Ore Siege: show the entire cave from the start")
+    parser.set_defaults(discovery_fog=None)
     parser.add_argument("--settling-rubble", action="store_true",
                         help="Ore Siege: prototype bouncing and settling cave-in rocks")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
@@ -370,7 +387,7 @@ def main():
                         last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
                         starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event,
                         cave_in_event=options.cave_in_event, event_lighting=options.event_lighting,
-                        settling_rubble=options.settling_rubble)
+                        settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

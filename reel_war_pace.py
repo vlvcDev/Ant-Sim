@@ -3,11 +3,16 @@
 from itertools import groupby
 from math import ceil
 
+from reel_event_camera import RAMP_IN, RAMP_OUT, smoothstep
 from reel_timing import FPS, MIN_DURATION, match_seconds
 from reel_war import OVERTIME_TICK
 from reel_war_tunnel import DUST_TICKS
 
 MIN_FAST_GAP = FPS
+FAST_RAMP = FPS
+SLOW_RAMP = FPS//4
+SLOW_LENGTH = 7*FPS//5
+SLOW_MIN = .62
 
 
 def full_match_frames(finish_tick):
@@ -65,20 +70,70 @@ class PaceProbe:
                 self._protect(tick, FPS//2, DUST_TICKS + FPS//2)
 
 
-def playback_ticks(total_frames, finish_tick, protected):
-    """One-based source ticks for each rendered frame; combat stays 1×."""
-    frames = []
-    def active(tick):
-        return tick <= 2*FPS or tick >= finish_tick-2*FPS or tick in protected
-
-    for is_active, seq in groupby(range(1, total_frames+1), active):
-        region = list(seq)
-        if is_active or len(region) < MIN_FAST_GAP:
-            frames.extend(region)
+def closeup_slow_windows(shots, collapse, finish_tick):
+    """Just the payoff of each chosen close-up, before its camera pulls back."""
+    windows = []
+    for shot in shots:
+        if shot.kind == "cave-in":
+            if collapse is None or collapse.fell_at is None:
+                continue
+            start = max(shot.tick, collapse.fell_at-SLOW_RAMP)
+            stop = min(shot.tick+shot.duration-FPS//2, start+SLOW_LENGTH)
         else:
-            frames.extend(region[::2])
-            if frames[-1] != region[-1]:
-                frames.append(region[-1])
+            start = shot.tick+RAMP_IN
+            stop = min(shot.tick+shot.duration-RAMP_OUT, start+SLOW_LENGTH)
+        stop = min(stop, finish_tick-FPS)
+        if stop-start > 2*SLOW_RAMP:
+            windows.append((start, stop))
+    return tuple(windows)
+
+
+def playback_ticks(total_frames, finish_tick, protected, *, slow_windows=(), rates=None):
+    """Map output frames to source ticks. Ease only the presentation, never the sim."""
+    frames = []
+    slow = {}
+    for start, stop in slow_windows:
+        for tick in range(max(1, start), min(stop, total_frames+1)):
+            edge = min(tick-start, stop-1-tick)
+            slow[tick] = 1-(1-SLOW_MIN)*smoothstep(min(1., edge/SLOW_RAMP))
+
+    def keep(tick):
+        return tick <= 2*FPS or tick >= finish_tick-2*FPS or tick in protected or tick in slow
+
+    def append(tick, rate):
+        frames.append(tick)
+        if rates is not None:
+            rates.append(rate)
+
+    for keep_every_tick, seq in groupby(range(1, total_frames+1), keep):
+        region = list(seq)
+        if keep_every_tick or len(region) < MIN_FAST_GAP:
+            credit = 0.
+            for tick in region:
+                rate = slow.get(tick, 1.)
+                append(tick, rate)
+                if tick not in slow:
+                    credit = 0.
+                    continue
+                # Preserve every source tick, but repeat selected pictures in slow-mo.
+                credit += 1/rate-1
+                if credit >= 1:
+                    append(tick, rate)
+                    credit -= 1
+        else:
+            tick, end = region[0], region[-1]
+            credit = 0.
+            while tick <= end:
+                edge = min(tick-region[0], end-tick)
+                rate = 1+smoothstep(min(1., edge/FAST_RAMP))
+                append(tick, rate)
+                # Spread out the two-tick steps at fractional speeds instead
+                # of jumping straight from taking every frame to every other.
+                credit += rate-1
+                step = 1+int(credit >= 1)
+                credit -= step-1
+                tick += min(step, max(1, end-tick))
     # Keep the original synth score and reveal on exact frame boundaries.
-    frames.extend([total_frames] * (-len(frames) % FPS))
+    for _ in range(-len(frames) % FPS):
+        append(total_frames, 1.)
     return frames

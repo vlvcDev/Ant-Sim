@@ -14,6 +14,7 @@ from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_event_camera import follow_center
 from reel_event_light import EventLight, fall_light
+from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
@@ -404,7 +405,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -413,6 +414,7 @@ class Art:
         self.seed = seed
         self.camera_shot = None
         self.camera_center = None
+        self.camera_tick = None
         self.tunnel_painted = False
         self.cave_in_painted = False
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
@@ -420,6 +422,8 @@ class Art:
         self.atmosphere = getattr(race, "ore_siege", False)
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
+        self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
+                              if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
         self.glints = glint_order(seed, race.food) if self.atmosphere else ()
         war = race.layout == "war"
@@ -470,7 +474,9 @@ class Art:
         if self.camera_shot != shot:
             self.camera_shot = shot
             self.camera_center = shot.center
-        if shot.kind == "hero-rises" and race.tick-shot.tick >= 2*FPS//3:
+            self.camera_tick = None
+        if (shot.kind == "hero-rises" and race.tick-shot.tick >= 2*FPS//3
+                and race.tick != self.camera_tick):
             if race.hero_exit is not None:
                 target = race.hero_exit[2]
             elif race.hero_unit is not None:
@@ -478,6 +484,7 @@ class Art:
             else:
                 target = shot.center
             self.camera_center = follow_center(self.camera_center, target)
+            self.camera_tick = race.tick
         return self.camera_center
 
     def _camera_view(self, race, collapse, closeup, show_deliveries):
@@ -493,23 +500,27 @@ class Art:
                     view = pg.Rect(round(x-width*.50), round(y-height*.57), width, height).clamp(FIELD)
         return view
 
-    def _siege_effects(self, s, race, collapse):
+    def _siege_effects(self, s, race, collapse, fog):
         deaths = [(mark.tick, *mark.victim, mark.victim_team) for mark in race.capture_marks]
         deaths.extend(race.noncombat_defeats)
         if collapse and collapse.fell_at is not None and race.tick-collapse.fell_at < FPS:
             deaths.extend((collapse.fell_at, x, y, owner) for x, y, owner, _ in collapse.losses)
         ground_splats(s, deaths, race.tick, race.teams, CELL)
         for index, (when, team) in recent_transfers(race.taken, race.recruited, race.tick).items():
-            fort_ripple(s, race.forts[index], race.tick-when, race.teams[team].color, CELL)
+            fort = race.forts[index]
+            if fog is None or fog.fort_visible(fort, race.tick):
+                fort_ripple(s, fort, race.tick-when, race.teams[team].color, CELL)
         for fort, ally in truce_forts(race.forts, race.truce, race.truce_ended, race.tick,
                                      presentation=self.truce_presentation):
             start = race.truce.tick if self.truce_presentation is None else self.truce_presentation.start
-            truce_rim_pulse(s, fort, race.tick-start, race.teams[ally].color, CELL)
+            if fog is None or fog.fort_visible(fort, race.tick):
+                truce_rim_pulse(s, fort, race.tick-start, race.teams[ally].color, CELL)
         for when, index, team, position in reversed(race.ore_flashes):
             if race.tick-when >= ORE_FLASH_FRAMES:
                 break
-            ore_flash(s, position, race.forts[index].center,
-                      race.tick-when, race.teams[team].color, CELL)
+            fort = race.forts[index]
+            if fog is None or fog.fort_visible(fort, race.tick):
+                ore_flash(s, position, fort.center, race.tick-when, race.teams[team].color, CELL)
 
     def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None, terrain_visible=None):
         tunnel = race.tunnel if race.layout == "war" else None
@@ -532,6 +543,12 @@ class Art:
             if self.settling_rubble:
                 self.rubble = make_rubble(race.cave, collapse.cells, self.seed, CELL)
             self.cave_in_painted = True
+        fog = self.discovery_fog if show_deliveries else None
+        if fog is not None:
+            fog.update(race)
+            supplied_mask = terrain_visible
+            terrain_visible = (fog.tile_visible if supplied_mask is None else
+                               lambda x, y: supplied_mask(x, y) and fog.tile_visible(x, y))
         s.blit(self.terrain, FIELD)
         if self.event_light and show_deliveries:
             source = (None if collapse is None else
@@ -549,8 +566,12 @@ class Art:
                         lit=self.event_light is not None, visible=terrain_visible)
         if self.motes and show_deliveries:
             draw_dust(s, race, trails, self.motes, CELL, self.wall_tint)
+        if fog is not None:
+            fog.draw(s, FIELD.topleft, race)
         glint, age = active_glint(self.glints, race.tick) if show_deliveries else (None, 0)
-        for deposit in race.food:
+        for index, deposit in enumerate(race.food):
+            if fog is not None and index not in fog.discovered_ore:
+                continue
             position = deposit["position"]
             x, y = position
             half_size = deposit["size"] * CELL // 2
@@ -561,7 +582,8 @@ class Art:
         war = race.layout == "war"
         if war:
             for fort in race.forts:
-                fort_mark(s, fort, race.teams, race.tick)
+                if fog is None or fog.fort_visible(fort, race.tick):
+                    fort_mark(s, fort, race.teams, race.tick)
             for tick, index, team, _, _ in getattr(race, "stand_waves", ()):
                 age = race.tick - tick
                 if 0 <= age < STAND_WAVE_FLASH:
@@ -615,7 +637,7 @@ class Art:
         # Ground effects and defeat marks belong beneath every living unit.
         if show_deliveries:
             if siege:
-                self._siege_effects(s, race, collapse)
+                self._siege_effects(s, race, collapse, fog)
             marker_frames = DEFEAT_X_FRAMES if siege else CAPTURE_FLASH
             for mark in race.capture_marks:
                 capture_flash(s, mark, race.tick - mark.tick, race.teams,

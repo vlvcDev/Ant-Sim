@@ -1,9 +1,10 @@
 from types import SimpleNamespace
 import unittest
 
+from reel_event_camera import Closeup
 from reel_timing import FPS
 from reel_war import OVERTIME_TICK
-from reel_war_pace import PaceProbe, playback_ticks
+from reel_war_pace import PaceProbe, SLOW_MIN, closeup_slow_windows, playback_ticks
 
 
 class WarPaceTests(unittest.TestCase):
@@ -21,6 +22,37 @@ class WarPaceTests(unittest.TestCase):
 
     def test_dense_action_is_not_edited(self):
         self.assertEqual(playback_ticks(240, 200, set(range(1,241))), list(range(1,241)))
+
+    def test_quiet_run_eases_both_ways_before_protected_action(self):
+        rates = []
+        ticks = playback_ticks(360, 315, set(range(185, 205)), rates=rates)
+        speed = dict(zip(ticks, rates))
+        self.assertEqual(len(rates), len(ticks))
+        self.assertEqual(speed[61], 1.)
+        self.assertEqual(speed[184], 1.)
+        self.assertTrue(all(speed[t] == 1. for t in range(185, 205)))
+        self.assertTrue(any(1.2 < rate < 1.8 for rate in rates))
+        self.assertIn(2., rates)
+        self.assertLess(max(abs(a-b) for a,b in zip(rates,rates[1:])), .15)
+
+    def test_closeup_slowmo_never_skips_source_ticks_or_the_impact_cue(self):
+        hero = Closeup("hero-rises", 100, (1, 1), 135, 2.4, 2)
+        cave = Closeup("cave-in", 250, (0, 0), 95, 1, 3)
+        hit = 272
+        windows = closeup_slow_windows([hero, cave], SimpleNamespace(fell_at=hit), 420)
+        self.assertEqual(len(windows), 2)
+        self.assertTrue(windows[1][0] < hit < windows[1][1])
+        ticks, rates = [], []
+        ticks = playback_ticks(450, 420, set(range(1, 451)),
+                               slow_windows=windows, rates=rates)
+        for start, stop in windows:
+            beat = [(t, r) for t, r in zip(ticks, rates) if start <= t < stop]
+            self.assertEqual({t for t, _ in beat}, set(range(start, stop)))
+            self.assertEqual((beat[0][1], beat[-1][1]), (1., 1.))
+            self.assertAlmostEqual(min(r for _, r in beat), SLOW_MIN)
+            self.assertIn(len(beat), range(54, 65))
+        self.assertEqual(ticks[ticks.index(hit)], hit)
+        self.assertEqual(ticks[-1], 450)
 
     def test_probe_preserves_events_and_tunnel_warning_through_dust(self):
         w = SimpleNamespace(tick=120, hit_marks=[], capture_marks=[], taken=[], recruited=[],

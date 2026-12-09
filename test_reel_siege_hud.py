@@ -19,7 +19,7 @@ class SiegeHudTests(unittest.TestCase):
             if result:
                 self.ui.war_result(self.screen, match)
             else:
-                self.ui.war_hud(self.screen, match, 20, fast=True)
+                self.ui.war_hud(self.screen, match, 20, speed=2.)
         return [(call.args[1], call.args[3]) for call in draw.call_args_list]
 
     def test_short_event_headlines_without_countdowns_or_ore_totals(self):

@@ -166,10 +166,11 @@ lifesteal. The match continues without a timer cutoff until only one colony
 holds forts. `--duration` sets the length of ore races only; Ore remains the
 default mode.
 
-Quiet stretches in War play at 2×; heavy fighting, captures, tunnel openings and
-the finish stay at real time. The match clock still shows simulation time,
-and the 2× indicator only appears during faster playback. Use `--real-time`
-to render every tick at normal speed. This never changes match outcomes.
+Quiet stretches in both siege modes ease up toward 2× and ease back to
+normal before fights or major events. Selected close-ups slow down for
+about two seconds at the payoff, then return to normal. The small
+indicator shows the current pace. Use `--real-time` to keep the entire
+match at 1×. These are editing choices, not gameplay changes.
 
 #### Scout seeds before rendering
 
@@ -274,6 +275,10 @@ cave-in-enabled matches eligible for a larger 3×5 collapse at a junction.
 It requires at least 12 ants in the zone and the same connectivity check.
 Eligible maps give the larger event an eight-second head start before
 ordinary cave-ins can trigger.
+
+Discovery fog is on by default in Ore Siege. Ants reveal nearby passages
+and ore as they explore; neutral camps stay hidden until they are found.
+Use `--no-fog` for a fully visible map from the start.
 
 Wider event lighting is on by default in Ore Siege, including automated
 renders. The Hero's arrival and cave-in briefly light up nearby rock
