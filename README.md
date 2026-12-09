@@ -168,7 +168,8 @@ default mode.
 
 Quiet stretches in both siege modes ease up toward 2× and ease back to
 normal before fights or major events. Selected close-ups slow down for
-about two seconds at the payoff, then return to normal. The small
+about two seconds at the payoff, then return to normal. Extra frames
+interpolate motion instead of holding the same picture. The small
 indicator shows the current pace. Use `--real-time` to keep the entire
 match at 1×. These are editing choices, not gameplay changes.
 

@@ -31,6 +31,7 @@ from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
 from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
 from reel_war_map import FORTRESS_LAYOUTS
+from reel_motion import capture_positions, midpoint_positions
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
 RATE = 44_100
@@ -277,15 +278,24 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                         elapsed = (frame - INTRO * FPS) / FPS
                         live = 0 <= elapsed < match
                         battle_elapsed, speed = elapsed, 1.
+                        ant_poses, motion_tick = None, None
                         if live and war:
                             index = frame - INTRO*FPS
                             tick = index + 1 if playback is None else playback[index]
                             if playback_rates is not None:
                                 speed = playback_rates[index]
+                            extra_picture = (
+                                playback is not None and speed < 1 and
+                                index+1 < len(playback) and playback[index+1] == tick and
+                                race.tick == tick-1)
+                            previous = capture_positions(race.ants) if extra_picture else None
                             while race.tick < tick:
                                 race.step()
                                 if art.discovery_fog is not None:
                                     art.discovery_fog.update(race)
+                            if previous is not None:
+                                ant_poses = midpoint_positions(race.ants, previous, race.cave)
+                                motion_tick = tick-.5
                             battle_elapsed = (race.tick-1) / FPS
                         elif live:
                             old_lead = race.lead_changes
@@ -296,7 +306,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                         focus = ((focus_team, 1 - focus_age / FPS)
                                  if live and focus_team is not None and focus_age < FPS else None)
                         shot = active_closeup(closeups, race.tick) if live and war else None
-                        art.cave(canvas, race, show_deliveries=live, lead_focus=focus, closeup=shot)
+                        art.cave(canvas, race, show_deliveries=live, lead_focus=focus, closeup=shot,
+                                 ant_poses=ant_poses, motion_tick=motion_tick)
                         if elapsed < 0:
                             ui.opening(canvas, race, INTRO - frame // FPS)
                         elif elapsed >= match:

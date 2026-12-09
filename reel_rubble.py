@@ -6,6 +6,7 @@ from random import Random
 import pygame as pg
 
 from reel_event_light import fall_light
+from reel_motion import pose_at
 from reel_timing import FPS
 
 MAX_CHUNKS = 20
@@ -107,7 +108,7 @@ def draw_rubble(surface, chunks, age, palette, cell, *, lit=False, visible=None)
         return
     flash = fall_light(age) if lit else 0.
     for chunk in chunks:
-        pose = chunk.track[min(age, len(chunk.track)-1)]
+        pose = pose_at(chunk.track, age)
         if visible is not None and not visible(floor(pose.x/cell), floor(pose.y/cell)):
             continue
         settle = min(1., max(0., (age-len(chunk.track)+1)/8))

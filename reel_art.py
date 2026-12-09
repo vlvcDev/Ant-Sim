@@ -276,9 +276,12 @@ def cave_in_view(event, tick):
     # Keep the target below the fixed top score strip, including in edge tunnels.
     x, y = cx-width*.50, cy-height*.57
     if 0 <= after < 9:
-        swing = (9-after)*.45
-        x += swing * (1 if after % 2 else -1)
-        y += swing * (1 if after % 3 else -1)
+        step = int(after)
+        f = after-step
+        def shake(i, axis):
+            return (9-i)*.45 * (1 if i % axis else -1)
+        x += shake(step, 2)*(1-f) + shake(step+1, 2)*f
+        y += shake(step, 3)*(1-f) + shake(step+1, 3)*f
     return pg.Rect(round(x), round(y), width, height).clamp(FIELD)
 
 
@@ -320,8 +323,8 @@ def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_vi
             pg.draw.rect(surface, glow, (x, y, 2+i % 2, 3+i % 3))
         return
 
-    age = tick-event.fell_at
-    if not 0 <= age < CAVE_DUST+FPS//2:
+    age = max(0, tick-event.fell_at)
+    if age >= CAVE_DUST+FPS//2:
         return
     fade = 1-age/(CAVE_DUST+FPS//2)
     if age < 9:
@@ -379,7 +382,7 @@ def hero_burst(surface, position, age, team_color, *, arrival=False):
     fade = 1-progress
     if arrival:
         radius = round(9+34*(1-fade*fade))
-        pg.draw.circle(surface, mix(INK, HERO_GOLD, fade), (x, y), radius, max(1, 4-age//7))
+        pg.draw.circle(surface, mix(INK, HERO_GOLD, fade), (x, y), radius, max(1, 4-int(age)//7))
         if age < 10:
             pg.draw.line(surface, mix(INK, WHITE, 1-age/10), (x, y-38), (x, y+14), 3)
     # Rectangular, staggered pixel fragments pull apart at the hero's
@@ -415,6 +418,7 @@ class Art:
         self.camera_shot = None
         self.camera_center = None
         self.camera_tick = None
+        self.previous_camera_center = None
         self.tunnel_painted = False
         self.cave_in_painted = False
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
@@ -470,10 +474,11 @@ class Art:
             rng = random.Random(f"ant-arena/breach-art/{self.seed}/{x}/{y}")
             self._paint_tile(race.cave, x, y, rng, True)
 
-    def _closeup_center(self, race, shot):
+    def _closeup_center(self, race, shot, motion_tick=None):
         if self.camera_shot != shot:
             self.camera_shot = shot
             self.camera_center = shot.center
+            self.previous_camera_center = shot.center
             self.camera_tick = None
         if (shot.kind == "hero-rises" and race.tick-shot.tick >= 2*FPS//3
                 and race.tick != self.camera_tick):
@@ -483,19 +488,24 @@ class Art:
                 target = race.hero_unit.x, race.hero_unit.y
             else:
                 target = shot.center
+            self.previous_camera_center = self.camera_center
             self.camera_center = follow_center(self.camera_center, target)
             self.camera_tick = race.tick
+        if motion_tick is not None:
+            f = motion_tick-race.tick+1
+            return tuple(a+(b-a)*f for a,b in zip(self.previous_camera_center, self.camera_center))
         return self.camera_center
 
-    def _camera_view(self, race, collapse, closeup, show_deliveries):
+    def _camera_view(self, race, collapse, closeup, show_deliveries, motion_tick=None):
         view = None
         if show_deliveries:
             if collapse:
-                view = cave_in_view(collapse, race.tick)
+                event_start = collapse.fell_at if collapse.fell_at is not None else collapse.warned_at
+                view = cave_in_view(collapse, race.tick if motion_tick is None else max(event_start, motion_tick))
             if view is None and closeup and closeup.kind != "cave-in":
-                zoom = closeup.zoom_at(race.tick)
+                zoom = closeup.zoom_at(race.tick if motion_tick is None else max(closeup.tick, motion_tick))
                 if zoom is not None and zoom > 1:
-                    x, y = (coord*CELL for coord in self._closeup_center(race, closeup))
+                    x, y = (coord*CELL for coord in self._closeup_center(race, closeup, motion_tick))
                     width, height = (round(n/zoom) for n in FIELD.size)
                     view = pg.Rect(round(x-width*.50), round(y-height*.57), width, height).clamp(FIELD)
         return view
@@ -522,13 +532,15 @@ class Art:
             if fog is None or fog.fort_visible(fort, race.tick):
                 ore_flash(s, position, fort.center, race.tick-when, race.teams[team].color, CELL)
 
-    def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None, terrain_visible=None):
+    def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None,
+             terrain_visible=None, ant_poses=None, motion_tick=None):
         tunnel = race.tunnel if race.layout == "war" else None
         if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
             self._repaint_terrain(race, tunnel.rock)
             self.tunnel_painted = True
         collapse = getattr(race, "cave_in", None)
-        view = self._camera_view(race, collapse, closeup, show_deliveries)
+        view = self._camera_view(race, collapse, closeup, show_deliveries, motion_tick)
+        art_tick = race.tick if motion_tick is None else motion_tick
         siege = getattr(race, "ore_siege", False)
         segmented = (siege and view is not None
                      and FIELD.width >= SEGMENTED_MIN_ZOOM * view.width)
@@ -562,7 +574,7 @@ class Art:
         s.blit(self.trail_pixels, FIELD, special_flags=pg.BLEND_RGB_ADD)
 
         if self.rubble and show_deliveries:
-            draw_rubble(s, self.rubble, race.tick-collapse.fell_at, self.palette, CELL,
+            draw_rubble(s, self.rubble, max(0, art_tick-collapse.fell_at), self.palette, CELL,
                         lit=self.event_light is not None, visible=terrain_visible)
         if self.motes and show_deliveries:
             draw_dust(s, race, trails, self.motes, CELL, self.wall_tint)
@@ -648,12 +660,14 @@ class Art:
             for tick, owner, position in reversed(race.hero_impacts):
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
                     break
-                hero_impact(s, position, race.tick-tick, race.teams[owner].color)
+                hero_impact(s, position, max(0, art_tick-tick), race.teams[owner].color)
         # All units use simplified silhouettes in wide shots. Draw the Hero
         # above the crowd in both views so it stays recognizable.
         heroes = []
         for ant in race.ants:
-            x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
+            ax, ay = (ant_poses.get(ant, (ant.x, ant.y)) if ant_poses is not None
+                      else (ant.x, ant.y))
+            x, y = FIELD.x + int(ax*CELL), FIELD.y + int(ay*CELL)
             color = ant.colony["color"]
             if isinstance(ant, WarAnt) and ant.hero_until:
                 heroes.append((x, y, ant))
@@ -689,11 +703,11 @@ class Art:
         if getattr(race, "ore_siege", False):
             if race.hero_arrival:
                 tick, owner, site, _, _ = race.hero_arrival
-                hero_burst(s, race.forts[site].center, race.tick-tick,
+                hero_burst(s, race.forts[site].center, max(0, art_tick-tick),
                            race.teams[owner].color, arrival=True)
             if race.hero_exit:
                 tick, owner, position, _ = race.hero_exit
-                hero_burst(s, position, race.tick-tick, race.teams[owner].color)
+                hero_burst(s, position, max(0, art_tick-tick), race.teams[owner].color)
         if show_deliveries:
             if war:
                 if not siege:
@@ -715,7 +729,8 @@ class Art:
                 panel(s, (x - 24, y, 48, 29), color, INK, radius=6)
                 text(s, f"+{deliveries}", x, y + 2, 20, WHITE, "mono", "center")
         if collapse:
-            cave_in_mark(s, collapse, race.tick, self.palette,
+            event_start = collapse.fell_at if collapse.fell_at is not None else collapse.warned_at
+            cave_in_mark(s, collapse, max(event_start, art_tick), self.palette,
                          event_lighting=self.event_light is not None and show_deliveries,
                          dust_visible=terrain_visible, settling_rubble=self.settling_rubble)
         s.set_clip(old_clip)
