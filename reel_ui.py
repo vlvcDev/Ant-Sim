@@ -215,6 +215,14 @@ class ReelUI:
             title, color = f"{team.callsign}: LAST STAND +{RALLY_ANTS}", team.color
         if war.overtime and war.tick <= OVERTIME_TICK + 2 * FPS:
             title, color = "OVERTIME: NO LIFESTEAL", ORE
+        collapse = getattr(war, "cave_in", None)
+        if collapse:
+            if collapse.fell_at is None:
+                title, color = "TUNNEL CRACKING", (255, 201, 117)
+            elif war.tick-collapse.fell_at < 2*FPS:
+                lost = len(collapse.losses)
+                title = f"CAVE-IN · {lost} LOST" if lost else "CAVE-IN · ROUTE BLOCKED"
+                color = (255, 201, 117)
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64, 30, color, style="Black", max_width=353)
         txt(s, clock, 472, 67, 27, ORE if war.overtime else PAPER, align="right")

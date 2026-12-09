@@ -7,6 +7,7 @@ from random import Random
 
 import numpy as np
 
+from reel_cave_in import CaveIn, OPENING, POLL, WARNING, busy_span, spans
 from reel_layout import HEIGHT, WIDTH
 from reel_timing import FPS
 from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
@@ -79,7 +80,7 @@ class OreSiege(War):
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
-                 starting_workers=None, hero_event=False, truce_event=None):
+                 starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
         self.starting_workers = starting_worker_count(seed, starting_workers)
         # Separate from the world and combat RNG so skipped truces leave the match unchanged.
         self.truce_event = (Random(f"ant-arena/ore-siege/truce/v1/{seed}").random() < TRUCE_ROLL_CHANCE
@@ -109,6 +110,8 @@ class OreSiege(War):
         self.ants.clear()
         self.economy_rng = Random(f"ant-arena/ore-siege/v1/{seed}")
         self.food = self._place_veins()
+        self.cave_in = None
+        self._cave_in_spans = spans(self.map, self.forts, self.food) if cave_in_event else ()
         self.maps = [np.zeros((HEIGHT, WIDTH), dtype=np.float32) for _ in self.teams]
         self.ore_delivered = [0] * len(self.teams)
         self.last_ore = [-DELIVERY_PULSE] * len(self.teams)
@@ -472,6 +475,34 @@ class OreSiege(War):
             return
         leader, a, b = candidate
         self.truce = Truce(self.tick, (a, b), leader, (counts[a], counts[b], counts[leader]))
+        self._choose_targets()
+
+    def _breach_step(self):
+        if not self._cave_in_spans or self.tick < OPENING:
+            return
+        event = self.cave_in
+        if event is None:
+            if self.tick % POLL == 0:
+                cells = busy_span(self.map, self._cave_in_spans, self.ants)
+                if cells:
+                    self.cave_in = CaveIn(cells, self.tick)
+            return
+        if event.fell_at is not None or self.tick != event.warned_at+WARNING:
+            return
+        blocked = set(event.cells)
+        dead = {ant for ant in self.ants if (int(ant.x), int(ant.y)) in blocked}
+        event.losses = tuple((ant.x, ant.y, ant.colony["id"], bool(ant.worker))
+                             for ant in self.ants if ant in dead)
+        event.fell_at = self.tick
+        for _, _, team, _ in event.losses:
+            self.last_loss[team] = self.tick
+        self.ants[:] = [ant for ant in self.ants if ant not in dead]
+        self.map.close_tunnel(event.cells)
+        for x, y in event.cells:
+            for grid in self.maps:
+                grid[y, x] = 0
+        # Fort selection uses path lengths, so reconsider existing orders.
+        self.targets.clear()
         self._choose_targets()
 
     def step(self):

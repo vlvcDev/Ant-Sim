@@ -190,6 +190,11 @@ class WarMap:
         # Every old distance field may include the sealed wall.
         self.routes.clear()
 
+    def close_tunnel(self, floor):
+        for x, y in floor:
+            self.tiles[y][x] = 1
+        self.routes.clear()
+
     def path(self, start, goal):
         """Return the walkable route between two fortress centers."""
         parent = self._routes_to(goal)

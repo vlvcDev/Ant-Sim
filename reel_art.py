@@ -8,6 +8,7 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
+from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
 from reel_palette import PALETTES
@@ -243,6 +244,50 @@ def tunnel_mark(surface, tunnel, tick):
 
 
 
+def cave_in_mark(surface, event, tick, palette, teams):
+    left, top = (min(cell[i] for cell in event.cells)*CELL for i in (0, 1))
+    right, bottom = ((max(cell[i] for cell in event.cells)+1)*CELL for i in (0, 1))
+    amber = (255, 201, 117)
+    if event.fell_at is None:
+        age = tick-event.warned_at
+        width, height = right-left, bottom-top
+        # A jagged seam plus falling grains identifies the exact danger zone.
+        points = [(left+width*i/5, top+height*(.30+.19*(i % 2))) for i in range(6)]
+        glow = mix(amber, (255, 239, 181), age/CAVE_WARNING)
+        pg.draw.lines(surface, INK, False, points, 5)
+        pg.draw.lines(surface, glow, False, points, 2)
+        for i in range(11):
+            x = left + (i*11+3) % width
+            y = top + (age*(1+i % 2)+i*5) % height
+            pg.draw.rect(surface, glow, (x, y, 2, 3 if i % 3 else 2))
+        for x, dx in ((left-3, 1), (right+3, -1)):
+            for y, dy in ((top-3, 1), (bottom+3, -1)):
+                pg.draw.line(surface, glow, (x, y), (x+6*dx, y), 2)
+                pg.draw.line(surface, glow, (x, y), (x, y+6*dy), 2)
+        return
+
+    age = tick-event.fell_at
+    if not 0 <= age < CAVE_DUST:
+        return
+    fade = 1-age/CAVE_DUST
+    if age < 5:
+        for x, y in event.cells:
+            pg.draw.rect(surface, mix(palette.rock, amber, .7-age*.11),
+                         (x*CELL, y*CELL, CELL, CELL))
+    cx, cy = (left+right)/2, (top+bottom)/2
+    for j in range(22):
+        x = cx + ((j*7) % 31-15)*(.55+age*.07)
+        y = cy + ((j*17) % 27-13)*(.52+age*.07)
+        size = max(2, round((2+j % 5)*fade))
+        pg.draw.rect(surface, mix(palette.rock, amber, .82*fade), (x, y, size, size))
+    for x, y, owner, _ in event.losses:
+        for dx, dy in ((-2, -1), (2, 0), (0, 2)):
+            px = x*CELL + dx*(1+age*.24)
+            py = y*CELL + dy*(1+age*.20)
+            pg.draw.rect(surface, mix(palette.rock, teams[owner].color, fade),
+                         (px, py, max(1, round(4*fade)), max(1, round(3*fade))))
+
+
 HERO_GOLD = (255, 213, 114)
 
 
@@ -287,6 +332,7 @@ class Art:
         self.ore_styles = site_styles(seed, race.food)
         self.seed = seed
         self.tunnel_painted = False
+        self.cave_in_painted = False
         war = race.layout == "war"
         for y, row in enumerate(race.cave):
             for x in range(len(row)):
@@ -317,19 +363,23 @@ class Art:
             self.terrain.fill(mix(color, palette.edge, rng.uniform(.08, .22)),
                               (xx + rng.randrange(6), yy + rng.randrange(7), 2, 1))
 
-    def _repaint_tunnel(self, race):
+    def _repaint_terrain(self, race, cells):
         # Only update the changed tiles and the neighboring wall lips.
-        region = {(x+dx, y+dy) for x, y in race.tunnel.rock
+        region = {(x+dx, y+dy) for x, y in cells
                   for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))}
         for x, y in region:
             rng = random.Random(f"ant-arena/breach-art/{self.seed}/{x}/{y}")
             self._paint_tile(race.cave, x, y, rng, True)
-        self.tunnel_painted = True
 
     def cave(self, s, race, *, show_deliveries=True, lead_focus=None):
         tunnel = race.tunnel if race.layout == "war" else None
         if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
-            self._repaint_tunnel(race)
+            self._repaint_terrain(race, tunnel.rock)
+            self.tunnel_painted = True
+        collapse = getattr(race, "cave_in", None)
+        if collapse and collapse.fell_at is not None and not self.cave_in_painted:
+            self._repaint_terrain(race, collapse.cells)
+            self.cave_in_painted = True
         s.blit(self.terrain, FIELD)
         if tunnel:
             tunnel_mark(s, tunnel, race.tick)
@@ -457,4 +507,6 @@ class Art:
                 color = nest["color"]
                 panel(s, (x - 24, y, 48, 29), color, INK, radius=6)
                 text(s, f"+{deliveries}", x, y + 2, 20, WHITE, "mono", "center")
+        if collapse:
+            cave_in_mark(s, collapse, race.tick, self.palette, race.teams)
         s.set_clip(old_clip)

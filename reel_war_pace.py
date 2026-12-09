@@ -46,6 +46,10 @@ class PaceProbe:
         truce = getattr(war, "truce", None)
         if truce and tick in (truce.tick, war.truce_ended):
             self._protect(tick, FPS//2, 2*FPS)
+        collapse = getattr(war, "cave_in", None)
+        if collapse:
+            if tick == collapse.warned_at or tick == collapse.fell_at:
+                self._protect(tick, FPS//2, 2*FPS)
         births = getattr(war, "births", ())
         if births and tick == births[0][0]:
             self._protect(tick, FPS, FPS)

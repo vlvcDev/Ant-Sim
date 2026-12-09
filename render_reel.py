@@ -74,6 +74,10 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         elif kind == "crack":
             note(at, 690, .12, .10, .72, slide=-3200)
             note(at + .27, 570, .15, .10, .67, slide=-2200)
+        elif kind == "collapse":
+            note(at, 102, .47, .32, .65, slide=-158)
+            note(at, 527, .21, .19, .86, slide=-1400)
+            note(at + .08, 381, .22, .13, .77, slide=-980)
         elif kind == "breach":
             note(at, 145, .28, .22, .60, slide=-410)
             note(at, 760, .18, .15, .74, slide=-3700)
@@ -90,11 +94,11 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      tunnel_ticks=None, playback=None, fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
-                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None):
+                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
-                      territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event) if hybrid else
+                      territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     while not trial.finished:
@@ -109,6 +113,11 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         tunnel_ticks.append((trial.tunnel.warned_at, "crack"))
         if trial.tunnel.opened_at is not None:
             tunnel_ticks.append((trial.tunnel.opened_at, "breach"))
+    collapse = getattr(trial, "cave_in", None)
+    if tunnel_ticks is not None and collapse:
+        tunnel_ticks.append((collapse.warned_at, "crack"))
+        if collapse.fell_at is not None:
+            tunnel_ticks.append((collapse.fell_at, "collapse"))
     total_frames = full_match_frames(trial.tick)
     if playback is not None:
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected))
@@ -118,7 +127,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
-           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None):
+           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -126,6 +135,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     war = mode != "ore"
     if truce_event is not None and not hybrid:
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
+    if cave_in_event and not hybrid:
+        raise ValueError("--cave-in-event only applies to Ore Siege.")
     if hero_event and not hybrid:
         raise ValueError("--hero-event only applies to Ore Siege.")
     if starting_workers is not None and not hybrid:
@@ -164,7 +175,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  tunnel_ticks=tunnel_ticks, playback=playback, fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
-                                 starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event)
+                                 starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -183,7 +194,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         if hybrid:
             race = OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                             convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
-                            starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event)
+                            starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -288,6 +299,8 @@ def main():
                              f"{MIN_ROLLED_WORKERS}–{MAX_STARTING_WORKERS} from the seed")
     parser.add_argument("--hero-event", action="store_true",
                         help="Ore Siege experiment: one endangered colony can recruit a short-lived Hero")
+    parser.add_argument("--cave-in-event", action="store_true",
+                        help="Ore Siege experiment: a busy tunnel can collapse and crush nearby ants")
     truce = parser.add_mutually_exclusive_group()
     truce.add_argument("--truce-event", dest="truce_event", action="store_true",
                        help="Ore Siege: always allow a truce if the armies qualify")
@@ -302,7 +315,8 @@ def main():
                         realtime=options.real_time, fortress_layout=options.fortresses, theme=options.theme,
                         fort_workers=options.fort_workers, convert_survivors=options.convert_survivors,
                         last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
-                        starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event)
+                        starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event,
+                        cave_in_event=options.cave_in_event)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
