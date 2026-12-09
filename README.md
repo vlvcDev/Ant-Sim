@@ -216,3 +216,10 @@ Use `--fort-workers` to try the experimental economy: every held fort spawns
 one worker every four simulation seconds, even when the colony is at full
 strength. A captured fort spawns for its current owner. Ore still funds
 every warrior. Leave the flag off for the standard worker recovery rule.
+
+Add `--convert-survivors` to try survivor conversion: losing the last held
+fort or camp flips every surviving worker and warrior to the captor.
+Converted ants keep their health and carried ore, but drop their old orders.
+If multiple captures eliminate the same colony on one tick, a home-fort
+capture takes priority, then the lowest site index breaks ties. Conversion
+does not revive dead ants or create new warriors.

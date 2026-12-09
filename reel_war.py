@@ -405,6 +405,7 @@ class War:
         # Resolve all ownership changes before checking elimination. A team
         # losing its last fort and taking another on the same tick stays alive.
         before = set(self.leaders())
+        captors = {}
         for index, winner in transfers:
             fort = self.forts[index]
             previous = fort.owner
@@ -413,6 +414,9 @@ class War:
             fort.spawned_at = self.tick
             fort.spawned_count = 1
             if previous is not None:
+                # Simultaneous captures are ordered by fort index: prefer
+                # a home fort over a camp, then the lowest index.
+                captors.setdefault(previous, winner)
                 self.scores[winner] += 1
                 self.taken.append((self.tick, winner, previous, index))
             if not fort.home:
@@ -420,7 +424,7 @@ class War:
                 self._camp_capture_reward(index)
         remaining = set(self.leaders())
         self.fallen.update(before - remaining)
-        self.ants[:] = [ant for ant in self.ants if ant.colony["id"] in remaining]
+        self._resolve_fallen_ants(remaining, captors)
         for ant in self.ants:
             if ant.garrison is not None and self.forts[ant.garrison].owner != ant.colony["id"]:
                 ant.garrison, ant.guard = None, False
@@ -431,6 +435,9 @@ class War:
         self._choose_targets()
         if len(remaining) == 2 and self.duel_at is None:
             self.duel_at = self.tick
+
+    def _resolve_fallen_ants(self, remaining, captors):
+        self.ants[:] = [ant for ant in self.ants if ant.colony["id"] in remaining]
 
     def _camp_capture_reward(self, index):
         for j in range(REINFORCEMENTS):

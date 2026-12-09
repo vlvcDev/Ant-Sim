@@ -44,8 +44,10 @@ class Forager(WarAnt):
 class OreSiege(War):
     ore_siege = True
 
-    def __init__(self, seed, *, fortress_layout="auto", fort_workers=False):
+    def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False):
         self.fort_workers = fort_workers
+        self.convert_survivors = convert_survivors
+        self.conversions = []
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
         # Reuse the cave and neutral camps, but open with no free warriors.
@@ -229,6 +231,31 @@ class OreSiege(War):
         fort.spawned_count += 1
         self.births.append((self.tick, team, fort_index))
         return True
+
+    def _resolve_fallen_ants(self, remaining, captors):
+        if not self.convert_survivors:
+            return super()._resolve_fallen_ants(remaining, captors)
+        counts = {}
+        for ant in self.ants:
+            old = ant.colony["id"]
+            if old in remaining:
+                continue
+            victor = captors.get(old)
+            if victor not in remaining:
+                continue
+            ant.colony = self.nests[victor]
+            ant.guard, ant.garrison = False, None
+            ant.camp_target = ant.rally_target = ant.opening = None
+            if ant.worker:
+                # Carried ore belongs to the worker, but its old route and
+                # target do not. It can finish the trip at a newly held base.
+                ant.site, ant.dig_ticks = None, 0
+                ant.scent_cell, ant.scent_steps = None, 0
+            workers, warriors = counts.get(old, (0, 0))
+            counts[old] = workers + int(ant.worker), warriors + int(not ant.worker)
+        for old, (workers, warriors) in sorted(counts.items()):
+            self.conversions.append((self.tick, captors[old], old, workers, warriors))
+        super()._resolve_fallen_ants(remaining, captors)
 
     def _camp_capture_reward(self, index):
         camp = self.forts[index]

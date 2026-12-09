@@ -168,6 +168,10 @@ class ReelUI:
                 found = war.fort_count(defender)
                 label = f"{b.callsign} down to {found} fort{'s' if found != 1 else ''}"
                 events.append((tick, label, b.color))
+        if hybrid and war.conversions:
+            tick, victor, _, workers, warriors = war.conversions[-1]
+            team = war.teams[victor]
+            events.append((tick, f"{workers+warriors} ants join {team.callsign}", team.color))
         if events:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:

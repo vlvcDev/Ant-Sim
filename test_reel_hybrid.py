@@ -210,6 +210,65 @@ class OreSiegeTests(unittest.TestCase):
         self.assertFalse(match.births)
         self.assertEqual(sum(match.ore_delivered), 0)
 
+    def test_only_last_held_site_converts_living_ants_with_roles_intact(self):
+        match = OreSiege(89, convert_survivors=True)
+        camp = match.forts[4]
+        camp.owner = 1
+        match._spawn(0, guard=False)
+        raider = match.ants[-1]
+        match._spawn(1, guard=False)
+        rival = match.ants[-1]
+        worker = next(a for a in match.ants if a.worker and a.colony["id"] == 1)
+        worker.hp, worker.cargo = 2, True
+        worker.site, worker.dig_ticks = 0, 12
+        worker.scent_steps, worker.scent_cell = 4, (5, 5)
+
+        safe = next((x+.5, y+.5) for x, y in sorted(match.map._routes_to(camp.center))
+                    if all(dist((x+.5, y+.5), f.center) > f.radius+1 for f in match.forts))
+
+        def capture(index):
+            fort = match.forts[index]
+            raider.x, raider.y = fort.center
+            # Keep the surviving warrior outside the capture zone.
+            rival.x, rival.y = safe
+            for _ in range(fort.hold):
+                match.tick += 1
+                match._capture_forts()
+            self.assertEqual(fort.owner, 0)
+
+        capture(1)
+        self.assertEqual(rival.colony["id"], 1)
+        self.assertFalse(match.conversions)
+        rival.camp_target, rival.hp = 5, 2
+        capture(4)
+        self.assertIn(1, match.fallen)
+        self.assertIs(rival.colony, match.nests[0])
+        self.assertIs(worker.colony, match.nests[0])
+        self.assertTrue(worker.cargo)
+        self.assertTrue(worker.worker)
+        self.assertEqual((worker.hp, rival.hp), (2, 2))
+        self.assertIsNone(worker.site)
+        self.assertEqual((worker.scent_steps, worker.scent_cell), (0, None))
+        self.assertIsNone(rival.camp_target)
+        self.assertEqual(match.conversions, [(match.tick, 0, 1, 16, 1)])
+        self.assertFalse(match.births)
+
+    def test_simultaneous_final_losses_choose_home_fort_captor(self):
+        match = OreSiege(89, convert_survivors=True)
+        camp = match.forts[4]
+        camp.owner = 1
+        worker = next(a for a in match.ants if a.worker and a.colony["id"] == 1)
+        for team, index in ((0, 1), (2, 4)):
+            fort = match.forts[index]
+            match._spawn(team, guard=False)
+            match.ants[-1].x, match.ants[-1].y = fort.center
+            fort.siege.owner = team
+            fort.siege.ticks = fort.hold - 1
+        match.tick += 1
+        match._capture_forts()
+        self.assertEqual((match.forts[1].owner, camp.owner), (0, 2))
+        self.assertIs(worker.colony, match.nests[0])
+
     def test_sample_finishes_and_every_delivery_has_a_warrior_birth(self):
         match = OreSiege(41)
         for _ in range(120*FPS):
