@@ -155,7 +155,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-           event_lighting=False, settling_rubble=False, trail_pulses=False):
+           event_lighting=False, settling_rubble=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -163,8 +163,6 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     war = mode != "ore"
     if truce_event is not None and not hybrid:
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
-    if trail_pulses and not hybrid:
-        raise ValueError("--trail-pulses only applies to Ore Siege.")
     if settling_rubble and not hybrid:
         raise ValueError("--settling-rubble only applies to Ore Siege.")
     if event_lighting and not hybrid:
@@ -242,8 +240,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         apply_colony_palette(race, seed, cave)
         truce_presentation = truce_cues[0] if truce_cues else None
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
-                  event_lighting=event_lighting, settling_rubble=settling_rubble,
-                  trail_pulses=trail_pulses)
+                  event_lighting=event_lighting, settling_rubble=settling_rubble)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -276,8 +273,6 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 and playback[index+1] - tick > 1)
                             while race.tick < tick:
                                 race.step()
-                                if art.trail_pulses is not None:
-                                    art.trail_pulses.observe(race)
                             battle_elapsed = (race.tick-1) / FPS
                         elif live:
                             old_lead = race.lead_changes
@@ -359,8 +354,6 @@ def main():
                         help="Ore Siege: prototype warm local lighting for the Hero and cave-in")
     parser.add_argument("--settling-rubble", action="store_true",
                         help="Ore Siege: prototype bouncing and settling cave-in rocks")
-    parser.add_argument("--trail-pulses", action="store_true",
-                        help="Ore Siege: optional color pulses along active ore-carrier trails")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -371,7 +364,7 @@ def main():
                         last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
                         starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event,
                         cave_in_event=options.cave_in_event, event_lighting=options.event_lighting,
-                        settling_rubble=options.settling_rubble, trail_pulses=options.trail_pulses)
+                        settling_rubble=options.settling_rubble)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
