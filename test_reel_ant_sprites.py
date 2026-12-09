@@ -61,6 +61,30 @@ class ZoomSpriteTests(unittest.TestCase):
         self.assertEqual([call.args[3:] for call in draw.call_args_list],
                          [(hero, 117)])
 
+    def test_damage_does_not_draw_hp_bars_for_regular_ants(self):
+        for match in (self.match, War(47)):
+            with self.subTest(mode=type(match).__name__):
+                art = Art(match, 47)
+                match.tick = 100
+                art.cave(self.canvas, match)
+                before = pg.image.tobytes(self.canvas, "RGB")
+                ant = match.ants[0]
+                ant.hp = 1
+                ant.hit_at = match.tick
+                art.cave(self.canvas, match)
+                self.assertEqual(pg.image.tobytes(self.canvas, "RGB"), before)
+
+    def test_the_hero_hp_bar_still_shows_partial_health(self):
+        hero = self.match.ants[0]
+        self.match.tick = 100
+        hero.hero_until = 200
+        hero.max_hp = 24
+        hero.hp = 12
+        self.art.cave(self.canvas, self.match)
+        x, y = FIELD.x + int(hero.x*CELL), FIELD.y + int(hero.y*CELL)
+        self.assertEqual(self.canvas.get_at((x-5, y-15))[:3], ORE_LIGHT)
+        self.assertNotEqual(self.canvas.get_at((x+5, y-15))[:3], ORE_LIGHT)
+
     def test_hero_has_six_independent_feet_in_all_sixteen_poses(self):
         color = (97, 207, 228)
         tint = blend(color, HERO_GOLD, .32)

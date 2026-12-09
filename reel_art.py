@@ -22,7 +22,7 @@ from reel_timing import FPS
 from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
 from reel_war_tunnel import CRACK_TICKS, DUST_TICKS
-from reel_war import (HEAL_FLASH, HEALTH_VISIBLE, HIT_FLASH, MAX_HP, RALLY_FLASH,
+from reel_war import (HEAL_FLASH, HIT_FLASH, RALLY_FLASH,
                       SIEGE_SAVE_FLASH, SIEGE_WARNING, SPAWN_FLASH, WarAnt)
 
 SIZE = 540, 960
@@ -155,20 +155,12 @@ def strike_flash(surface, mark, age, teams):
     pg.draw.line(surface, shine, (x-sx, y-sy), (x+sx, y+sy), 2)
 
 
-def health_pips(surface, ant, age, *, heal_age):
-    x, y = int(ant.x*CELL) - 10, int(ant.y*CELL) - 13
-    strength = min(1, (HEALTH_VISIBLE - age) / 10)
-    color = mix(INK, ant.colony["color"], strength)
-    pg.draw.rect(surface, INK, (x-2, y-2, 24, 8))
-    for i in range(MAX_HP):
-        tint = (174, 255, 214) if heal_age < HEAL_FLASH and i == ant.hp - 1 else color
-        pg.draw.rect(surface, tint if i < ant.hp else RIM, (x+5*i, y, 4, 3))
-    if heal_age < HEAL_FLASH:
-        # A tiny pale plus distinguishes healing from the impact spark.
-        cx, cy = x + 26, y + 1
-        mint = mix(INK, (174, 255, 214), 1 - heal_age/(HEAL_FLASH + 4))
-        pg.draw.line(surface, mint, (cx-2, cy), (cx+2, cy), 2)
-        pg.draw.line(surface, mint, (cx, cy-2), (cx, cy+2), 2)
+def heal_spark(surface, ant, heal_age):
+    """Keep the brief healing cue without a persistent HP readout."""
+    cx, cy = int(ant.x*CELL) + 16, int(ant.y*CELL) - 12
+    mint = mix(INK, (174, 255, 214), 1 - heal_age/(HEAL_FLASH + 4))
+    pg.draw.line(surface, mint, (cx-2, cy), (cx+2, cy), 2)
+    pg.draw.line(surface, mint, (cx, cy-2), (cx, cy+2), 2)
 
 
 def fort_mark(surface, fort, teams, tick):
@@ -667,9 +659,8 @@ class Art:
                     if ant.hero_until:
                         continue
                     heal_age = race.tick - ant.healed_at
-                    age = min(race.tick - ant.hit_at, heal_age)
-                    if heal_age < HEAL_FLASH or (age < HEALTH_VISIBLE and ant.hp < MAX_HP):
-                        health_pips(s, ant, age, heal_age=heal_age)
+                    if heal_age < HEAL_FLASH:
+                        heal_spark(s, ant, heal_age)
         for nest in race.nests if show_deliveries and not war else ():
             deliveries, age = race.delivery_flash(nest["id"])
             if deliveries:
