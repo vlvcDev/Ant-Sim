@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pygame as p
 
-from reel_hybrid import TRUCE_TICKS
 from reel_art import CELL, FIELD, ORE, nest_icon
 from reel_portraits import ant_portrait
 from reel_war import OVERTIME_TICK, RALLY_ANTS
@@ -84,10 +83,16 @@ def ticket(s,x,y,w,h,c,fill=INK):
 class ReelUI:
     def __init__(self):
         self.open_background = None
-        self.top_scrim = p.Surface((FIELD.width, 230), p.SRCALPHA)
-        for y in range(self.top_scrim.get_height()):
-            self.top_scrim.fill((*INK, max(0, 230 - max(0, y - 175) * 4)),
-                                (0, y, FIELD.width, 1))
+        self.top_scrim = self._scrim(230, 175, 4)
+        self.siege_scrim = self._scrim(190, 152, 6)
+
+    @staticmethod
+    def _scrim(height, fade_from, fade_step):
+        scrim = p.Surface((FIELD.width, height), p.SRCALPHA)
+        for y in range(height):
+            scrim.fill((*INK, max(0, 230 - max(0, y-fade_from) * fade_step)),
+                       (0, y, FIELD.width, 1))
+        return scrim
 
     def opening(self, s, race, seconds):
         if self.open_background is None:
@@ -142,10 +147,11 @@ class ReelUI:
                 line(s, team.color, (x, 214), (x+103, 214), 4)
 
     def war_hud(self, s, war, elapsed, *, fast=False):
-        s.blit(self.top_scrim, (0, 0))
+        hybrid = getattr(war, "ore_siege", False)
+        s.blit(self.siege_scrim if hybrid else self.top_scrim, (0, 0))
+        offset = 22 if hybrid else 0
         title = "Final duel" if war.duel_at is not None else "Last colony standing"
         color = PAPER
-        hybrid = getattr(war, "ore_siege", False)
         if hybrid and not war.taken and war.first_hit is None:
             title = "Ore funds your army"
         events = []
@@ -186,12 +192,6 @@ class ReelUI:
             tick, owner, _, _, _ = war.hero_arrival
             team = war.teams[owner]
             events.append((tick, f"HERO RISES: {team.callsign}", team.color))
-            if war.hero_exit is None:
-                warriors = sum(is_warrior for _, _, is_warrior in war.hero_defeats)
-                ticks_left = war.hero_unit.hero_until-war.tick
-                seconds = max(0, (ticks_left+FPS-1)//FPS)
-                txt(s, f"Hero · {warriors} warrior KOs · {seconds}s left",
-                    30, 32, 17, team.color, max_width=365)
         if hybrid and war.hero_exit:
             tick, owner, _, reason = war.hero_exit
             label = "HERO FADES" if reason == "expired" else "HERO FALLS"
@@ -200,10 +200,7 @@ class ReelUI:
             truce = war.truce
             a, b = (war.teams[i].callsign for i in truce.allies)
             if war.truce_ended is None:
-                ticks = truce.tick + TRUCE_TICKS - war.tick
-                time_left = max(0, (ticks+FPS-1)//FPS)
-                txt(s, f"{a} + {b} truce · {time_left}s left", 30, 13, 17, PAPER, max_width=365)
-                events.append((truce.tick, f"TRUCE AGAINST {war.teams[truce.leader].callsign}", PAPER))
+                events.append((truce.tick, f"TRUCE: {a} + {b}", PAPER))
             else:
                 events.append((war.truce_ended, "TRUCE ENDS", PAPER))
         if events:
@@ -224,27 +221,24 @@ class ReelUI:
                 title = f"CAVE-IN · {lost} CRUSHED" if lost else "CAVE-IN · ROUTE BLOCKED"
                 color = (255, 201, 117)
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
-        txt(s, title, 30, 64, 30, color, style="Black", max_width=353)
-        txt(s, clock, 472, 67, 27, ORE if war.overtime else PAPER, align="right")
+        txt(s, title, 30, 64-offset, 30, color, style="Black", max_width=353)
+        txt(s, clock, 472, 67-offset, 27, ORE if war.overtime else PAPER, align="right")
         if fast:
-            txt(s, "2×", 472, 36, 18, ORE, align="right", style="Bold")
-        line(s, (71, 88, 114), (30, 109), (472, 109))
+            txt(s, "2×", 472, 36-offset//2, 18, ORE, align="right", style="Bold")
+        line(s, (71, 88, 114), (30, 109-offset), (472, 109-offset))
         for i, team in enumerate(war.teams):
             x = 30 + i * 112
-            nest_icon(s, x+1, 123, team.color, 2)
-            txt(s, team.callsign, x+24, 119, 19, team.color, max_width=84)
+            nest_icon(s, x+1, 123-offset, team.color, 2)
+            txt(s, team.callsign, x+24, 119-offset, 19, team.color, max_width=84)
             if i in war.fallen:
-                txt(s, "OUT", x, 145, 27, team.color, style="Black")
+                txt(s, "OUT", x, 145-offset, 27, team.color, style="Black")
             else:
                 n = war.warriors(i) if hybrid else war.population(i)
                 tint = team.color if war.recent_loss(i) else PAPER
-                txt(s, str(n), x, 139, 38, tint, style="Black", max_width=56)
-                txt(s, "warriors" if hybrid else "ants left", x, 184, 18, (160, 179, 202))
-                if hybrid:
-                    ore_tint = ORE if war.tick-war.last_ore[i] < FPS//2 else (160, 179, 202)
-                    txt(s, f"{war.ore_delivered[i]} ore", x, 207, 15, ore_tint)
+                txt(s, str(n), x, 139-offset, 38, tint, style="Black", max_width=56)
+                txt(s, "warriors" if hybrid else "ants left", x, 184-offset, 18, (160, 179, 202))
                 forts = war.fort_count(i)
-                txt(s, f"{forts} fort{'s' if forts != 1 else ''}", x+60, 161, 15,
+                txt(s, f"{forts} fort{'s' if forts != 1 else ''}", x+60, 161-offset, 15,
                     team.color, max_width=42)
 
     def war_result(self, s, war):
@@ -256,9 +250,7 @@ class ReelUI:
         bitmap(s, winner.callsign.upper(), 32, 219, 10, winner.color)
         bitmap(s, "WINS", 32, 306, 12)
         txt(s, winner.name, 32, 405, 30, winner.color, max_width=442)
-        if getattr(war, "ore_siege", False):
-            txt(s, f"{war.ore_delivered[i]} ore delivered", 32, 478, 26)
-        else:
+        if not getattr(war, "ore_siege", False):
             txt(s, f"{war.population(i)} ants left", 32, 478, 26)
 
     def result(self, s, race):
