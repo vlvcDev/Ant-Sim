@@ -78,6 +78,8 @@ class WarAnt:
     opening: OpeningOrder | None = None
     worker: bool = False
     surge_until: int = 0
+    hero_until: int = 0
+    max_hp: int = MAX_HP
 
 
 @dataclass(frozen=True)
@@ -326,6 +328,9 @@ class War:
     def _strike_damage(self, ant):
         return 1
 
+    def _record_defeat(self, attacker, victim):
+        pass
+
     def _fight(self):
         strikes = {}
         for ant in self.ants:
@@ -333,12 +338,18 @@ class War:
                 continue
             reach = [(hypot(ant.x-enemy.x, ant.y-enemy.y), enemy)
                      for enemy in self.ants if ant.colony is not enemy.colony]
+            attack_radius = 1.4 if ant.hero_until else .9
             visible = [(dist, enemy) for dist, enemy in reach
-                       if dist <= .9 and self.map.clear(ant.x, ant.y, enemy.x, enemy.y)]
+                       if dist <= attack_radius and self.map.clear(ant.x, ant.y, enemy.x, enemy.y)]
             if visible:
-                _, rival = min(visible, key=lambda hit: hit[0])
-                strikes.setdefault(rival, []).append(ant)
-                ant.ready = self.tick + self.rng.randrange(10, 17)
+                if ant.hero_until:
+                    for _, rival in sorted(visible, key=lambda hit: hit[0])[:3]:
+                        strikes.setdefault(rival, []).append(ant)
+                    ant.ready = self.tick + self.rng.randrange(5, 8)
+                else:
+                    _, rival = min(visible, key=lambda hit: hit[0])
+                    strikes.setdefault(rival, []).append(ant)
+                    ant.ready = self.tick + self.rng.randrange(10, 17)
         if strikes and self.first_hit is None:
             self.first_hit = self.tick
         dead = set()
@@ -356,6 +367,7 @@ class War:
             i, j = attacker.colony["id"], victim.colony["id"]
             if victim.hp <= 0:
                 dead.add(victim)
+                self._record_defeat(attacker, victim)
                 self.capture_marks.append(Capture(self.tick, (ax, ay), (x, y), i, j))
                 self.last_loss[j] = self.tick
             else:
@@ -369,7 +381,7 @@ class War:
         if self.lifesteal and not self.overtime:
             for attackers in strikes.values():
                 for ant in attackers:
-                    if 0 < ant.hp < MAX_HP and self.heal_rng.random() < self.lifesteal:
+                    if 0 < ant.hp < ant.max_hp and self.heal_rng.random() < self.lifesteal:
                         ant.hp += 1
                         ant.healed_at = self.tick
         self.ants[:] = [ant for ant in self.ants if ant not in dead]

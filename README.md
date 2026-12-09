@@ -231,3 +231,10 @@ Converted ants keep their health and carried ore, but drop their old orders.
 If multiple captures eliminate the same colony on one tick, a home-fort
 capture takes priority, then the lowest site index breaks ties. Conversion
 does not revive dead ants or create new warriors.
+
+Add `--hero-event` to try an experimental comeback. After 15 seconds, the
+first eligible colony whose last site is under siege by at least ten enemy
+warriors and whose army is at most half the attacker's gets one Hero. The
+Hero has 24 HP, can strike up to three nearby enemies for four damage
+each, and lasts up to 18 seconds. It can be killed before then or disappear
+when its colony falls. No other free warriors are added.

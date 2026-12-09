@@ -9,11 +9,15 @@ import numpy as np
 
 from reel_layout import HEIGHT, WIDTH
 from reel_timing import FPS
-from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
+from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 MIN_ROLLED_WORKERS = 16
 MAX_STARTING_WORKERS = 32
+HERO_HP = 24
+HERO_TICKS = 18 * FPS
+HERO_OPENING_DELAY = 15 * FPS
+HERO_RIVAL_MIN = 10
 STAND_SECONDS = 8
 STAND_TICKS = STAND_SECONDS * FPS
 STAND_WAVE_FLASH = 18
@@ -60,7 +64,7 @@ class OreSiege(War):
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
-                 starting_workers=None):
+                 starting_workers=None, hero_event=False):
         self.starting_workers = starting_worker_count(seed, starting_workers)
         self.fort_workers = fort_workers
         self.convert_survivors = convert_survivors
@@ -70,6 +74,9 @@ class OreSiege(War):
         self.stand_shockwave = stand_shockwave
         self.stand_waves = []
         self.territory_damage = territory_damage
+        self.hero_event = hero_event
+        self.hero_arrival = None
+        self.hero_defeats = []
         self.first_territory_hits = {}
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
@@ -267,7 +274,7 @@ class OreSiege(War):
             if old in remaining:
                 continue
             victor = captors.get(old)
-            if victor not in remaining:
+            if ant.hero_until or victor not in remaining:
                 continue
             ant.colony = self.nests[victor]
             ant.guard, ant.garrison = False, None
@@ -334,6 +341,8 @@ class OreSiege(War):
             self._spawn_worker(team, fort, phase=self.economy_rng.random()*2*pi)
 
     def _strike_damage(self, ant):
+        if ant.hero_until:
+            return 4
         damage = 2 if 0 < ant.surge_until and self.tick <= ant.surge_until else 1
         owner = ant.colony["id"]
         if self.territory_damage and any(
@@ -342,6 +351,43 @@ class OreSiege(War):
             damage *= 2
             self.first_territory_hits.setdefault(damage, (self.tick, owner))
         return damage
+
+    def _record_defeat(self, attacker, victim):
+        if attacker.hero_until:
+            self.hero_defeats.append((self.tick, victim.colony["id"], not victim.worker))
+
+    def _maybe_spawn_hero(self):
+        if not self.hero_event or self.hero_arrival is not None or self.tick < HERO_OPENING_DELAY:
+            return
+        contenders = [(i, f) for i, f in enumerate(self.forts)
+                      if f.owner is not None and f.siege.owner is not None
+                      and f.siege.ticks >= RALLY_HOLD and self.fort_count(f.owner) == 1]
+        if not contenders:
+            return
+        counts = Counter(a.colony["id"] for a in self.ants if not a.worker)
+        eligible = [(i, f) for i, f in contenders
+                    if counts[f.siege.owner] >= max(HERO_RIVAL_MIN, 2*counts[f.owner])]
+        if not eligible:
+            return
+        index, fort = max(eligible, key=lambda item:
+                          counts[item[1].siege.owner] - counts[item[1].owner])
+        team = fort.owner
+        self.hero_arrival = (self.tick, team, index, counts[team], counts[fort.siege.owner])
+        self._spawn(index, guard=False)
+        hero = self.ants[-1]
+        hero.x, hero.y = fort.center
+        hero.max_hp = hero.hp = HERO_HP
+        hero.speed = .27
+        hero.ready = self.tick + 2
+        hero.hero_until = self.tick + HERO_TICKS
+
+    def step(self):
+        if self.hero_arrival is not None:
+            self.ants[:] = [ant for ant in self.ants
+                            if not ant.hero_until or ant.hero_until > self.tick+1]
+        super().step()
+        if not self.finished:
+            self._maybe_spawn_hero()
 
     def _stand_shockwave(self, index):
         """Send nearby enemies outward along walkable ground, without damage."""
@@ -390,7 +436,7 @@ class OreSiege(War):
             for ant in warriors:
                 if ant.colony["id"] != team:
                     continue
-                if ant.hp < MAX_HP:
-                    ant.hp = MAX_HP
+                if ant.hp < ant.max_hp:
+                    ant.hp = ant.max_hp
                     ant.healed_at = self.tick
                 ant.surge_until = self.tick + STAND_TICKS

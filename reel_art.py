@@ -366,7 +366,13 @@ class Art:
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
             color = ant.colony["color"]
-            if isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not (ant.guard or ant.worker)):
+            if isinstance(ant, WarAnt) and ant.hero_until:
+                pg.draw.polygon(s, INK, ((x, y-12), (x+12, y), (x, y+12), (x-12, y)))
+                pg.draw.polygon(s, ORE_LIGHT, ((x, y-10), (x+10, y), (x, y+10), (x-10, y)))
+                pg.draw.polygon(s, color, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
+                pg.draw.rect(s, INK, (x-11, y-16, 22, 4))
+                pg.draw.rect(s, ORE_LIGHT, (x-10, y-15, round(20*ant.hp/ant.max_hp), 2))
+            elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not (ant.guard or ant.worker)):
                 pg.draw.polygon(s, INK, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
                 pg.draw.polygon(s, color, ((x, y-5), (x+5, y), (x, y+5), (x-5, y)))
                 if isinstance(ant, WarAnt) and 0 < ant.surge_until and race.tick <= ant.surge_until:
@@ -385,6 +391,8 @@ class Art:
                 for mark in race.hit_marks:
                     strike_flash(s, mark, race.tick - mark.tick, race.teams)
                 for ant in race.ants:
+                    if ant.hero_until:
+                        continue
                     heal_age = race.tick - ant.healed_at
                     age = min(race.tick - ant.hit_at, heal_age)
                     if heal_age < HEAL_FLASH or (age < HEALTH_VISIBLE and ant.hp < MAX_HP):

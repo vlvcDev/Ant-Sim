@@ -181,6 +181,10 @@ class ReelUI:
                 team = war.teams[owner]
                 label = f"{team.callsign}: {damage}× at home"
                 events.append((tick, label, team.color))
+        if hybrid and war.hero_arrival:
+            tick, owner, _, _, _ = war.hero_arrival
+            team = war.teams[owner]
+            events.append((tick, f"HERO RISES: {team.callsign}", team.color))
         if events:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:

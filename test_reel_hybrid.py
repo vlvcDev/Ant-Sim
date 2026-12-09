@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from reel_art import trail_colors
-from reel_hybrid import ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
+from reel_hybrid import HERO_HP, HERO_OPENING_DELAY, HERO_TICKS, ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
 from reel_timing import FPS
 from reel_war import MAX_HP, RALLY_HOLD
 
@@ -419,6 +419,53 @@ class OreSiegeTests(unittest.TestCase):
         match._capture_forts()
         self.assertEqual((match.forts[1].owner, camp.owner), (0, 2))
         self.assertIs(worker.colony, match.nests[0])
+
+    def test_hero_arrives_once_for_an_outnumbered_last_site(self):
+        match = OreSiege(89, hero_event=True)
+        fort = match.forts[0]
+        match.tick = HERO_OPENING_DELAY
+        fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+        for _ in range(9):
+            match._spawn(1, guard=False)
+        match._maybe_spawn_hero()
+        self.assertIsNone(match.hero_arrival)
+        match._spawn(1, guard=False)
+        match.forts[4].owner = 0
+        match._maybe_spawn_hero()
+        self.assertIsNone(match.hero_arrival)
+        match.forts[4].owner = None
+        match._maybe_spawn_hero()
+        hero = match.ants[-1]
+        self.assertEqual(match.hero_arrival, (match.tick, 0, 0, 0, 10))
+        self.assertEqual((hero.hp, hero.hero_until), (HERO_HP, match.tick+HERO_TICKS))
+        self.assertFalse(hero.worker)
+        self.assertFalse(match.births)
+        match._maybe_spawn_hero()
+        self.assertEqual(sum(bool(a.hero_until) for a in match.ants), 1)
+        match.tick = hero.hero_until-1
+        match.step()
+        self.assertNotIn(hero, match.ants)
+        match._maybe_spawn_hero()
+        self.assertFalse(any(a.hero_until for a in match.ants))
+
+    def test_hero_hits_three_enemies_and_no_more(self):
+        match = OreSiege(89, hero_event=True)
+        match.tick = HERO_OPENING_DELAY
+        fort = match.forts[0]
+        fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+        for _ in range(10):
+            match._spawn(1, guard=False)
+        match._maybe_spawn_hero()
+        hero = match.ants[-1]
+        victims = [a for a in match.ants if not a.worker and a.colony["id"] == 1][:4]
+        for n, victim in enumerate(victims):
+            victim.x, victim.y = hero.x+.4+n*.2, hero.y
+            victim.ready = match.tick+60
+        hero.ready = match.tick
+        match._fight()
+        self.assertTrue(all(a not in match.ants for a in victims[:3]))
+        self.assertIn(victims[3], match.ants)
+        self.assertEqual(len(match.hero_defeats), 3)
 
     def test_sample_finishes_and_every_delivery_has_a_warrior_birth(self):
         match = OreSiege(41, starting_workers=16)

@@ -90,11 +90,11 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      tunnel_ticks=None, playback=None, fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
-                     last_stand=True, territory_damage=True, starting_workers=None):
+                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
-                      territory_damage=territory_damage, starting_workers=starting_workers) if hybrid else
+                      territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     while not trial.finished:
@@ -118,12 +118,14 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
-           last_stand=True, territory_damage=True, starting_workers=None):
+           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
     war = mode != "ore"
+    if hero_event and not hybrid:
+        raise ValueError("--hero-event only applies to Ore Siege.")
     if starting_workers is not None and not hybrid:
         raise ValueError("--starting-workers only applies to Ore Siege.")
     if hybrid:
@@ -160,7 +162,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  tunnel_ticks=tunnel_ticks, playback=playback, fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
-                                 starting_workers=starting_workers)
+                                 starting_workers=starting_workers, hero_event=hero_event)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -179,7 +181,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         if hybrid:
             race = OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                             convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
-                            starting_workers=starting_workers)
+                            starting_workers=starting_workers, hero_event=hero_event)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -282,6 +284,8 @@ def main():
     parser.add_argument("--starting-workers", type=int,
                         help=f"fix Ore Siege workers per colony (1–{MAX_STARTING_WORKERS}); default rolls " +
                              f"{MIN_ROLLED_WORKERS}–{MAX_STARTING_WORKERS} from the seed")
+    parser.add_argument("--hero-event", action="store_true",
+                        help="Ore Siege experiment: one endangered colony can recruit a short-lived Hero")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -290,7 +294,7 @@ def main():
                         realtime=options.real_time, fortress_layout=options.fortresses, theme=options.theme,
                         fort_workers=options.fort_workers, convert_survivors=options.convert_survivors,
                         last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
-                        starting_workers=options.starting_workers)
+                        starting_workers=options.starting_workers, hero_event=options.hero_event)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
