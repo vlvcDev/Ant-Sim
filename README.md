@@ -194,9 +194,10 @@ The shortlist includes video timestamps; render any pick with its seed.
 python render_reel.py --mode ore-siege --seed 89 --theme ember --output ore-siege.mp4
 ```
 
-Four colonies open with unarmed workers and no warriors. Workers carry single
-shards from nearby veins and turn each delivery into exactly one warrior at
-a held fort. Warriors attack rivals and take forts; ore is not a victory score.
+Four colonies open with unarmed workers and no warriors. Workers explore
+without a map of the ore: they detect only nearby, visible veins and follow
+pheromones left by their own returning carriers. Unused trails fade. Each
+shard brought to a held fort creates exactly one warrior. Warriors attack rivals and take forts; ore is not a victory score.
 The last colony with a fort wins. No camps or passive warrior spawns. Veins
 replenish after a short pause, and a surviving colony that loses its entire
 mining crew gets one replacement worker at the next four-second interval.

@@ -2,9 +2,12 @@
 
 from collections import Counter
 from dataclasses import dataclass, field
-from math import cos, hypot, pi, sin
+from math import atan2, cos, hypot, pi, sin
 from random import Random
 
+import numpy as np
+
+from reel_layout import HEIGHT, WIDTH
 from reel_timing import FPS
 from reel_war import MIN_STARTING_ANTS, SPAWN_FLASH, War, WarAnt
 
@@ -13,6 +16,12 @@ ORE_PER_VEIN = 24
 VEIN_REST = 5 * FPS
 MINE_TICKS = FPS
 DELIVERY_PULSE = 16
+SCENT_RANGE = 2.8
+FOOD_SIGHT = 2.6
+SENSOR_TURN = pi / 3.6
+SCENT_FADE = .989
+SCENT_DEPOSIT = 25
+SCENT_MAX = 155
 
 
 @dataclass(eq=False)
@@ -21,6 +30,8 @@ class Forager(WarAnt):
     cargo: bool = False
     site: int | None = None
     dig_ticks: int = 0
+    scent_steps: int = 0
+    scent_cell: tuple[int, int] | None = None
 
 
 class OreSiege(War):
@@ -35,6 +46,7 @@ class OreSiege(War):
         self.ants.clear()
         self.economy_rng = Random(f"ant-arena/ore-siege/v1/{seed}")
         self.food = self._place_veins()
+        self.maps = [np.zeros((HEIGHT, WIDTH), dtype=np.float32) for _ in self.teams]
         self.ore_delivered = [0] * len(self.teams)
         self.last_ore = [-DELIVERY_PULSE] * len(self.teams)
         self.births = []
@@ -81,30 +93,82 @@ class OreSiege(War):
             return forts[0]
         return min(forts, key=lambda i: self.map.path_length((int(x), int(y)), self.forts[i].center))
 
-    def _destination(self, ant):
-        if ant.cargo:
-            return self.forts[self._home(ant)].center
-        if ant.site is None or not self.food[ant.site]["value"]:
-            cell = int(ant.x), int(ant.y)
-            ant.site = min((i for i, d in enumerate(self.food) if d["value"]),
-                           key=lambda i: self.map.path_length(cell, self.food[i]["position"]),
-                           default=None)
-            ant.dig_ticks = 0
-        if ant.site is None:
-            return self.forts[self._home(ant)].center
-        x, y = self._ore_point(self.food[ant.site])
-        return x+.22*cos(ant.angle), y+.22*sin(ant.angle)
+    def _visible_vein(self, x, y):
+        """Workers can only detect ore within a short, unobstructed reach."""
+        nearby = []
+        for i, vein in enumerate(self.food):
+            dx, dy = self._ore_point(vein)
+            distance = hypot(dx-x, dy-y)
+            if vein["value"] and distance <= FOOD_SIGHT and self.map.clear(x, y, dx, dy):
+                nearby.append((distance, i))
+        return min(nearby)[1] if nearby else None
+
+    def _sense(self, ant, angle, x, y):
+        grid = self.maps[ant.colony["id"]]
+        dx, dy = cos(angle), sin(angle)
+        strength = 0.
+        for reach in (1.0, 1.8, SCENT_RANGE):
+            tx, ty = x + reach*dx, y + reach*dy
+            if self.map.open(tx, ty) and self.map.clear(x, y, tx, ty):
+                strength += float(grid[int(ty), int(tx)])
+        return strength
+
+    def _explore(self, ant, x, y):
+        # Left/forward/right sensors mimic Resource Battle. Sometimes a
+        # scout ignores a trail, so an established route isn't permanent.
+        angle = ant.angle
+        if self.economy_rng.random() < .84:
+            options = (0., -SENSOR_TURN, SENSOR_TURN)
+            readings = [self._sense(ant, angle+offset, x, y) for offset in options]
+            best = max(range(3), key=lambda i: readings[i] - abs(options[i])*2)
+            if readings[best] >= 7:
+                angle += options[best] * .51
+        angle += self.economy_rng.uniform(-.23, .23)
+        for offset in (0., .65, -.65, 1.3, -1.3, pi):
+            heading = angle + offset
+            dx, dy = cos(heading), sin(heading)
+            # Probe past the step to turn before bumping into a wall.
+            if not self.map.clear(x, y, x + .55*dx, y + .55*dy):
+                continue
+            ant.angle = heading
+            return x + ant.speed*dx, y + ant.speed*dy
+        ant.angle = angle + pi
+        return x, y
+
+    def _lay_scent(self, ant, x, y):
+        cell = int(x), int(y)
+        if cell == ant.scent_cell:
+            return
+        ant.scent_cell = cell
+        gx, gy = cell
+        grid = self.maps[ant.colony["id"]]
+        amount = SCENT_DEPOSIT * (1.9 / (1 + ant.scent_steps*.10))
+        grid[gy, gx] = min(SCENT_MAX, grid[gy, gx] + amount)
+        ant.scent_steps += 1
 
     def _movement(self, ant, positions, duel=False):
         if not ant.worker:
             return super()._movement(ant, positions, duel)
         x, y = positions[ant]
-        # Worker destinations depend only on previously known ownership/ore.
-        gx, gy = self._destination(ant)
-        tx, ty = self.map.waypoint(x, y, gx, gy)
-        dx, dy = tx-x, ty-y
-        pace = ant.speed / max(.35, hypot(dx, dy))
-        point = self.map.slide(x, y, x + pace*dx + ant.recoil_x, y + pace*dy + ant.recoil_y)
+        if ant.cargo:
+            self._lay_scent(ant, x, y)
+            target = self.forts[self._home(ant)].center
+        else:
+            site = self._visible_vein(x, y)
+            if site != ant.site:
+                ant.site, ant.dig_ticks = site, 0
+            target = self._ore_point(self.food[site]) if site is not None else None
+        if target is None:
+            nx, ny = self._explore(ant, x, y)
+        else:
+            gx, gy = target
+            tx, ty = self.map.waypoint(x, y, gx, gy)
+            dx, dy = tx-x, ty-y
+            pace = ant.speed / max(.35, hypot(dx, dy))
+            if dx or dy:
+                ant.angle = atan2(dy, dx)
+            nx, ny = x + pace*dx, y + pace*dy
+        point = self.map.slide(x, y, nx + ant.recoil_x, ny + ant.recoil_y)
         ant.recoil_x *= .42
         ant.recoil_y *= .42
         return point
@@ -115,6 +179,7 @@ class OreSiege(War):
         if not ant.cargo or fort.owner != team:
             return False
         ant.cargo, ant.site = False, None
+        ant.angle += pi
         self.ore_delivered[team] += 1
         self.last_ore[team] = self.tick
         self._spawn(fort_index, guard=False)
@@ -127,6 +192,8 @@ class OreSiege(War):
 
     def _spawn_reinforcements(self):
         """The only warrior source is a successful delivery by a live worker."""
+        for grid in self.maps:
+            grid *= SCENT_FADE
         for vein in self.food:
             if vein["restocks_at"] is not None and self.tick >= vein["restocks_at"]:
                 vein["value"], vein["restocks_at"] = vein["initial"], None
@@ -146,6 +213,7 @@ class OreSiege(War):
                     if ant.dig_ticks >= MINE_TICKS:
                         vein["value"] -= 1
                         ant.cargo, ant.dig_ticks = True, 0
+                        ant.scent_steps, ant.scent_cell = 0, None
                         if not vein["value"]:
                             vein["restocks_at"] = self.tick+VEIN_REST
                 else:

@@ -1,6 +1,9 @@
+from math import cos, sin
+from random import Random
 import unittest
+from unittest.mock import patch
 
-from reel_hybrid import ORE_PER_VEIN, WORKERS, OreSiege
+from reel_hybrid import ORE_PER_VEIN, SENSOR_TURN, WORKERS, OreSiege
 from reel_timing import FPS
 
 
@@ -17,6 +20,57 @@ class OreSiegeTests(unittest.TestCase):
                 for ore in match.food:
                     self.assertEqual(ore["value"], ORE_PER_VEIN)
                     self.assertTrue(match.map.path(match.centers[0], ore["position"]))
+
+    def test_undiscovered_ore_cannot_steer_a_worker_at_a_distance(self):
+        with_ore = OreSiege(89)
+        without_ore = OreSiege(89)
+        without_ore.food = []
+        a, b = with_ore.ants[0], without_ore.ants[0]
+        self.assertIsNone(with_ore._visible_vein(a.x, a.y))
+        for _ in range(5):
+            a.x, a.y = with_ore._movement(a, {a: (a.x, a.y)})
+            b.x, b.y = without_ore._movement(b, {b: (b.x, b.y)})
+            self.assertEqual((a.x, a.y, a.angle), (b.x, b.y, b.angle))
+            self.assertIsNone(a.site)
+        x, y = with_ore._ore_point(with_ore.food[0])
+        self.assertEqual(with_ore._visible_vein(x, y), 0)
+        with patch.object(with_ore.map, "clear", return_value=False):
+            self.assertIsNone(with_ore._visible_vein(x+.8, y))
+
+    def test_workers_follow_only_their_colonys_scent(self):
+        match = OreSiege(89)
+        scout = match.ants[0]
+        x, y = match.centers[0]
+        x, y = x+.5, y+.5
+        gx, gy = int(x+2.8*cos(SENSOR_TURN)), int(y-2.8*sin(SENSOR_TURN))
+        rival_grid = match.maps[1]
+        rival_grid[gy, gx] = 120
+        scout.angle = 0
+        match.economy_rng = Random(1)
+        no_scent = match._explore(scout, x, y)
+        scout.angle = 0
+        match.economy_rng = Random(1)
+        match.maps[0][gy, gx] = 120
+        with_scent = match._explore(scout, x, y)
+        self.assertGreater(no_scent[1], y)
+        self.assertLess(with_scent[1], y)
+
+    def test_only_carrying_workers_lay_scent_and_it_fades(self):
+        match = OreSiege(89)
+        scout = match.ants[0]
+        positions = {scout: (scout.x, scout.y)}
+        grid = match.maps[0]
+        match._movement(scout, positions)
+        self.assertEqual(float(grid.sum()), 0)
+        scout.cargo = True
+        match._movement(scout, positions)
+        before = float(grid.sum())
+        self.assertGreater(before, 0)
+        match._movement(scout, positions)
+        self.assertEqual(float(grid.sum()), before)
+        match._spawn_reinforcements()
+        self.assertLess(float(grid.sum()), before)
+        self.assertFalse(match.maps[1].any())
 
     def test_cargo_converts_once_and_only_at_a_held_fort(self):
         match = OreSiege(89)
