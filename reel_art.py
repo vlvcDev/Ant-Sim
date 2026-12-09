@@ -338,7 +338,7 @@ def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_vi
         size = max(1, round((3+j % 5)*fade))
         dust = mix(palette.rock, chalk, .75*fade)
         if dust_light and (dust_visible is None or dust_visible(xx//CELL, yy//CELL)):
-            near = max(0., 1-hypot(xx-cx, yy-cy)/(CELL*8))
+            near = max(0., 1-hypot(xx-cx, yy-cy)/(CELL*12))
             dust = mix(dust, (255, 209, 142), .82*near*dust_light)
         pg.draw.rect(surface, dust, (xx, yy, size, size))
     for i, (x, y) in enumerate(event.cells):

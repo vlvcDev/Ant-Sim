@@ -10,6 +10,8 @@ GOLD = (172, 104, 33)
 EMBER = (186, 99, 37)
 HERO_FRAMES = 6 * FPS // 5
 FALL_FRAMES = 4 * FPS // 5
+HERO_RADIUS = 15
+FALL_RADIUS = 17
 FACE_DEPTH = 6
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 
@@ -57,7 +59,7 @@ def facing_edges(cave, source, radius, rubble=()):
                 facing = (vx*dx+vy*dy)/max(.15, distance)
                 if facing <= 0 or not clear_path(cave, source, (nx+.5, ny+.5), rubble):
                     continue
-                falloff = (1-distance/radius)**1.25
+                falloff = (1-distance/radius)**1.05
                 yield x, y, axis, distance, falloff*(.53+.47*facing)
 
 
@@ -93,12 +95,12 @@ class EventLight:
             age = tick-when
             if 0 <= age < HERO_FRAMES:
                 self._cast(surface, race.cave, ("hero", when), race.forts[fort].center,
-                           9, GOLD, age, visible=visible)
+                           HERO_RADIUS, GOLD, age, visible=visible)
         if fall_tick is not None:
             age = tick-fall_tick
             if fall_light(age):
                 self._cast(surface, race.cave, ("fall", fall_tick), collapse_center,
-                           11, EMBER, age, rubble=frozenset(collapse.cells), visible=visible)
+                           FALL_RADIUS, EMBER, age, rubble=frozenset(collapse.cells), visible=visible)
 
     def _cast(self, surface, cave, key, source, radius, tint, age, *, rubble=(), visible=None):
         if key not in self.faces:

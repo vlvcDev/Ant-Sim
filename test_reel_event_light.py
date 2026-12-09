@@ -38,6 +38,26 @@ class EventLightingTests(unittest.TestCase):
         self.lights.draw(self.baseline, self.race, None, None)
         self.assertEqual(self.baseline.get_at((50, 45)).r, 30)
 
+    def test_wider_lights_reach_distant_faces_without_leaking_behind_them(self):
+        cave = [[0] * 24 for _ in range(9)]
+        for y in range(9):
+            cave[y][16] = cave[y][18] = 1
+        self.race.cave = cave
+        surface = pg.Surface((240, 90))
+        surface.fill((30, 32, 35))
+        self.race.tick = 119  # The Hero sweep has reached the far lip.
+        self.lights.draw(surface, self.race, None, None)
+        self.assertGreater(surface.get_at((160, 45)).r, 30)
+        self.assertEqual(surface.get_at((180, 45)).r, 30)
+
+        surface.fill((30, 32, 35))
+        self.race.hero_arrival = None
+        cave[4][3] = 1
+        event = SimpleNamespace(cells=((3, 4),), fell_at=119)
+        self.lights.draw(surface, self.race, event, (3.5, 4.5))
+        self.assertGreater(surface.get_at((160, 45)).r, 30)
+        self.assertEqual(surface.get_at((180, 45)).r, 30)
+
     def test_collapse_lights_after_impact_then_fades(self):
         self.race.hero_arrival = None
         self.cave[4][3] = 1
