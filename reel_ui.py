@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pygame as p
 
+from reel_hybrid import TRUCE_TICKS
 from reel_art import CELL, FIELD, ORE, nest_icon
 from reel_portraits import ant_portrait
 from reel_war import OVERTIME_TICK, RALLY_ANTS
@@ -195,6 +196,16 @@ class ReelUI:
             tick, owner, _, reason = war.hero_exit
             label = "HERO FADES" if reason == "expired" else "HERO FALLS"
             events.append((tick, f"{label}: {war.teams[owner].callsign}", war.teams[owner].color))
+        if hybrid and war.truce is not None:
+            truce = war.truce
+            a, b = (war.teams[i].callsign for i in truce.allies)
+            if war.truce_ended is None:
+                ticks = truce.tick + TRUCE_TICKS - war.tick
+                time_left = max(0, (ticks+FPS-1)//FPS)
+                txt(s, f"{a} + {b} truce · {time_left}s left", 30, 13, 17, PAPER, max_width=365)
+                events.append((truce.tick, f"TRUCE AGAINST {war.teams[truce.leader].callsign}", PAPER))
+            else:
+                events.append((war.truce_ended, "TRUCE ENDS", PAPER))
         if events:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:

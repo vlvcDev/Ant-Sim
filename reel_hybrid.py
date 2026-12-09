@@ -14,6 +14,9 @@ from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 MIN_ROLLED_WORKERS = 16
 MAX_STARTING_WORKERS = 32
+TRUCE_TICKS = 12 * FPS
+TRUCE_LEAD_TICKS = 2 * FPS
+TRUCE_OPENING_DELAY = 15 * FPS
 HERO_HP = 24
 HERO_TICKS = 18 * FPS
 HERO_OPENING_DELAY = 15 * FPS
@@ -51,6 +54,14 @@ def starting_worker_count(seed, fixed=None):
     return fixed
 
 
+@dataclass(frozen=True)
+class Truce:
+    tick: int
+    allies: tuple[int, int]
+    leader: int
+    armies: tuple[int, int, int]
+
+
 @dataclass(eq=False)
 class Forager(WarAnt):
     worker: bool = field(default=True, init=False)
@@ -66,8 +77,13 @@ class OreSiege(War):
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
-                 starting_workers=None, hero_event=False):
+                 starting_workers=None, hero_event=False, truce_event=False):
         self.starting_workers = starting_worker_count(seed, starting_workers)
+        self.truce_event = truce_event
+        self.truce = None
+        self.truce_ended = None
+        self._truce_candidate = None
+        self._truce_since = 0
         self.fort_workers = fort_workers
         self.convert_survivors = convert_survivors
         self.conversions = []
@@ -388,7 +404,75 @@ class OreSiege(War):
         hero.hero_until = self.tick + HERO_TICKS
         self.hero_unit = hero
 
+    def _ally(self, team):
+        if self.truce is not None and self.truce_ended is None:
+            a, b = self.truce.allies
+            return b if team == a else a if team == b else None
+        return None
+
+    def _choose_targets(self):
+        super()._choose_targets()
+        if self.truce is None or self.truce_ended is not None:
+            return
+        sites = [i for i, f in enumerate(self.forts) if f.owner == self.truce.leader]
+        if not sites:
+            return
+        for team in self.truce.allies:
+            held = [f.center for f in self.forts if f.owner == team]
+            if not held or self.targets.get(team) in sites:
+                continue
+            self.targets[team] = min(sites, key=lambda i: min(
+                self.map.path_length(origin, self.forts[i].center) for origin in held))
+
+    def _siege_occupants(self, fort):
+        occupants = super()._siege_occupants(fort)
+        if self.truce is None or self.truce_ended is not None:
+            return occupants
+        a, b = self.truce.allies
+        if fort.owner in (a, b) and occupants.intersection((a, b)):
+            # A partner can help hold an allied site, not capture it.
+            return occupants.difference((a, b)) | {fort.owner}
+        if a not in occupants or b not in occupants:
+            return occupants
+        if fort.siege.owner in (a, b):
+            claimant = fort.siege.owner
+        else:
+            x, y = fort.center
+            nearest = min((hypot(u.x-x, u.y-y), u.colony["id"]) for u in self.ants
+                          if not u.worker and u.colony["id"] in (a, b) and
+                          hypot(u.x-x, u.y-y) <= fort.radius)
+            claimant = nearest[1]
+        return occupants.difference((a, b)) | {claimant}
+
+    def _end_truce(self):
+        self.truce_ended = self.tick
+        for team in self.truce.allies:
+            self.targets.pop(team, None)
+        self._choose_targets()
+
+    def _maybe_start_truce(self):
+        if not self.truce_event or self.truce is not None or self.tick < TRUCE_OPENING_DELAY:
+            return
+        live = self.leaders()
+        if len(live) < 3:
+            return
+        counts = Counter(a.colony["id"] for a in self.ants if not a.worker)
+        ranked = sorted(live, key=lambda team: (-counts[team], team))
+        leader = ranked[0]
+        smaller = [team for team in ranked[1:] if 3 <= counts[team] and 2*counts[team] <= counts[leader]]
+        candidate = (leader, *sorted(smaller[:2])) if counts[leader] >= 16 and len(smaller) >= 2 else None
+        if candidate != self._truce_candidate:
+            self._truce_candidate, self._truce_since = candidate, self.tick
+            return
+        if candidate is None or self.tick-self._truce_since < TRUCE_LEAD_TICKS:
+            return
+        leader, a, b = candidate
+        self.truce = Truce(self.tick, (a, b), leader, (counts[a], counts[b], counts[leader]))
+        self._choose_targets()
+
     def step(self):
+        if self.truce is not None and self.truce_ended is None and self.tick >= self.truce.tick+TRUCE_TICKS:
+            self._end_truce()
         hero = self.hero_unit
         if (hero is not None and self.hero_exit is None and hero in self.ants
                 and self.tick+1 >= hero.hero_until):
@@ -397,7 +481,12 @@ class OreSiege(War):
         super().step()
         if hero is not None and self.hero_exit is None and hero not in self.ants:
             self.hero_exit = (self.tick, hero.colony["id"], (hero.x, hero.y), "fallen")
+        if self.truce is not None and self.truce_ended is None:
+            alive = self.leaders()
+            if any(team not in alive for team in (*self.truce.allies, self.truce.leader)):
+                self._end_truce()
         if not self.finished:
+            self._maybe_start_truce()
             self._maybe_spawn_hero()
 
     def _stand_shockwave(self, index):
@@ -406,7 +495,7 @@ class OreSiege(War):
         x, y = fort.center
         pushed = cleared = 0
         for ant in self.ants:
-            if ant.colony["id"] == fort.owner:
+            if ant.colony["id"] in (fort.owner, self._ally(fort.owner)):
                 continue
             dx, dy = ant.x-x, ant.y-y
             distance = hypot(dx, dy)

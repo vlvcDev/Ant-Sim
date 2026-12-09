@@ -241,3 +241,11 @@ when its colony falls. No other free warriors are added.
 The arrival has a gold burst, landed knockouts flash at the impact point,
 and the HUD shows warrior knockouts and time remaining. A hero that expires
 or falls leaves a separate particle burst at its final position.
+
+The optional `--truce-event` lets two smaller armies ally once per match.
+After the opening, each partner must have at least three warriors and at
+most half the leading colony's army for two seconds. The allies stop
+attacking each other and target the leader's sites for up to 12 seconds.
+They can help hold an ally's fort or work together in an enemy siege, but
+their ore, troops, and captures stay separate. The truce ends early if any
+of the three colonies is eliminated, and only one colony can win.

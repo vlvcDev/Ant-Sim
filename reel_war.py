@@ -252,14 +252,18 @@ class War:
     def delivery_flash(self, team):
         return 0, 0
 
+    def _ally(self, team):
+        return None
+
     def _choose_targets(self):
         for team in self.leaders():
+            ally = self._ally(team)
             prior = self.targets.get(team)
-            if prior is not None and self.forts[prior].owner not in (None, team):
+            if prior is not None and self.forts[prior].owner not in (None, team, ally):
                 continue
             held = [fort.center for fort in self.forts if fort.owner == team]
             candidates = [i for i, fort in enumerate(self.forts)
-                          if fort.owner not in (None, team)]
+                          if fort.owner not in (None, team, ally)]
             if candidates:
                 def cost(index):
                     x, y = self.forts[index].center
@@ -269,6 +273,7 @@ class War:
     def _movement(self, ant, positions, duel=False):
         x, y = positions[ant]
         team = ant.colony["id"]
+        ally = self._ally(team)
         home = self.forts[ant.garrison] if ant.garrison is not None else None
         order = ant.opening
         opening = (order is not None and self.tick < OPENING_TICKS
@@ -284,7 +289,7 @@ class War:
         patrol = home.radius + .55 if defending else 0
         enemies = [(hypot(x-ex, y-ey), enemy)
                    for enemy, (ex, ey) in positions.items()
-                   if enemy.colony is not ant.colony
+                   if enemy.colony is not ant.colony and enemy.colony["id"] != ally
                    and (not defending or hypot(ex-hx, ey-hy) <= patrol)]
         pursuit = 4.4
         if (duel or rally or opening) and not defending:
@@ -299,7 +304,7 @@ class War:
             tx, ty = positions[rival]
         elif defending:
             tx, ty = hx + 1.35*cos(ant.angle), hy + 1.35*sin(ant.angle)
-        elif (not duel and not rally and not opening and ant.camp_target is not None
+        elif (ally is None and not duel and not rally and not opening and ant.camp_target is not None
               and self.forts[ant.camp_target].owner != team):
             tx, ty = self.forts[ant.camp_target].center
             tx, ty = tx + 1.25*cos(ant.angle), ty + 1.25*sin(ant.angle)
@@ -336,8 +341,10 @@ class War:
         for ant in self.ants:
             if ant.worker or self.tick < ant.ready:
                 continue
+            ally = self._ally(ant.colony["id"])
             reach = [(hypot(ant.x-enemy.x, ant.y-enemy.y), enemy)
-                     for enemy in self.ants if ant.colony is not enemy.colony]
+                     for enemy in self.ants if ant.colony is not enemy.colony
+                     and enemy.colony["id"] != ally]
             attack_radius = 1.4 if ant.hero_until else .9
             visible = [(dist, enemy) for dist, enemy in reach
                        if dist <= attack_radius and self.map.clear(ant.x, ant.y, enemy.x, enemy.y)]
@@ -386,13 +393,17 @@ class War:
                         ant.healed_at = self.tick
         self.ants[:] = [ant for ant in self.ants if ant not in dead]
 
+    def _siege_occupants(self, fort):
+        x, y = fort.center
+        return {a.colony["id"] for a in self.ants
+                if not a.worker and hypot(a.x-x, a.y-y) <= fort.radius}
+
     def _capture_forts(self):
         transfers = []
         for index, fort in enumerate(self.forts):
             x, y = fort.center
             r = fort.radius
-            occupants = {a.colony["id"] for a in self.ants
-                         if not a.worker and hypot(a.x-x, a.y-y) <= r}
+            occupants = self._siege_occupants(fort)
             siege = fort.siege
             previous_attacker, previous_hold = siege.owner, siege.ticks
             winner = siege.update(occupants, fort.owner, fort.hold)

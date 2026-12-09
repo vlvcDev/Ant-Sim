@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from reel_art import trail_colors
 from reel_hybrid import HERO_HP, HERO_OPENING_DELAY, HERO_TICKS, ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
+from reel_hybrid import TRUCE_LEAD_TICKS, TRUCE_OPENING_DELAY, TRUCE_TICKS, Truce
 from reel_timing import FPS
 from reel_war import MAX_HP, RALLY_HOLD
 
@@ -490,6 +491,52 @@ class OreSiegeTests(unittest.TestCase):
             match.step()
         self.assertNotIn(hero, match.ants)
         self.assertEqual(match.hero_exit, (match.tick, 0, (hero.x, hero.y), "fallen"))
+
+    def test_a_sustained_lead_creates_one_truce_and_points_both_at_leader(self):
+        match = OreSiege(89, truce_event=True)
+        for team, count in ((0, 16), (1, 6), (2, 8), (3, 2)):
+            for _ in range(count):
+                match._spawn(team, guard=False)
+        match.tick = TRUCE_OPENING_DELAY
+        match._maybe_start_truce()
+        self.assertIsNone(match.truce)
+        match.tick += TRUCE_LEAD_TICKS
+        match._maybe_start_truce()
+        self.assertEqual(match.truce.allies, (1, 2))
+        self.assertEqual(match.truce.leader, 0)
+        self.assertEqual(match.truce.armies, (6, 8, 16))
+        self.assertEqual([match.forts[match.targets[i]].owner for i in (1, 2)], [0, 0])
+        match.tick += TRUCE_TICKS
+        match.step()
+        self.assertIsNone(match._ally(1))
+        self.assertEqual(match.truce_ended, match.truce.tick+TRUCE_TICKS)
+        match._maybe_start_truce()
+        self.assertEqual(match.truce_ended, match.truce.tick+TRUCE_TICKS)
+
+    def test_truce_stops_friendly_strikes_and_can_jointly_hold_or_capture(self):
+        match = OreSiege(89)
+        match.lifesteal = 0
+        match.tick = 100
+        match.truce = Truce(100, (0, 1), 2, (6, 7, 18))
+        for team in (0, 1):
+            match._spawn(team, guard=False)
+        a, b = match.ants[-2:]
+        a.x, a.y = match.forts[0].center
+        b.x, b.y = a.x+.3, a.y
+        a.ready = b.ready = 0
+        match._fight()
+        self.assertEqual((a.hp, b.hp), (MAX_HP, MAX_HP))
+        self.assertEqual(match._siege_occupants(match.forts[0]), {0})
+        camp = match.forts[4]
+        a.x, a.y = camp.center
+        b.x, b.y = a.x+.3, a.y
+        camp.siege.owner = 1
+        self.assertEqual(match._siege_occupants(camp), {1})
+        match._end_truce()
+        self.assertEqual(match._siege_occupants(camp), {0, 1})
+        match._fight()
+        self.assertLess(a.hp, MAX_HP)
+        self.assertLess(b.hp, MAX_HP)
 
     def test_sample_finishes_and_every_delivery_has_a_warrior_birth(self):
         match = OreSiege(41, starting_workers=16)
