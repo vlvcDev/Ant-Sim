@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pygame as pg
 
+from reel_ant_sprites import INK, blend, orient, segmented_sprite, thorax_legs
 from reel_art import Art, SIZE
 from reel_cave_in import CaveIn
 from reel_event_camera import Closeup, RAMP_IN
@@ -47,6 +48,25 @@ class ZoomSpriteTests(unittest.TestCase):
         self.assertEqual(self.renders_segmented(), [])
         self.match.tick = 117
         self.assertEqual(self.renders_segmented(), self.match.ants[1:])
+
+    def test_six_separate_legs_attach_to_the_thorax_in_both_strides(self):
+        color = (180, 240, 104)
+        tint = blend(INK, color, .83)
+        poses = [list(thorax_legs(stride)) for stride in (0, 1)]
+        for pose in poses:
+            self.assertEqual(len(pose), 6)
+            for side in (-1, 1):
+                self.assertEqual([root for root, _, _ in pose if root[1] == 2*side],
+                                 [(-2, 2*side), (0, 2*side), (2, 2*side)])
+        self.assertEqual([b[-1][0]-a[-1][0] for a,b in zip(*poses)],
+                         [2, -2, 2, -2, 2, -2])
+        for facing in range(8):
+            for stride, pose in enumerate(poses):
+                toes = {orient(facing, *foot) for _, _, foot in pose}
+                self.assertEqual(len(toes), 6)
+                for warrior in (False, True):
+                    tile = segmented_sprite(color, warrior, facing, stride)
+                    self.assertTrue(all(tile.get_at(point)[:3] == tint for point in toes))
 
     def test_ant_war_does_not_switch_sprites(self):
         war = War(47)

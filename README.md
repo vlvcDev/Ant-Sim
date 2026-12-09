@@ -280,7 +280,8 @@ Last Stand gets a four-and-a-half-second shot when it fits; other events
 stay wide. The camera can follow a moving Hero after the arrival, while
 the scoreboard stays fixed. In Ore Siege, workers and warriors keep their
 simple silhouettes in wide shots and switch to segmented, six-legged sprites
-once the camera reaches 1.8× magnification. Ore markers and the Hero's gold
+once the camera reaches 1.8× magnification. In close-up, three pairs of short,
+jointed legs attach to the thorax and alternate as the ant walks. Ore markers and the Hero's gold
 silhouette remain visible at both scales. Ore Siege also uses theme-colored
 light on exposed rock lips, slow dust away from busy paths, and occasional
 glints on a single occupied crystal facet. These are visual only. In Ore Siege, every defeat kicks up
