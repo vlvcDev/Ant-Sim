@@ -156,6 +156,8 @@ class ReelUI:
             tick, owner, _, previous = war.recruited[-1]
             team = war.teams[owner]
             label = "flips a camp +4" if previous is not None else "takes a camp +4"
+            if hybrid:
+                label += " workers"
             events.append((tick, f"{team.callsign} {label}", team.color))
         if war.taken:
             tick, attacker, defender, index = war.taken[-1]

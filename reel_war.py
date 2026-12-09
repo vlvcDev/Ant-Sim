@@ -417,8 +417,7 @@ class War:
                 self.taken.append((self.tick, winner, previous, index))
             if not fort.home:
                 self.recruited.append((self.tick, winner, index, previous))
-                for j in range(REINFORCEMENTS):
-                    self._spawn(index, guard=j < 2)
+                self._camp_capture_reward(index)
         remaining = set(self.leaders())
         self.fallen.update(before - remaining)
         self.ants[:] = [ant for ant in self.ants if ant.colony["id"] in remaining]
@@ -432,6 +431,10 @@ class War:
         self._choose_targets()
         if len(remaining) == 2 and self.duel_at is None:
             self.duel_at = self.tick
+
+    def _camp_capture_reward(self, index):
+        for j in range(REINFORCEMENTS):
+            self._spawn(index, guard=j < 2)
 
     def _spawn(self, index, *, guard, rally_target=None, angle=None):
         fort = self.forts[index]

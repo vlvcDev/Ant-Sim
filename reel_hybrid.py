@@ -9,7 +9,7 @@ import numpy as np
 
 from reel_layout import HEIGHT, WIDTH
 from reel_timing import FPS
-from reel_war import MIN_STARTING_ANTS, SPAWN_FLASH, War, WarAnt
+from reel_war import MIN_STARTING_ANTS, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 WORKERS = 16
@@ -48,9 +48,7 @@ class OreSiege(War):
         self.fort_workers = fort_workers
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
-        # Reuse the cave and home forts. No free warriors from camps,
-        # regular reinforcements, or Last Stand in this mode.
-        self.forts[:] = self.forts[:len(self.teams)]
+        # Reuse the cave and neutral camps, but open with no free warriors.
         self.ants.clear()
         self.economy_rng = Random(f"ant-arena/ore-siege/v1/{seed}")
         self.food = self._place_veins()
@@ -72,10 +70,16 @@ class OreSiege(War):
     def _place_veins(self):
         cells = [p for p in sorted(self.map._routes_to(self.centers[0]))
                  if LEFT+3 <= p[0] <= RIGHT-3 and TOP+2 <= p[1] <= BOTTOM-3]
-        # Both local and scattered deposits obey the same buffer to every fort.
+        def dist_to_camp(p, camp):
+            x, y = camp.center
+            return hypot(p[0]+.5-x, p[1]+.5-y)
+
+        # Keep ore away from both the starting forts and the camp markers.
         usable = [p for p in cells if all(
             hypot(p[0]+.5-x, p[1]+.5-y) >= MIN_FORT_ORE_DISTANCE
-            for x, y in self.centers)]
+            for x, y in self.centers) and all(
+            dist_to_camp(p, camp) >= camp.radius + 1
+            for camp in self.forts[len(self.teams):])]
         chosen = []
 
         def spaced(p):
@@ -210,6 +214,15 @@ class OreSiege(War):
         self.ore_delivered[team] += 1
         self.last_ore[team] = self.tick
         self._spawn(fort_index, guard=False)
+        # Send a few new warriors to secure smaller outposts, then fall back
+        # to the usual siege behavior once the objective is held.
+        if self.ore_delivered[team] % 3 == 1 and len(self.leaders()) > 2:
+            camps = [i for i, camp in enumerate(self.forts)
+                     if not camp.home and camp.owner != team]
+            if camps:
+                self.ants[-1].camp_target = min(camps, key=lambda i: (
+                    self.forts[i].owner is not None,
+                    self.map.path_length(fort.center, self.forts[i].center)))
         if fort.spawned_at != self.tick:
             fort.spawned_count = 0
         fort.spawned_at = self.tick
@@ -217,8 +230,15 @@ class OreSiege(War):
         self.births.append((self.tick, team, fort_index))
         return True
 
+    def _camp_capture_reward(self, index):
+        camp = self.forts[index]
+        phase = self.economy_rng.random() * 2*pi
+        for slot in range(REINFORCEMENTS):
+            self._spawn_worker(camp.owner, index, phase=phase + 2*pi*slot/REINFORCEMENTS)
+        camp.spawned_count = REINFORCEMENTS
+
     def _spawn_reinforcements(self):
-        """The only warrior source is a successful delivery by a live worker."""
+        """Process mining and periodic worker spawns; delivery funds every warrior."""
         for grid in self.maps:
             grid *= SCENT_FADE
         for vein in self.food:

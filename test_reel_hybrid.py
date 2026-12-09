@@ -14,14 +14,20 @@ class OreSiegeTests(unittest.TestCase):
         for seed in range(20):
             with self.subTest(seed=seed):
                 match = OreSiege(seed)
-                self.assertEqual(len(match.forts), 4)
+                homes = [f for f in match.forts if f.home]
+                camps = [f for f in match.forts if not f.home]
+                self.assertEqual(len(homes), 4)
+                self.assertEqual(len(camps), 5)
+                self.assertTrue(all(camp.owner is None for camp in camps))
                 self.assertEqual(len(match.food), 12)
                 self.assertEqual(len(match.food), VEINS)
                 sites = [ore["position"] for ore in match.food]
                 self.assertTrue(all(dist(a, b) >= VEIN_SPACING
                                     for a, b in combinations(sites, 2)))
                 self.assertTrue(all(dist((x+.5, y+.5), fort.center) >= 10
-                                    for x, y in sites for fort in match.forts))
+                                    for x, y in sites for fort in homes))
+                self.assertTrue(all(dist((x+.5, y+.5), camp.center) >= camp.radius+1
+                                    for x, y in sites for camp in camps))
                 self.assertTrue(all(match._visible_vein(ant.x, ant.y) is None
                                     for ant in match.ants))
                 self.assertGreater(max(x for x, _ in sites)-min(x for x, _ in sites), 20)
@@ -183,9 +189,30 @@ class OreSiegeTests(unittest.TestCase):
         self.assertFalse(match.births)
         self.assertEqual(sum(match.ore_delivered), 0)
 
+    def test_camp_capture_and_recapture_each_spawn_four_workers_only(self):
+        match = OreSiege(89)
+        camp = match.forts[4]
+        for team in (0, 1, 0):
+            match.ants[:] = [ant for ant in match.ants if ant.worker]
+            match._spawn(team, guard=False)
+            raider = match.ants[-1]
+            raider.x, raider.y = camp.center
+            before = set(match.ants)
+            for _ in range(camp.hold):
+                match.tick += 1
+                match._capture_forts()
+            born = [ant for ant in match.ants if ant not in before]
+            self.assertEqual(camp.owner, team)
+            self.assertEqual(len(born), 4)
+            self.assertTrue(all(ant.worker and ant.colony["id"] == team for ant in born))
+            self.assertEqual(match.warriors(team), 1)
+            self.assertEqual(camp.spawned_count, 4)
+        self.assertFalse(match.births)
+        self.assertEqual(sum(match.ore_delivered), 0)
+
     def test_sample_finishes_and_every_delivery_has_a_warrior_birth(self):
         match = OreSiege(41)
-        for _ in range(60*FPS):
+        for _ in range(120*FPS):
             match.step()
             if match.finished:
                 break

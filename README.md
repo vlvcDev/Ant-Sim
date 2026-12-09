@@ -200,7 +200,11 @@ color-coded pheromones left by their own returning carriers. Unused trails
 fade. Twelve veins are spread through the cave, including a central pocket.
 Every vein is at least 10 tiles from every starting fort center. Each
 shard brought to a held fort creates exactly one warrior. Warriors attack rivals and take forts; ore is not a victory score.
-The last colony with a fort wins. No camps or passive warrior spawns. Veins
+Small neutral camps can be captured by warriors. Every camp capture or
+recapture immediately grants four unarmed workers to the new owner. Held
+camps count as forts for survival and ore delivery. A team loses only when
+it holds neither a starting fort nor a camp. There are no passive warrior
+spawns. Veins
 replenish after a short pause. Every four seconds, a one-fort colony below
 four workers gets one replacement worker. A colony holding multiple forts
 gets one emergency replacement only if it has no workers left. These
