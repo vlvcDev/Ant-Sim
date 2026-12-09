@@ -44,7 +44,8 @@ class Forager(WarAnt):
 class OreSiege(War):
     ore_siege = True
 
-    def __init__(self, seed, *, fortress_layout="auto"):
+    def __init__(self, seed, *, fortress_layout="auto", fort_workers=False):
+        self.fort_workers = fort_workers
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
         # Reuse the cave and home forts. No free warriors from camps,
@@ -244,11 +245,19 @@ class OreSiege(War):
                             vein["restocks_at"] = self.tick+VEIN_REST
                 else:
                     ant.dig_ticks = 0
+        if self.tick % WORKER_RESPAWN_TICKS != 0:
+            return
+        if self.fort_workers:
+            # Resolve captures before spawning. Each held fort pays its
+            # worker to whoever owns it on this four-second tick.
+            for i, fort in enumerate(self.forts):
+                if fort.owner is not None:
+                    self._spawn_worker(fort.owner, i, phase=self.economy_rng.random()*2*pi)
+            return
         # A one-fort colony can rebuild a small mining crew. Larger colonies
         # keep only the emergency replacement if every worker is gone.
-        if self.tick % WORKER_RESPAWN_TICKS == 0:
-            for team in self.leaders():
-                target = RECOVERY_CREW if self.fort_count(team) == 1 else 1
-                if counts[team] < target:
-                    home = next(i for i, fort in enumerate(self.forts) if fort.owner == team)
-                    self._spawn_worker(team, home, phase=self.economy_rng.random()*2*pi)
+        for team in self.leaders():
+            target = RECOVERY_CREW if self.fort_count(team) == 1 else 1
+            if counts[team] < target:
+                home = next(i for i, fort in enumerate(self.forts) if fort.owner == team)
+                self._spawn_worker(team, home, phase=self.economy_rng.random()*2*pi)

@@ -160,6 +160,29 @@ class OreSiegeTests(unittest.TestCase):
             self.assertEqual(match.warriors(0), 0)
             self.assertEqual(match.population(1), 0)
 
+    def test_experimental_forts_spawn_for_their_current_owners(self):
+        match = OreSiege(89, fort_workers=True)
+        match.tick = 4*FPS-1
+        match._spawn_reinforcements()
+        self.assertEqual([match.population(i) for i in range(4)], [16]*4)
+        match.tick = 4*FPS
+        match._spawn_reinforcements()
+        self.assertEqual([match.population(i) for i in range(4)], [17]*4)
+        # Capture the second fort and remove its eliminated colony.
+        match.forts[1].owner = 0
+        match.ants[:] = [a for a in match.ants if a.colony["id"] != 1]
+        before = set(match.ants)
+        match.tick = 8*FPS
+        match._spawn_reinforcements()
+        self.assertEqual([match.population(i) for i in range(4)], [19, 0, 18, 18])
+        born = [ant for ant in match.ants if ant not in before]
+        new_owner_workers = [a for a in born if a.colony["id"] == 0]
+        self.assertTrue(all(a.worker for a in born))
+        self.assertTrue(all(any(dist((a.x, a.y), match.forts[j].center) < 2
+                                    for a in new_owner_workers) for j in (0, 1)))
+        self.assertFalse(match.births)
+        self.assertEqual(sum(match.ore_delivered), 0)
+
     def test_sample_finishes_and_every_delivery_has_a_warrior_birth(self):
         match = OreSiege(41)
         for _ in range(60*FPS):

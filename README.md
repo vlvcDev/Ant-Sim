@@ -207,3 +207,8 @@ gets one emergency replacement only if it has no workers left. These
 respawns never produce warriors or award ore.
 If a seed takes more than 150 simulation seconds to resolve, the renderer
 rejects it instead of cutting off the match or naming an artificial winner.
+
+Use `--fort-workers` to try the experimental economy: every held fort spawns
+one worker every four simulation seconds, even when the colony is at full
+strength. A captured fort spawns for its current owner. Ore still funds
+every warrior. Leave the flag off for the standard worker recovery rule.
