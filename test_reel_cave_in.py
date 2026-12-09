@@ -1,7 +1,9 @@
 import unittest
 from math import floor
 
-from reel_cave_in import MIN_TRAFFIC, OPENING, WARNING, safe_to_close
+from reel_art import FIELD, cave_in_bounds, cave_in_view
+from reel_cave_in import CaveIn, MIN_TRAFFIC, OPENING, WARNING, safe_to_close
+from reel_timing import FPS
 from reel_hybrid import OreSiege
 
 
@@ -52,6 +54,23 @@ class CaveInTests(unittest.TestCase):
         match.tick += WARNING
         match._breach_step()
         self.assertIs(match.cave_in, event)
+
+    def test_closeup_centers_middle_tunnel_and_keeps_edge_tunnels_in_frame(self):
+        for cells in (((1, 20), (2, 21)), ((50, 90), (51, 91)), ((24, 67), (25, 68))):
+            event = CaveIn(cells, OPENING)
+            box = cave_in_bounds(event)
+            self.assertIsNone(cave_in_view(event, OPENING-1))
+            start = cave_in_view(event, OPENING)
+            zoom = cave_in_view(event, OPENING+WARNING-1)
+            self.assertLessEqual(zoom.width, FIELD.width / 2.6)
+            self.assertLess(zoom.width, start.width)
+            event.fell_at = OPENING+WARNING
+            for tick in range(OPENING, event.fell_at+5*FPS//2):
+                view = cave_in_view(event, tick)
+                self.assertTrue(FIELD.contains(view))
+                self.assertTrue(view.contains(box))
+            self.assertGreater(cave_in_view(event, event.fell_at+2*FPS).width, zoom.width)
+            self.assertIsNone(cave_in_view(event, event.fell_at+5*FPS//2))
 
     def test_collapse_stays_off_unless_enabled(self):
         match = OreSiege(41)

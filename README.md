@@ -257,7 +257,8 @@ of the three colonies is eliminated, and only one colony can win.
 Add `--cave-in-event` to try a cave-in in Ore Siege. From 16 seconds in,
 a narrow tunnel with at least six ants in the collapse zone can crack.
 After two-thirds of a second, falling rock crushes any ants still inside
-and permanently blocks the shortcut. The warning marks the exact tiles.
+and permanently blocks the shortcut. The camera zooms in on the warning and impact; falling rubble and
+colony-colored fragments show the losses without changing the simulation.
 The event picks by traffic, not the score, and only closes a route if
 all remaining walkable tiles can still reach each other. Forts and ore
 sites are protected. At most one collapse can happen per match; some

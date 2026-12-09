@@ -49,7 +49,7 @@ class PaceProbe:
         collapse = getattr(war, "cave_in", None)
         if collapse:
             if tick == collapse.warned_at or tick == collapse.fell_at:
-                self._protect(tick, FPS//2, 2*FPS)
+                self._protect(tick, FPS//2, 5*FPS//2)
         births = getattr(war, "births", ())
         if births and tick == births[0][0]:
             self._protect(tick, FPS, FPS)

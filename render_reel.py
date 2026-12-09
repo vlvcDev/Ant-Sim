@@ -74,10 +74,15 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         elif kind == "crack":
             note(at, 690, .12, .10, .72, slide=-3200)
             note(at + .27, 570, .15, .10, .67, slide=-2200)
+        elif kind == "ceiling-crack":
+            note(at, 78, .62, .16, .65, slide=-22)
+            note(at + .08, 680, .18, .19, .55, slide=-1800)
+            note(at + .35, 995, .20, .22, .69, slide=-2400)
         elif kind == "collapse":
-            note(at, 102, .47, .32, .65, slide=-158)
-            note(at, 527, .21, .19, .86, slide=-1400)
-            note(at + .08, 381, .22, .13, .77, slide=-980)
+            note(at, 100, .58, .43, .55, slide=-95)
+            note(at, 515, .24, .21, .86, slide=-1250)
+            note(at + .10, 315, .28, .15, .78, slide=-620)
+            note(at + .22, 147, .36, .14, .59, slide=-205)
         elif kind == "breach":
             note(at, 145, .28, .22, .60, slide=-410)
             note(at, 760, .18, .15, .74, slide=-3700)
@@ -115,7 +120,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
             tunnel_ticks.append((trial.tunnel.opened_at, "breach"))
     collapse = getattr(trial, "cave_in", None)
     if tunnel_ticks is not None and collapse:
-        tunnel_ticks.append((collapse.warned_at, "crack"))
+        tunnel_ticks.append((collapse.warned_at, "ceiling-crack"))
         if collapse.fell_at is not None:
             tunnel_ticks.append((collapse.fell_at, "collapse"))
     total_frames = full_match_frames(trial.tick)

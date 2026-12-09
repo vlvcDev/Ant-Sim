@@ -219,9 +219,9 @@ class ReelUI:
         if collapse:
             if collapse.fell_at is None:
                 title, color = "TUNNEL CRACKING", (255, 201, 117)
-            elif war.tick-collapse.fell_at < 2*FPS:
+            elif war.tick-collapse.fell_at < 5*FPS//2:
                 lost = len(collapse.losses)
-                title = f"CAVE-IN · {lost} LOST" if lost else "CAVE-IN · ROUTE BLOCKED"
+                title = f"CAVE-IN · {lost} CRUSHED" if lost else "CAVE-IN · ROUTE BLOCKED"
                 color = (255, 201, 117)
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64, 30, color, style="Black", max_width=353)

@@ -11,6 +11,7 @@ from ant import SoldierAnt, WorkerAnt
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
+from reel_timing import FPS
 from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
 from reel_war_tunnel import CRACK_TICKS, DUST_TICKS
@@ -244,48 +245,106 @@ def tunnel_mark(surface, tunnel, tick):
 
 
 
+def cave_in_bounds(event):
+    return pg.Rect(min(x for x, _ in event.cells)*CELL, min(y for _, y in event.cells)*CELL,
+                   (max(x for x, _ in event.cells)-min(x for x, _ in event.cells)+1)*CELL,
+                   (max(y for _, y in event.cells)-min(y for _, y in event.cells)+1)*CELL)
+
+
+def cave_in_view(event, tick):
+    """Source crop for the collapse shot. The scoreboard is drawn separately."""
+    age = tick-event.warned_at
+    if age < 0:
+        return None
+    after = tick-event.fell_at if event.fell_at is not None else -1
+    if after >= 5*FPS//2:
+        return None
+    if after < 0:
+        zoom = 1.45 + 1.25*min(1, age/max(1, CAVE_WARNING*.65))
+    else:
+        release = min(1, max(0, (after-FPS)/(1.5*FPS)))
+        zoom = 1 + 1.70*(1-release*release*(3-2*release))
+    cx, cy = cave_in_bounds(event).center
+    width, height = (round(n/zoom) for n in FIELD.size)
+    # Keep the target below the fixed top score strip, including in edge tunnels.
+    x, y = cx-width*.50, cy-height*.57
+    if 0 <= after < 9:
+        swing = (9-after)*.45
+        x += swing * (1 if after % 2 else -1)
+        y += swing * (1 if after % 3 else -1)
+    return pg.Rect(round(x), round(y), width, height).clamp(FIELD)
+
+
+def rock_chunk(surface, x, y, r, light, dark):
+    corners = ((x-r, y-r//3), (x-r//2, y-r), (x+r//3, y-r),
+               (x+r, y-r//4), (x+r//2, y+r), (x-r//2, y+r//2))
+    pg.draw.polygon(surface, dark, corners)
+    pg.draw.lines(surface, light, False, corners[:4], max(1, r//4))
+
+
 def cave_in_mark(surface, event, tick, palette, teams):
-    left, top = (min(cell[i] for cell in event.cells)*CELL for i in (0, 1))
-    right, bottom = ((max(cell[i] for cell in event.cells)+1)*CELL for i in (0, 1))
-    amber = (255, 201, 117)
+    box = cave_in_bounds(event)
+    cx, cy = box.center
+    amber = (255, 199, 101)
+    chalk = (255, 231, 186)
     if event.fell_at is None:
         age = tick-event.warned_at
-        width, height = right-left, bottom-top
-        # A jagged seam plus falling grains identifies the exact danger zone.
-        points = [(left+width*i/5, top+height*(.30+.19*(i % 2))) for i in range(6)]
-        glow = mix(amber, (255, 239, 181), age/CAVE_WARNING)
-        pg.draw.lines(surface, INK, False, points, 5)
-        pg.draw.lines(surface, glow, False, points, 2)
-        for i in range(11):
-            x = left + (i*11+3) % width
-            y = top + (age*(1+i % 2)+i*5) % height
-            pg.draw.rect(surface, glow, (x, y, 2, 3 if i % 3 else 2))
-        for x, dx in ((left-3, 1), (right+3, -1)):
-            for y, dy in ((top-3, 1), (bottom+3, -1)):
-                pg.draw.line(surface, glow, (x, y), (x+6*dx, y), 2)
-                pg.draw.line(surface, glow, (x, y), (x, y+6*dy), 2)
+        progress = min(1, age/CAVE_WARNING)
+        halo = pg.Surface((box.w+22, box.h+22), pg.SRCALPHA)
+        pg.draw.rect(halo, (*amber, 50+round(75*progress)), (11, 11, box.w, box.h))
+        surface.blit(halo, (box.x-11, box.y-11))
+        glow = mix(amber, chalk, progress)
+        outline = box.inflate(8, 8)
+        pg.draw.rect(surface, INK, outline.inflate(4, 4), 3)
+        pg.draw.rect(surface, glow, outline, 2)
+        # Arrowheads mark the tunnel, not the nearest fort or clash.
+        for sign in (-1, 1):
+            x = cx + sign*(box.w//2+10)
+            points = ((x, cy), (x+sign*6, cy-4), (x+sign*6, cy+4))
+            pg.draw.polygon(surface, INK, points)
+            pg.draw.lines(surface, glow, False, (points[1], points[0], points[2]), 2)
+        crack = [(box.left+box.w*i/6, box.top+box.h*(.22+.21*(i % 2)))
+                 for i in range(7)]
+        pg.draw.lines(surface, INK, False, crack, 4)
+        pg.draw.lines(surface, chalk, False, crack, 2)
+        for i in range(15):
+            x = box.left + (i*11+3) % box.w
+            y = box.top-11 + (age*(1+i % 3)+i*5) % (box.h+11)
+            pg.draw.rect(surface, glow, (x, y, 2+i % 2, 3+i % 3))
         return
 
     age = tick-event.fell_at
-    if not 0 <= age < CAVE_DUST:
+    if not 0 <= age < CAVE_DUST+FPS//2:
         return
-    fade = 1-age/CAVE_DUST
-    if age < 5:
-        for x, y in event.cells:
-            pg.draw.rect(surface, mix(palette.rock, amber, .7-age*.11),
-                         (x*CELL, y*CELL, CELL, CELL))
-    cx, cy = (left+right)/2, (top+bottom)/2
-    for j in range(22):
-        x = cx + ((j*7) % 31-15)*(.55+age*.07)
-        y = cy + ((j*17) % 27-13)*(.52+age*.07)
-        size = max(2, round((2+j % 5)*fade))
-        pg.draw.rect(surface, mix(palette.rock, amber, .82*fade), (x, y, size, size))
+    fade = 1-age/(CAVE_DUST+FPS//2)
+    if age < 9:
+        radius = 9+age*3
+        pg.draw.circle(surface, mix(palette.floor, chalk, .92-age*.075),
+                       (cx, cy), radius, 3 if age < 5 else 2)
+    for j in range(28):
+        # Pixel clumps burst outward and settle; keep the initial impact localized.
+        travel = min(1, age/24)
+        dx, dy = (j*13) % 39-19, (j*19) % 31-15
+        xx, yy = cx+round(dx*(.48+1.75*travel)), cy+round(dy*(.42+1.35*travel))
+        size = max(1, round((3+j % 5)*fade))
+        pg.draw.rect(surface, mix(palette.rock, chalk, .75*fade), (xx, yy, size, size))
+    for i, (x, y) in enumerate(event.cells):
+        r = 5+i % 3
+        px, py = x*CELL+CELL//2, y*CELL+CELL//2
+        # Drop the larger chunks down into the blocked tiles, with a short bounce.
+        lift = max(0, 26-age*6) + (max(0, 9-abs(age-7)*3) if age >= 5 else 0)
+        if age < 15:
+            rock_chunk(surface, px, py-lift, r, mix(palette.edge, chalk, fade*.78), palette.shadow)
     for x, y, owner, _ in event.losses:
-        for dx, dy in ((-2, -1), (2, 0), (0, 2)):
-            px = x*CELL + dx*(1+age*.24)
-            py = y*CELL + dy*(1+age*.20)
+        px, py = round(x*CELL), round(y*CELL)
+        for dx, dy in ((-2, -1), (2, 0), (0, 2), (1, -2)):
+            xx, yy = px+round(dx*(1+age*.62)), py+round(dy*(1+age*.52))
             pg.draw.rect(surface, mix(palette.rock, teams[owner].color, fade),
-                         (px, py, max(1, round(4*fade)), max(1, round(3*fade))))
+                         (xx, yy, max(1, round(5*fade)), max(1, round(4*fade))))
+        if 6 <= age < FPS:
+            ink = mix(palette.rock, teams[owner].color, fade)
+            for sign in (-1, 1):
+                pg.draw.line(surface, ink, (px-3, py-3*sign), (px+3, py+3*sign), 2)
 
 
 HERO_GOLD = (255, 213, 114)
@@ -379,6 +438,12 @@ class Art:
         collapse = getattr(race, "cave_in", None)
         if collapse and collapse.fell_at is not None and not self.cave_in_painted:
             self._repaint_terrain(race, collapse.cells)
+            for i, (x, y) in enumerate(collapse.cells):
+                px, py = x*CELL+CELL//2, y*CELL+CELL//2
+                rock_chunk(self.terrain, px, py, 4, mix(self.palette.edge, (225, 184, 133), .4),
+                           self.palette.shadow)
+                if i % 2 == 0:
+                    pg.draw.rect(self.terrain, self.palette.edge, (px+2, py+3, 2, 1))
             self.cave_in_painted = True
         s.blit(self.terrain, FIELD)
         if tunnel:
@@ -510,3 +575,8 @@ class Art:
         if collapse:
             cave_in_mark(s, collapse, race.tick, self.palette, race.teams)
         s.set_clip(old_clip)
+        if collapse and show_deliveries:
+            view = cave_in_view(collapse, race.tick)
+            if view is not None:
+                enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)
+                s.blit(enlarged, FIELD)
