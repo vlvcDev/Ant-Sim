@@ -357,6 +357,8 @@ class Art:
             if isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not (ant.guard or ant.worker)):
                 pg.draw.polygon(s, INK, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
                 pg.draw.polygon(s, color, ((x, y-5), (x+5, y), (x, y+5), (x-5, y)))
+                if isinstance(ant, WarAnt) and 0 < ant.surge_until and race.tick <= ant.surge_until:
+                    pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
             else:
                 pg.draw.circle(s, INK, (x, y), 5)
                 pg.draw.circle(s, color, (x, y), 4)

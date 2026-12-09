@@ -5,8 +5,9 @@ import unittest
 from unittest.mock import patch
 
 from reel_art import trail_colors
-from reel_hybrid import ORE_PER_VEIN, SENSOR_TURN, VEINS, VEIN_SPACING, WORKERS, OreSiege
+from reel_hybrid import ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, WORKERS, OreSiege
 from reel_timing import FPS
+from reel_war import MAX_HP, RALLY_HOLD
 
 
 class OreSiegeTests(unittest.TestCase):
@@ -141,30 +142,78 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(match.warriors(0), 0)
         self.assertEqual(sum(match.ore_delivered), 0)
 
-    def test_last_fort_replaces_one_worker_per_interval_up_to_four(self):
+    def test_cap_gives_even_a_multi_fort_colony_only_one_worker_per_interval(self):
         match = OreSiege(89)
-        team = 0
-        workers = [a for a in match.ants if a.colony["id"] == team]
-        match.ants[:] = [a for a in match.ants if a not in workers[1:]]
-        for tick, expected in ((4*FPS-1, 1), (4*FPS, 2), (8*FPS, 3),
-                               (12*FPS, 4), (16*FPS, 4)):
+        match.forts[1].owner = 0
+        match.ants[:] = [a for a in match.ants if a.colony["id"] != 1]
+        for tick, extra in ((4*FPS-1, 0), (4*FPS, 1), (8*FPS, 2)):
             match.tick = tick
             match._spawn_reinforcements()
-            self.assertEqual(match.population(team), expected)
-            self.assertEqual(match.warriors(team), 0)
+            self.assertEqual([match.population(i) for i in range(4)],
+                             [16+extra, 0, 16+extra, 16+extra])
+            self.assertTrue(all(a.worker for a in match.ants))
         self.assertFalse(match.births)
         self.assertEqual(sum(match.ore_delivered), 0)
 
-    def test_two_forts_get_only_emergency_worker_and_eliminated_get_none(self):
+    def test_last_stand_heals_existing_fighters_and_doubles_hits_once(self):
         match = OreSiege(89)
-        match.forts[1].owner = 0
-        match.ants[:] = [a for a in match.ants if a.colony["id"] not in (0, 1)]
-        for tick in (4*FPS, 8*FPS):
-            match.tick = tick
-            match._spawn_reinforcements()
-            self.assertEqual(match.population(0), 1)
-            self.assertEqual(match.warriors(0), 0)
-            self.assertEqual(match.population(1), 0)
+        match._spawn(0, guard=False)
+        fighter = match.ants[-1]
+        fighter.hp = 1
+        for _ in range(2):
+            match._spawn(1, guard=False)
+        self.assertEqual(match._strike_damage(fighter), 1)
+        fort = match.forts[0]
+        fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD-1
+        match.tick = 100
+        match._last_stands()
+        self.assertFalse(match.last_stands)
+        fort.siege.ticks = RALLY_HOLD
+        before = tuple(match.ants)
+        match._last_stands()
+        self.assertEqual(tuple(match.ants), before)
+        self.assertEqual(match.last_stands, [(100, 0, 0, 1)])
+        self.assertEqual((fighter.hp, fighter.surge_until), (MAX_HP, 100+STAND_TICKS))
+        self.assertEqual(match._strike_damage(fighter), 2)
+        self.assertEqual(match._strike_damage(match.ants[-1]), 1)
+        match._spawn(0, guard=False)
+        self.assertEqual(match._strike_damage(match.ants[-1]), 1)
+        match.tick = 101+STAND_TICKS
+        self.assertEqual(match._strike_damage(fighter), 1)
+        match._last_stands()
+        self.assertEqual(len(match.last_stands), 1)
+
+    def test_empowered_warrior_actually_deals_two_damage(self):
+        match = OreSiege(89)
+        match._spawn(0, guard=False)
+        attacker = match.ants[-1]
+        match._spawn(1, guard=False)
+        defender = match.ants[-1]
+        attacker.x, attacker.y = match.forts[0].center
+        defender.x, defender.y = attacker.x+.3, attacker.y
+        match.tick = 11
+        defender.ready = 100
+        attacker.surge_until = 20
+        match._fight()
+        self.assertEqual(defender.hp, MAX_HP-2)
+
+    def test_last_stand_requires_one_site_and_a_two_to_one_deficit(self):
+        match = OreSiege(89)
+        match._spawn(0, guard=False)
+        match._spawn(1, guard=False)
+        fort = match.forts[0]
+        fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+        match.tick = 100
+        match._last_stands()
+        self.assertFalse(match.last_stands)
+        match._spawn(1, guard=False)
+        match.forts[4].owner = 0
+        match._last_stands()
+        self.assertFalse(match.last_stands)
+        match.forts[4].owner = 2
+        match.last_stand_enabled = False
+        match._last_stands()
+        self.assertFalse(match.last_stands)
 
     def test_experimental_forts_spawn_for_their_current_owners(self):
         match = OreSiege(89, fort_workers=True)

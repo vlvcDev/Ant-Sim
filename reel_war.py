@@ -77,6 +77,7 @@ class WarAnt:
     rally_target: int | None = None
     opening: OpeningOrder | None = None
     worker: bool = False
+    surge_until: int = 0
 
 
 @dataclass(frozen=True)
@@ -322,6 +323,9 @@ class War:
         ant.recoil_y *= .42
         return position
 
+    def _strike_damage(self, ant):
+        return 1
+
     def _fight(self):
         strikes = {}
         for ant in self.ants:
@@ -342,7 +346,7 @@ class War:
         # iteratively displaced positions.
         positions = {ant: (ant.x, ant.y) for ant in self.ants}
         for victim, attackers in strikes.items():
-            victim.hp -= len(attackers)
+            victim.hp -= sum(self._strike_damage(ant) for ant in attackers)
             victim.hit_at = self.tick
             x, y = positions[victim]
             attacker = attackers[-1]

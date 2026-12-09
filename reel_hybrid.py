@@ -9,11 +9,12 @@ import numpy as np
 
 from reel_layout import HEIGHT, WIDTH
 from reel_timing import FPS
-from reel_war import MIN_STARTING_ANTS, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
+from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 WORKERS = 16
-RECOVERY_CREW = 4
+STAND_SECONDS = 8
+STAND_TICKS = STAND_SECONDS * FPS
 WORKER_RESPAWN_TICKS = 4 * FPS
 VEINS = 12
 VEIN_SPACING = 5
@@ -44,10 +45,12 @@ class Forager(WarAnt):
 class OreSiege(War):
     ore_siege = True
 
-    def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False):
+    def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False, last_stand=True):
         self.fort_workers = fort_workers
         self.convert_survivors = convert_survivors
         self.conversions = []
+        self.last_stand_enabled = last_stand
+        self.last_stands = []
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
         # Reuse the cave and neutral camps, but open with no free warriors.
@@ -245,6 +248,7 @@ class OreSiege(War):
                 continue
             ant.colony = self.nests[victor]
             ant.guard, ant.garrison = False, None
+            ant.surge_until = 0
             ant.camp_target = ant.rally_target = ant.opening = None
             if ant.worker:
                 # Carried ore belongs to the worker, but its old route and
@@ -272,7 +276,6 @@ class OreSiege(War):
             if vein["restocks_at"] is not None and self.tick >= vein["restocks_at"]:
                 vein["value"], vein["restocks_at"] = vein["initial"], None
         workers = [a for a in self.ants if a.worker]
-        counts = Counter(a.colony["id"] for a in workers)
         for ant in workers:
             if ant.cargo:
                 index = self._home(ant)
@@ -301,10 +304,38 @@ class OreSiege(War):
                 if fort.owner is not None:
                     self._spawn_worker(fort.owner, i, phase=self.economy_rng.random()*2*pi)
             return
-        # A one-fort colony can rebuild a small mining crew. Larger colonies
-        # keep only the emergency replacement if every worker is gone.
+        # One worker per surviving colony. Owning extra sites doesn't
+        # multiply passive production; capture bonuses are separate.
         for team in self.leaders():
-            target = RECOVERY_CREW if self.fort_count(team) == 1 else 1
-            if counts[team] < target:
-                home = next(i for i, fort in enumerate(self.forts) if fort.owner == team)
-                self._spawn_worker(team, home, phase=self.economy_rng.random()*2*pi)
+            fort = next(i for i, site in enumerate(self.forts) if site.owner == team)
+            self._spawn_worker(team, fort, phase=self.economy_rng.random()*2*pi)
+
+    def _strike_damage(self, ant):
+        return 2 if 0 < ant.surge_until and self.tick <= ant.surge_until else 1
+
+    def _last_stands(self):
+        if not self.last_stand_enabled:
+            return
+        threatened = [(i, fort) for i, fort in enumerate(self.forts)
+                      if fort.owner is not None and fort.siege.owner is not None
+                      and fort.siege.ticks >= RALLY_HOLD]
+        if not threatened:
+            return
+        used = {team for _, team, _, _ in self.last_stands}
+        warriors = [ant for ant in self.ants if not ant.worker]
+        force = Counter(ant.colony["id"] for ant in warriors)
+        for i, fort in threatened:
+            team = fort.owner
+            count = force[team]
+            if (team in used or self.fort_count(team) != 1 or not count
+                    or force[fort.siege.owner] < 2*count):
+                continue
+            self.last_stands.append((self.tick, team, i, count))
+            used.add(team)
+            for ant in warriors:
+                if ant.colony["id"] != team:
+                    continue
+                if ant.hp < MAX_HP:
+                    ant.hp = MAX_HP
+                    ant.healed_at = self.tick
+                ant.surge_until = self.tick + STAND_TICKS

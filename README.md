@@ -204,18 +204,19 @@ Small neutral camps can be captured by warriors. Every camp capture or
 recapture immediately grants four unarmed workers to the new owner. Held
 camps count as forts for survival and ore delivery. A team loses only when
 it holds neither a starting fort nor a camp. There are no passive warrior
-spawns. Veins
-replenish after a short pause. Every four seconds, a one-fort colony below
-four workers gets one replacement worker. A colony holding multiple forts
-gets one emergency replacement only if it has no workers left. These
-respawns never produce warriors or award ore.
+spawns. Veins replenish after a short pause. Every four seconds, each living
+colony spawns one worker at a held site, regardless of how many sites it owns.
+If its last site is under siege by a colony with at least twice its living
+warriors, it can trigger Last Stand once per match. Existing warriors heal
+to full and deal double damage for eight seconds. No new warriors spawn and
+their orders do not change. Use `--no-last-stand` to disable the boost.
 If a seed takes more than 150 simulation seconds to resolve, the renderer
 rejects it instead of cutting off the match or naming an artificial winner.
 
 Use `--fort-workers` to try the experimental economy: every held fort spawns
 one worker every four simulation seconds, even when the colony is at full
 strength. A captured fort spawns for its current owner. Ore still funds
-every warrior. Leave the flag off for the standard worker recovery rule.
+every warrior. Leave the flag off for the standard one-worker-per-colony cap.
 
 Add `--convert-survivors` to try survivor conversion: losing the last held
 fort or camp flips every surviving worker and warrior to the captor.

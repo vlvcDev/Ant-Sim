@@ -30,7 +30,7 @@ class PaceProbe:
         falls = sum(mark.tick >= tick-5 for mark in war.capture_marks)
         if strikes + 2*falls >= 9:
             self._protect(tick, FPS//3, FPS//2)
-        if (any(events and events[-1][0] == tick for events in (war.taken, war.recruited))
+        if (any(events and events[-1][0] == tick for events in (war.taken, war.recruited, getattr(war, "last_stands", ())))
                 or any(events and events[-1].tick == tick
                        for events in (war.rallies, war.siege_cues))
                 or tick == OVERTIME_TICK + 1):

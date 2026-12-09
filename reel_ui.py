@@ -172,6 +172,10 @@ class ReelUI:
             tick, victor, _, workers, warriors = war.conversions[-1]
             team = war.teams[victor]
             events.append((tick, f"{workers+warriors} ants join {team.callsign}", team.color))
+        if hybrid and war.last_stands:
+            tick, owner, _, _ = war.last_stands[-1]
+            team = war.teams[owner]
+            events.append((tick, f"{team.callsign}: LAST STAND", team.color))
         if events:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:
