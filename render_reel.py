@@ -25,6 +25,7 @@ from reel_layout import LAYOUTS
 from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, starting_worker_count
 from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
+from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
 from reel_ui import ReelUI
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
 from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
@@ -34,19 +35,21 @@ from reel_war_pace import PaceProbe, full_match_frames, playback_ticks
 RATE = 44_100
 
 
-def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=()):
+def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(), event_ticks=()):
     """A simple original arcade pulse; no samples or licensed tracks."""
     match = duration - INTRO - REVEAL
     finish = INTRO + match
     mix = np.zeros(duration * RATE, dtype=np.float32)
 
-    def note(at, pitch, seconds, volume, harmonic=0.0, slide=0):
-        start = int(at * RATE)
-        count = min(int(RATE * seconds), len(mix) - start)
+    def note(at, pitch, seconds, volume, harmonic=0.0, slide=0, *, bus=mix):
+        start = round(at * RATE)
+        count = min(int(RATE * seconds), len(bus) - start)
+        if count <= 0:
+            return
         t = np.arange(count, dtype=np.float32) / RATE
         phase = 2 * np.pi * (pitch * t + slide * t * t / 2)
         amp = np.minimum(t / .009, 1) * np.exp(-4.5 * t / seconds)
-        mix[start:start + count] += volume * amp * (np.sin(phase) + harmonic * np.sin(2 * phase))
+        bus[start:start + count] += volume * amp * (np.sin(phase) + harmonic * np.sin(2 * phase))
 
     for at, freq in [(0.12, 440), (1.04, 523.25), (2.04, 659.25)]:
         note(at, freq, .19, .13, .25)
@@ -62,34 +65,31 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
             note(at, 122, .10, .107, slide=-650)
         if step % 4 == 2:
             note(at, 3200, .028, .025, .1, slide=-6500)
-    # A fight step occurs before rendering its frame, so tick 1 is
-    # the first frame after the opener. Mix a single cue per kind per frame.
-    cues = {(cue.tick, cue.kind) for cue in siege_cues} | set(tunnel_ticks)
-    for tick, kind in sorted(cues):
-        at = INTRO + (tick - 1) / FPS
-        if kind == "warning":
-            note(at, 145, .16, .20, .60, slide=-290)
-        elif kind == "save":
-            note(at, 1480, .10, .24, .45, slide=-10300)
-            note(at, 235, .13, .14, slide=-850)
-        elif kind == "crack":
-            note(at, 690, .12, .10, .72, slide=-3200)
-            note(at + .27, 570, .15, .10, .67, slide=-2200)
-        elif kind == "ceiling-crack":
-            note(at, 78, .62, .16, .65, slide=-22)
-            note(at + .08, 680, .18, .19, .55, slide=-1800)
-            note(at + .35, 995, .20, .22, .69, slide=-2400)
-        elif kind == "collapse":
-            note(at, 100, .58, .43, .55, slide=-95)
-            note(at, 515, .24, .21, .86, slide=-1250)
-            note(at + .10, 315, .28, .15, .78, slide=-620)
-            note(at + .22, 147, .36, .14, .59, slide=-205)
-        elif kind == "breach":
-            note(at, 145, .28, .22, .60, slide=-410)
-            note(at, 760, .18, .15, .74, slide=-3700)
     for i, p in enumerate([440, 554.37, 659.25, 880]):
         note(finish + i * .12, p, .7, .115, .22)
         note(finish + .7 + i * .12, p, .47, .034, .13)
+    # Tick 1 is the first frame after the opener. Keep music and impacts
+    # separate so simultaneous events remain audible without hard clipping.
+    cues = {(cue.tick, cue.kind) for cue in siege_cues} | set(tunnel_ticks) | set(event_ticks)
+    if cues:
+        effects = np.zeros_like(mix)
+        duck = np.ones_like(mix)
+        for tick, kind in sorted(cues):
+            voices = CUE_VOICES.get(kind)
+            if not voices or not 1 <= tick <= match*FPS:
+                continue
+            at = INTRO + (tick-1)/FPS
+            for delay, pitch, seconds, volume, harmonic, slide in voices:
+                note(at+delay, pitch, seconds, volume, harmonic, slide, bus=effects)
+            if kind in FEATURED_CUES:
+                start = round(at*RATE)
+                size = min(round(.48*RATE), len(mix)-start)
+                t = np.arange(size, dtype=np.float32) / RATE
+                dip = .36*np.minimum(t/.015, 1)*np.maximum(0, 1-t/.48)
+                window = duck[start:start+size]
+                np.minimum(window, 1-dip, out=window)
+        mix *= duck
+        mix += .78*np.tanh(effects/.78)
     with wave.open(str(path), "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
@@ -98,7 +98,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 
 
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
-                     tunnel_ticks=None, playback=None, closeups=None, fortress_layout="auto", hybrid=False,
+                     tunnel_ticks=None, event_ticks=None, playback=None, closeups=None, fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
@@ -124,10 +124,13 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         tunnel_ticks.append((collapse.warned_at, "ceiling-crack"))
         if collapse.fell_at is not None:
             tunnel_ticks.append((collapse.fell_at, "collapse"))
+    if event_ticks is not None:
+        event_ticks.extend(battle_sound_cues(trial))
     total_frames = full_match_frames(trial.tick)
     if closeups is not None:
         closeups.extend(event_closeups(trial))
     if playback is not None:
+        probe.protected.update(tick for tick, _ in event_ticks or ())
         for shot in closeups or ():
             probe.protected.update(range(shot.tick, shot.tick+shot.duration))
         # Keep the wide breather in the edit, not just in simulation time.
@@ -182,11 +185,12 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
-    siege_cues, tunnel_ticks, closeups = [], [], []
+    siege_cues, tunnel_ticks, event_ticks, closeups = [], [], [], []
     playback = [] if war and not realtime else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
-                                 tunnel_ticks=tunnel_ticks, playback=playback, closeups=closeups,
+                                 tunnel_ticks=tunnel_ticks, event_ticks=event_ticks,
+                                 playback=playback, closeups=closeups,
                                  fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
@@ -199,10 +203,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                 retime.setdefault(tick, i)
             siege_cues = [replace(cue, tick=retime[cue.tick]) for cue in siege_cues]
             tunnel_ticks = [(retime[tick], kind) for tick, kind in tunnel_ticks]
+            event_ticks = [(retime[tick], kind) for tick, kind in event_ticks]
             match = len(playback) // FPS
         duration = INTRO + match + REVEAL
     else:
         match = match_seconds(duration)
+        if not silent:
+            event_ticks = ore_sound_cues(Race(seed, layout), match*FPS)
     pg.init()
     pg.display.set_mode((1, 1))
     try:
@@ -226,7 +233,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                    f"{SIZE[0]}x{SIZE[1]}", "-framerate", str(FPS), "-i", "pipe:0"]
             if not silent:
                 audio = Path(scratch, "score.wav")
-                soundtrack(audio, duration, siege_cues=siege_cues, tunnel_ticks=tunnel_ticks)
+                soundtrack(audio, duration, siege_cues=siege_cues, tunnel_ticks=tunnel_ticks,
+                           event_ticks=event_ticks)
                 cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "128k"]
             cmd += ["-vf", "scale=1080:1920:flags=neighbor", "-c:v", "libx264",
                     "-threads", "3", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",

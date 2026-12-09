@@ -269,3 +269,11 @@ between them. The cave-in keeps its existing shot. A Hero arrival or
 Last Stand gets a four-and-a-half-second shot when it fits; other events
 stay wide. The camera can follow a moving Hero after the arrival, while
 the scoreboard stays fixed.
+
+Major events have their own original synth cues in the exported audio:
+Hero arrival, fall and fade; Last Stand; truce beginning and ending;
+cave and tunnel events; camp and fort captures; and colony eliminations.
+Ore races also cue lead changes, raids, and captured rivals. The sounds
+follow the edited match frames even when quiet travel speeds up. Ordinary
+hits and ore deliveries do not compete with the music. Use `--silent`
+for a reel without music or event sounds.
