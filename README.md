@@ -273,7 +273,10 @@ Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or
 Last Stand gets a four-and-a-half-second shot when it fits; other events
 stay wide. The camera can follow a moving Hero after the arrival, while
-the scoreboard stays fixed.
+the scoreboard stays fixed. In Ore Siege, workers and warriors keep their
+simple silhouettes in wide shots and switch to segmented, six-legged sprites
+once the camera reaches 1.8× magnification. Ore markers and the Hero's gold
+silhouette remain visible at both scales.
 
 Major events have their own original synth cues in the exported audio:
 Hero arrival, fall and fade; Last Stand; truce beginning and ending;

@@ -8,6 +8,7 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
+from reel_ant_sprites import draw_segmented_ant
 from reel_event_camera import follow_center
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
@@ -30,6 +31,7 @@ WHITE = (243, 246, 255)
 MUTED = (152, 174, 205)
 ORE = (102, 247, 174)
 ORE_LIGHT = (226, 255, 208)
+SEGMENTED_MIN_ZOOM = 1.8
 
 
 def mix(a, b, amount):
@@ -460,12 +462,28 @@ class Art:
             self.camera_center = follow_center(self.camera_center, target)
         return self.camera_center
 
+    def _camera_view(self, race, collapse, closeup, show_deliveries):
+        view = None
+        if show_deliveries:
+            if collapse:
+                view = cave_in_view(collapse, race.tick)
+            if view is None and closeup and closeup.kind != "cave-in":
+                zoom = closeup.zoom_at(race.tick)
+                if zoom is not None and zoom > 1:
+                    x, y = (coord*CELL for coord in self._closeup_center(race, closeup))
+                    width, height = (round(n/zoom) for n in FIELD.size)
+                    view = pg.Rect(round(x-width*.50), round(y-height*.57), width, height).clamp(FIELD)
+        return view
+
     def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None):
         tunnel = race.tunnel if race.layout == "war" else None
         if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
             self._repaint_terrain(race, tunnel.rock)
             self.tunnel_painted = True
         collapse = getattr(race, "cave_in", None)
+        view = self._camera_view(race, collapse, closeup, show_deliveries)
+        segmented = (getattr(race, "ore_siege", False) and view is not None
+                     and FIELD.width >= SEGMENTED_MIN_ZOOM * view.width)
         if collapse and collapse.fell_at is not None and not self.cave_in_painted:
             self._repaint_terrain(race, collapse.cells)
             for i, (x, y) in enumerate(collapse.cells):
@@ -555,7 +573,7 @@ class Art:
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
                     break
                 hero_impact(s, position, race.tick-tick, race.teams[owner].color)
-        # One simple silhouette per ant. A bright center means it is carrying ore.
+        # Wide shots use simple silhouettes. The ore marker stays visible in both styles.
         for ant in race.ants:
             x, y = FIELD.x + int(ant.x * CELL), FIELD.y + int(ant.y * CELL)
             color = ant.colony["color"]
@@ -565,6 +583,10 @@ class Art:
                 pg.draw.polygon(s, color, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
                 pg.draw.rect(s, INK, (x-11, y-16, 22, 4))
                 pg.draw.rect(s, ORE_LIGHT, (x-10, y-15, round(20*ant.hp/ant.max_hp), 2))
+            elif segmented:
+                draw_segmented_ant(s, x, y, ant, race.tick)
+                if not ant.worker and 0 < ant.surge_until and race.tick <= ant.surge_until:
+                    pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
             elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not (ant.guard or ant.worker)):
                 pg.draw.polygon(s, INK, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
                 pg.draw.polygon(s, color, ((x, y-5), (x+5, y), (x, y+5), (x-5, y)))
@@ -610,16 +632,6 @@ class Art:
         if collapse:
             cave_in_mark(s, collapse, race.tick, self.palette, race.teams)
         s.set_clip(old_clip)
-        view = None
-        if show_deliveries:
-            if collapse:
-                view = cave_in_view(collapse, race.tick)
-            if view is None and closeup and closeup.kind != "cave-in":
-                zoom = closeup.zoom_at(race.tick)
-                if zoom is not None and zoom > 1:
-                    x, y = (coord*CELL for coord in self._closeup_center(race, closeup))
-                    width, height = (round(n/zoom) for n in FIELD.size)
-                    view = pg.Rect(round(x-width*.50), round(y-height*.57), width, height).clamp(FIELD)
         if view is not None:
             enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)
             s.blit(enlarged, FIELD)
