@@ -32,7 +32,7 @@ class SiegeEffectTests(unittest.TestCase):
         floor = (24, 20, 35)
         death = (100, 2, 2, 0)
         # A pixel outside the permanent splat but inside the first burst.
-        point = (14, 17)
+        point = (14, 16)
         s.fill(floor)
         ground_splats(s, [death], 100, teams, 10)
         self.assertGreater(s.get_at(point)[0], 180)

@@ -112,7 +112,8 @@ def nest_icon(s, x, y, color, k=3):
     pg.draw.rect(s, WHITE, (x + 3 * k, y + k, 2 * k, k))
 
 
-def capture_flash(surface, mark, age, teams, *, marker_frames=CAPTURE_FLASH):
+def capture_flash(surface, mark, age, teams, *, marker_frames=CAPTURE_FLASH,
+                  show_impact=True):
     """A quick contact spark, then a longer marker in the defeated ant's color."""
     ax, ay = (int(n * CELL) for n in mark.striker)
     x, y = (int(n * CELL) for n in mark.victim)
@@ -120,7 +121,7 @@ def capture_flash(surface, mark, age, teams, *, marker_frames=CAPTURE_FLASH):
     ay, y = ay + FIELD.y, y + FIELD.y
     victim = teams[mark.victim_team].color
     attacker = teams[mark.attacker_team].color
-    if age < 8:
+    if show_impact and age < 8:
         pg.draw.line(surface, INK, (ax, ay), (x, y), 7)
         pg.draw.line(surface, mix(attacker, WHITE, .55), (ax, ay), (x, y), 3)
         r = 9 + age
@@ -289,7 +290,7 @@ def rock_chunk(surface, x, y, r, light, dark):
     pg.draw.lines(surface, light, False, corners[:4], max(1, r//4))
 
 
-def cave_in_mark(surface, event, tick, palette, teams):
+def cave_in_mark(surface, event, tick, palette):
     box = cave_in_bounds(event)
     cx, cy = box.center
     amber = (255, 199, 101)
@@ -345,12 +346,6 @@ def cave_in_mark(surface, event, tick, palette, teams):
         lift = max(0, 26-age*6) + (max(0, 9-abs(age-7)*3) if age >= 5 else 0)
         if age < 15:
             rock_chunk(surface, px, py-lift, r, mix(palette.edge, chalk, fade*.78), palette.shadow)
-    for x, y, owner, _ in event.losses:
-        px, py = round(x*CELL), round(y*CELL)
-        for dx, dy in ((-2, -1), (2, 0), (0, 2), (1, -2)):
-            xx, yy = px+round(dx*(1+age*.62)), py+round(dy*(1+age*.52))
-            pg.draw.rect(surface, mix(palette.rock, teams[owner].color, fade),
-                         (xx, yy, max(1, round(5*fade)), max(1, round(4*fade))))
 
 
 def cave_in_defeats(surface, event, tick, palette, teams):
@@ -588,7 +583,7 @@ class Art:
             marker_frames = DEFEAT_X_FRAMES if siege else CAPTURE_FLASH
             for mark in race.capture_marks:
                 capture_flash(s, mark, race.tick - mark.tick, race.teams,
-                              marker_frames=marker_frames)
+                              marker_frames=marker_frames, show_impact=not siege)
         if collapse:
             cave_in_defeats(s, collapse, race.tick, self.palette, race.teams)
         if getattr(race, "ore_siege", False):
@@ -634,8 +629,9 @@ class Art:
                 hero_burst(s, position, race.tick-tick, race.teams[owner].color)
         if show_deliveries:
             if war:
-                for mark in race.hit_marks:
-                    strike_flash(s, mark, race.tick - mark.tick, race.teams)
+                if not siege:
+                    for mark in race.hit_marks:
+                        strike_flash(s, mark, race.tick - mark.tick, race.teams)
                 for ant in race.ants:
                     if ant.hero_until:
                         continue
@@ -653,7 +649,7 @@ class Art:
                 panel(s, (x - 24, y, 48, 29), color, INK, radius=6)
                 text(s, f"+{deliveries}", x, y + 2, 20, WHITE, "mono", "center")
         if collapse:
-            cave_in_mark(s, collapse, race.tick, self.palette, race.teams)
+            cave_in_mark(s, collapse, race.tick, self.palette)
         s.set_clip(old_clip)
         if view is not None:
             enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)

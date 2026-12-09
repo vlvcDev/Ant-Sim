@@ -7,14 +7,14 @@ from reel_timing import FPS
 
 SPLAT_FRAMES = FPS
 DEFEAT_X_FRAMES = 14
-DEFEAT_BURST_FRAMES = 10
+DEFEAT_BURST_FRAMES = 3*FPS//4
 ORE_STREAK_FRAMES = 7
 ORE_FLASH_FRAMES = 13
 FORT_RIPPLE_FRAMES = 20
 # Four little marks are left behind after the initial burst.
 _SPLAT = ((0, 0, 3, 2), (-3, -1, 2, 2), (3, 1, 2, 1), (1, -3, 1, 2))
-_BURST = ((-9, -4, 3, 2), (6, -8, 2, 3), (9, 3, 3, 2),
-          (2, 9, 2, 3), (-6, 6, 3, 2))
+# The same chunky four-way scatter used for cave-in casualties.
+_DEBRIS = ((-2, -1), (2, 0), (0, 2), (1, -2))
 
 
 def blend(a, b, weight):
@@ -44,12 +44,12 @@ def ground_splats(surface, deaths, tick, teams, cell):
         for dx, dy, w, h in _SPLAT:
             dab(cx+side*dx, cy+dy, w, h, strength, color)
         if age < DEFEAT_BURST_FRAMES:
-            progress = age/DEFEAT_BURST_FRAMES
-            reach = .67 + .72*progress
-            glow = blend(color, (250, 247, 230), .32*(1-progress))
-            for dx, dy, w, h in _BURST:
-                dab(cx+round(side*dx*reach), cy+round(dy*reach), w, h,
-                    .90*(1-progress), glow)
+            fade = 1-age/DEFEAT_BURST_FRAMES
+            w, h = max(1, round(5*fade)), max(1, round(4*fade))
+            for dx, dy in _DEBRIS:
+                left = cx+round(side*dx*(2+.62*age))-w//2
+                top = cy+round(dy*(2+.52*age))-h//2
+                dab(left, top, w, h, .96*fade, color)
     for point, (strength, tint) in pixels.items():
         surface.set_at(point, blend(surface.get_at(point)[:3], tint, strength))
 

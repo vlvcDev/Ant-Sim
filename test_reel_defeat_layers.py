@@ -8,6 +8,7 @@ from reel_art import Art, CELL, SIZE
 from reel_cave_in import CaveIn
 from reel_hybrid import OreSiege
 from reel_race import Capture
+from reel_war import Hit
 
 
 class DefeatLayerTests(unittest.TestCase):
@@ -45,6 +46,16 @@ class DefeatLayerTests(unittest.TestCase):
             Capture(90, (22, 50), (self.ant.x, self.ant.y), 0, 1))
         self.assertNotEqual(no_mark, self.render_pixel())
         self.assert_mark_under_survivor()
+
+    def test_siege_hides_hit_flashes_but_preserves_colored_defeat_mark(self):
+        self.match.hit_marks.append(Hit(self.match.tick, (22, 50), (23, 50), 0))
+        self.match.capture_marks.append(
+            Capture(self.match.tick, (22, 50), (self.ant.x, self.ant.y), 0, 1))
+        with patch("reel_art.strike_flash") as hit, patch("reel_art.capture_flash") as defeat:
+            self.render_pixel()
+        hit.assert_not_called()
+        defeat.assert_called_once()
+        self.assertFalse(defeat.call_args.kwargs["show_impact"])
 
     def test_cave_in_x_is_also_below_a_survivor(self):
         # Isolate the death marker from the separately drawn flying rubble.
