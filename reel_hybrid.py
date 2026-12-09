@@ -10,6 +10,7 @@ import numpy as np
 from reel_cave_in import (CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, OPENING, POLL,
                           WARNING, busy_span, junctions, large_roll, spans)
 from reel_layout import HEIGHT, WIDTH
+from reel_roster import siege_names
 from reel_timing import FPS
 from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
@@ -108,6 +109,7 @@ class OreSiege(War):
         self.first_territory_hits = {}
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
+        self.teams = siege_names(seed, self.teams)
         # Reuse the cave and neutral camps, but open with no free warriors.
         self.ants.clear()
         self.economy_rng = Random(f"ant-arena/ore-siege/v1/{seed}")

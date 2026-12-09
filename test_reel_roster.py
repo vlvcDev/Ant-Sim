@@ -6,10 +6,12 @@ import unittest
 from unittest.mock import patch
 
 from reel_race import Race
+from reel_hybrid import OreSiege
+from reel_war import War
 from reel_roster import (
     FORMAL_ENDINGS, GIVEN_PREFIXES, HOUSE_ENDINGS, HOUSE_PREFIXES,
     PALETTE_COMBOS, WRY_ENDINGS,
-    Team, hue_distance, make_roster,
+    CAVE_PREFIXES, CAVE_TAILS, MEME_ENDINGS, Team, hue_distance, make_roster, siege_names,
 )
 from reel_ui import ATLAS
 
@@ -65,6 +67,44 @@ class RosterTests(unittest.TestCase):
                   for seed in range(100)
                   for _, middle, postfix in (t.parts for t in make_roster(seed))}
         self.assertEqual(shapes, {("", False), ("", True), (" ", True)})
+
+    def test_ore_siege_names_keep_two_tones_and_short_unique_callsigns(self):
+        sampled = set()
+        for seed in range(512):
+            old = make_roster(seed)
+            teams = siege_names(seed, old)
+            self.assertEqual(teams, siege_names(seed, old))
+            self.assertEqual([t.color for t in teams], [t.color for t in old])
+            self.assertEqual(len({t.callsign for t in teams}), 4)
+            tags = [t.parts[1:] for t in teams if t.wry]
+            self.assertEqual(len(set(tags)), 2)
+            self.assertTrue(all(tag in MEME_ENDINGS for tag in tags))
+            self.assertTrue(any(t.name == t.callsign for t in teams))
+            self.assertTrue(any(not t.wry and t.parts[1:] in CAVE_TAILS for t in teams))
+            self.assertTrue(all(t.callsign in CAVE_PREFIXES and len(t.callsign) <= 6
+                                and set(t.callsign.upper()) <= ATLAS.keys() for t in teams))
+            sampled.update(t.callsign for t in teams)
+        self.assertTrue({"Kank", "Gorp"} <= sampled)
+
+    def test_ore_siege_renaming_is_cosmetic_and_leaves_other_modes_alone(self):
+        seed = 60
+        a = OreSiege(seed)
+        with patch("reel_hybrid.siege_names", side_effect=lambda _, teams: teams):
+            b = OreSiege(seed)
+        self.assertNotEqual(a.teams, b.teams)
+        self.assertEqual(Race(seed).teams, b.teams)
+        self.assertEqual(War(seed).teams, b.teams)
+        for _ in range(240):
+            a.step()
+            b.step()
+        self.assertEqual(a.centers, b.centers)
+        self.assertEqual(a.cave, b.cave)
+        self.assertEqual(a.births, b.births)
+        self.assertEqual(a.scores, b.scores)
+        self.assertEqual([(ant.x,ant.y,ant.hp) for ant in a.ants],
+                         [(ant.x,ant.y,ant.hp) for ant in b.ants])
+        self.assertEqual(a.rng.getstate(), b.rng.getstate())
+        self.assertEqual(a.economy_rng.getstate(), b.economy_rng.getstate())
 
     def test_cosmetics_do_not_advance_match_rng(self):
         before = random.getstate()

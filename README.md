@@ -71,11 +71,12 @@ SVGs in `assets/ore/`: quartz spires, banded amber, rose crystal fans, and
 jade shelves. Outer pieces disappear first as the ore runs out. Their color
 and shape are cosmetic. The last four seconds show the result.
 
-Each seed rolls a four-team palette and a roster inspired by history and
-fantasy, with one or two dry epithets in the lineup. Names join a prefix,
-an optional space, and an optional postfix: `Isolde`, `Thornwatch`, or
-`Osric the Unready`. The opener shows full names; the scoreboard uses the
-unique prefix as each ant's callsign.
+Each seed rolls a four-team palette and roster. Ore Siege uses short
+caveman-style callsigns and a mix of plain names, cave nicknames, and
+internet jokes: think `Kank`, `Gorpjaw`, or `Krag Oremaxxing`. Ant War and
+Resource Battle keep their history-and-fantasy rosters. Names still join a
+prefix, an optional space, and an optional postfix. The opener shows full
+names; the scoreboard uses the unique prefix as each ant's callsign.
 
 The four opener portraits in `assets/portraits/` are editable SVGs. The renderer swaps
 their base, shadow, and highlight colors to match the roster, then rasterizes

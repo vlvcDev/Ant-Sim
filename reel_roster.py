@@ -85,3 +85,35 @@ def make_roster(seed):
             prefix, ending = next(given), next(formal_endings)
         roster.append(Team((prefix, *ending), color, index in wry_slots))
     return tuple(roster)
+
+
+# Ore Siege has its own tone: small cave noises and internet jokes, not houses
+# and titles. Keep the short prefix readable in the HUD and bitmap win stamp.
+CAVE_PREFIXES = (
+    "Kank", "Gorp", "Murg", "Brog", "Grunk", "Drok", "Krag", "Klonk",
+    "Gronk", "Ronk", "Bunk", "Grom", "Bork", "Krunk", "Zonk", "Nurg",
+    "Thok", "Bram", "Glorp", "Chonk", "Gak", "Ogg", "Bogg", "Drum",
+)
+CAVE_TAILS = (
+    ("", "jaw"), ("", "rock"), ("", "muck"), ("", "bit"), ("", "grub"),
+    (" ", "No Rock"), (" ", "Eat Dirt"), (" ", "Big Stick"), (" ", "Rock Good"),
+)
+MEME_ENDINGS = (
+    (" ", "Oremaxxing"), (" ", "Aura Debt"), (" ", "Locked In"),
+    (" ", "Got Nerfed"), ("", ".exe"), (" ", "Is Cooked"), (" ", "Has Lag"),
+    (" ", "in 4K"), (" ", "Side Quest"), (" ", "Low Ping"), (" ", "Final Boss"),
+    (" ", "No Thoughts"), (" ", "On Cooldown"), (" ", "Unbothered"),
+    (" ", "Touch Grass"), (" ", "Needs Loot"), (" ", "Mic Muted"),
+    (" ", "Two Rocks"), (" ", "Nonchalant"),
+)
+
+
+def siege_names(seed, teams):
+    """Reskin the finished roster without changing colors or battle rolls."""
+    rng = Random(f"ant-arena/ore-siege/names/v1/{seed}")
+    prefixes = rng.sample(CAVE_PREFIXES, len(teams))
+    endings = [("", "", False), (*rng.choice(CAVE_TAILS), False),
+               *((middle, postfix, True) for middle, postfix in rng.sample(MEME_ENDINGS, 2))]
+    rng.shuffle(endings)
+    return tuple(Team((prefix, middle, postfix), team.color, wry)
+                 for team, prefix, (middle, postfix, wry) in zip(teams, prefixes, endings, strict=True))
