@@ -13,7 +13,8 @@ WALL_LIGHT = {
     "glacier": (125, 201, 227),
     "ember": (236, 147, 92),
 }
-GLINT_FRAMES = 8
+GLINT_LEVELS = (.24, .48, .72, .9, 1, 1, 1, 1, .94, .82, .68, .54, .39, .25, .12)
+GLINT_FRAMES = len(GLINT_LEVELS)
 GLINT_INTERVAL = 42
 GLINT_START = FPS//2
 

@@ -9,6 +9,8 @@ from xml.etree import ElementTree as ET
 
 import pygame as pg
 
+from reel_atmosphere import GLINT_FRAMES, GLINT_LEVELS
+
 MINERALS = ("quartz", "amber", "rose", "jade")
 ORE_DIR = Path(__file__).resolve().parent / "assets" / "ore"
 SHARD_STAGES = 6
@@ -58,6 +60,24 @@ def _deposit_sprite(mineral_index, variant, count, footprint):
     return pg.transform.flip(image, True, False) if variant % 2 else image
 
 
+@lru_cache(maxsize=256)
+def _facet_sparkle(color, age):
+    """A small pixel-art star with a readable peak, even in the wide view."""
+    strength = GLINT_LEVELS[age]
+    radius = 7
+    star = pg.Surface((2*radius+1, 2*radius+1), pg.SRCALPHA)
+    x, y = radius, radius
+    height = 3+round(3*strength)
+    width = 2+round(2*strength)
+    arms = tuple(round(v+(255-v)*.58) for v in color)
+    core = tuple(round(v+(255-v)*.94) for v in color)
+    pg.draw.polygon(star, (*arms, round(strength*225)),
+                    ((x,y-height), (x+1,y-2), (x+width,y), (x+1,y+1),
+                     (x,y+height-1), (x-1,y+1), (x-width,y), (x-1,y-2)))
+    pg.draw.rect(star, (*core, round(strength*255)), (x-1,y-1,3,3))
+    return star
+
+
 def draw_site(canvas, deposit, center, cell, style, *, glint_age=None):
     count = shard_count(deposit["value"], deposit["initial"])
     if not count:
@@ -69,19 +89,13 @@ def draw_site(canvas, deposit, center, cell, style, *, glint_age=None):
     # Align the cluster's base with the deposit and let the crystals rise above it.
     left, top = cx - footprint // 2, cy - footprint * 5 // 8
     canvas.blit(sprite, (left, top))
-    if glint_age is None:
+    if glint_age is None or not 0 <= glint_age < GLINT_FRAMES:
         return
     fx, fy = _FACETS[index]
     sx, sy = int(fx*footprint/80), int(fy*footprint/80)
-    direction = -1 if variant % 2 else 1
-    if direction == -1:
+    if variant % 2:
         sx = footprint-1-sx
-    strength = (.32, .65, .95, 1, .8, .55, .32, .15)[glint_age]
-    for dx, dy, weight in ((0,0,1), (-direction,0,.52), (0,1,.36)):
-        px, py = sx+dx, sy+dy
-        if sprite.get_at((px,py)).a < 240 or not canvas.get_clip().collidepoint(left+px,top+py):
-            continue
-        point = (left+px,top+py)
-        rgb = canvas.get_at(point)[:3]
-        lit = tuple(round(v+(255-v)*strength*weight) for v in rgb)
-        canvas.set_at(point, lit)
+    facet = sprite.get_at((sx, sy))
+    if facet.a >= 240:
+        art = _facet_sparkle(facet[:3], glint_age)
+        canvas.blit(art, art.get_rect(center=(left+sx,top+sy)))
