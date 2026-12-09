@@ -13,6 +13,8 @@ from reel_event_camera import follow_center
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
+from reel_siege_fx import (DEFEAT_X_FRAMES, ORE_FLASH_FRAMES, fort_ripple,
+                            ground_splats, ore_flash, recent_transfers)
 from reel_timing import FPS
 from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
@@ -110,7 +112,7 @@ def nest_icon(s, x, y, color, k=3):
     pg.draw.rect(s, WHITE, (x + 3 * k, y + k, 2 * k, k))
 
 
-def capture_flash(surface, mark, age, teams):
+def capture_flash(surface, mark, age, teams, *, marker_frames=CAPTURE_FLASH):
     """A quick contact spark, then a longer marker in the defeated ant's color."""
     ax, ay = (int(n * CELL) for n in mark.striker)
     x, y = (int(n * CELL) for n in mark.victim)
@@ -125,7 +127,9 @@ def capture_flash(surface, mark, age, teams):
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             pg.draw.line(surface, WHITE, (x + dx * r, y + dy * r),
                          (x + dx * (r + 4), y + dy * (r + 4)), 3)
-    fade = min(1, (CAPTURE_FLASH - age) / 12)
+    if age >= marker_frames:
+        return
+    fade = min(1, (marker_frames - age) / 12)
     ink = mix(INK, victim, fade)
     for dx, dy in ((1, 1), (1, -1)):
         a, b = (x - dx * 5, y - dy * 5), (x + dx * 5, y + dy * 5)
@@ -353,7 +357,7 @@ def cave_in_defeats(surface, event, tick, palette, teams):
     if event.fell_at is None:
         return
     age = tick-event.fell_at
-    if not 6 <= age < FPS:
+    if not 6 <= age < DEFEAT_X_FRAMES:
         return
     fade = 1-age/(CAVE_DUST+FPS//2)
     for x, y, owner, _ in event.losses:
@@ -475,6 +479,19 @@ class Art:
                     view = pg.Rect(round(x-width*.50), round(y-height*.57), width, height).clamp(FIELD)
         return view
 
+    def _siege_effects(self, s, race, collapse):
+        deaths = [(mark.tick, *mark.victim, mark.victim_team) for mark in race.capture_marks]
+        if collapse and collapse.fell_at is not None and race.tick-collapse.fell_at < FPS:
+            deaths.extend((collapse.fell_at, x, y, owner) for x, y, owner, _ in collapse.losses)
+        ground_splats(s, deaths, race.tick, race.teams, CELL)
+        for index, (when, team) in recent_transfers(race.taken, race.recruited, race.tick).items():
+            fort_ripple(s, race.forts[index], race.tick-when, race.teams[team].color, CELL)
+        for when, index, team, position in reversed(race.ore_flashes):
+            if race.tick-when >= ORE_FLASH_FRAMES:
+                break
+            ore_flash(s, position, race.forts[index].center,
+                      race.tick-when, race.teams[team].color, CELL)
+
     def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None):
         tunnel = race.tunnel if race.layout == "war" else None
         if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
@@ -482,7 +499,8 @@ class Art:
             self.tunnel_painted = True
         collapse = getattr(race, "cave_in", None)
         view = self._camera_view(race, collapse, closeup, show_deliveries)
-        segmented = (getattr(race, "ore_siege", False) and view is not None
+        siege = getattr(race, "ore_siege", False)
+        segmented = (siege and view is not None
                      and FIELD.width >= SEGMENTED_MIN_ZOOM * view.width)
         if collapse and collapse.fell_at is not None and not self.cave_in_painted:
             self._repaint_terrain(race, collapse.cells)
@@ -562,10 +580,14 @@ class Art:
 
         old_clip = s.get_clip()
         s.set_clip(FIELD)
-        # Defeat marks belong to the arena, below every living unit.
+        # Ground effects and defeat marks belong beneath every living unit.
         if show_deliveries:
+            if siege:
+                self._siege_effects(s, race, collapse)
+            marker_frames = DEFEAT_X_FRAMES if siege else CAPTURE_FLASH
             for mark in race.capture_marks:
-                capture_flash(s, mark, race.tick - mark.tick, race.teams)
+                capture_flash(s, mark, race.tick - mark.tick, race.teams,
+                              marker_frames=marker_frames)
         if collapse:
             cave_in_defeats(s, collapse, race.tick, self.palette, race.teams)
         if getattr(race, "ore_siege", False):

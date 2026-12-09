@@ -40,6 +40,7 @@ ORE_PER_VEIN = 24
 VEIN_REST = 5 * FPS
 MINE_TICKS = FPS
 DELIVERY_PULSE = 16
+ORE_FLASH_SPACING = 5
 SCENT_RANGE = 2.8
 FOOD_SIGHT = 2.6
 SENSOR_TURN = pi / 3.6
@@ -119,6 +120,8 @@ class OreSiege(War):
         self.ore_delivered = [0] * len(self.teams)
         self.last_ore = [-DELIVERY_PULSE] * len(self.teams)
         self.births = []
+        self.ore_flashes = deque(maxlen=72)
+        self._last_ore_flash = {}
         for team in self.leaders():
             phase = self.economy_rng.random() * 2*pi
             # Stagger the outside rank so workers are visible individually.
@@ -279,6 +282,9 @@ class OreSiege(War):
         ant.angle += pi
         self.ore_delivered[team] += 1
         self.last_ore[team] = self.tick
+        if self.tick - self._last_ore_flash.get(fort_index, -ORE_FLASH_SPACING) >= ORE_FLASH_SPACING:
+            self.ore_flashes.append((self.tick, fort_index, team, (ant.x, ant.y)))
+            self._last_ore_flash[fort_index] = self.tick
         self._spawn(fort_index, guard=False)
         # Send a few new warriors to secure smaller outposts, then fall back
         # to the usual siege behavior once the objective is held.

@@ -276,7 +276,10 @@ stay wide. The camera can follow a moving Hero after the arrival, while
 the scoreboard stays fixed. In Ore Siege, workers and warriors keep their
 simple silhouettes in wide shots and switch to segmented, six-legged sprites
 once the camera reaches 1.8× magnification. Ore markers and the Hero's gold
-silhouette remain visible at both scales.
+silhouette remain visible at both scales. In Ore Siege, defeats leave small
+fading patches in the fallen colony's color under living ants. Ore deliveries
+send a short spark toward the fort, and newly captured forts and camps get
+one quick ripple in the new owner's color.
 
 Major events have their own original synth cues in the exported audio:
 Hero arrival, fall and fade; Last Stand; truce beginning and ending;

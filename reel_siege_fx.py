@@ -1,0 +1,89 @@
+"""Small, deterministic arena effects for Ore Siege."""
+from itertools import chain
+
+import pygame as pg
+
+from reel_timing import FPS
+
+SPLAT_FRAMES = FPS
+DEFEAT_X_FRAMES = 14
+ORE_STREAK_FRAMES = 7
+ORE_FLASH_FRAMES = 13
+FORT_RIPPLE_FRAMES = 20
+# Four little clusters, rather than a cloud of airborne pixels.
+_SPLAT = ((0, 0, 3, 2), (-3, -1, 2, 2), (3, 1, 2, 1), (1, -3, 1, 2))
+
+
+def blend(a, b, weight):
+    return tuple(round(x+(y-x)*weight) for x, y in zip(a, b))
+
+
+def ground_splats(surface, deaths, tick, teams, cell):
+    """Take the strongest mark at each pixel, then tint the ground just once."""
+    clip = surface.get_clip()
+    pixels = {}
+    for when, x, y, team in deaths:
+        age = tick-when
+        if not 0 <= age < SPLAT_FRAMES:
+            continue
+        strength = .56 * (1-age/SPLAT_FRAMES)**1.2
+        cx, cy = round(x*cell), round(y*cell)
+        # Stable per death with no simulation RNG or video-frame history.
+        side = -1 if (cx+cy+when) % 2 else 1
+        for dx, dy, w, h in _SPLAT:
+            left, top = cx+side*dx, cy+dy
+            for px in range(left, left+w):
+                for py in range(top, top+h):
+                    point = (px, py)
+                    if clip.collidepoint(point) and strength > pixels.get(point, (0,))[0]:
+                        pixels[point] = (strength, team)
+    for point, (strength, team) in pixels.items():
+        surface.set_at(point, blend(surface.get_at(point)[:3], teams[team].color, strength))
+
+
+def ore_flash(surface, source, center, age, color, cell):
+    """A little shard streaks from the carrier to the fort, then winks out."""
+    if not 0 <= age < ORE_FLASH_FRAMES:
+        return
+    start = tuple(round(n*cell) for n in source)
+    end = tuple(round(n*cell) for n in center)
+    pale = blend(color, (247, 255, 209), .75)
+    if age < ORE_STREAK_FRAMES:
+        progress = (age+1)/ORE_STREAK_FRAMES
+        tail = max(0, progress-.34)
+        head = blend(start, end, progress)
+        pg.draw.line(surface, color, blend(start, end, tail), head, 2)
+        pg.draw.rect(surface, pale, (*head, 3, 3))
+    else:
+        progress = (age-ORE_STREAK_FRAMES)/(ORE_FLASH_FRAMES-ORE_STREAK_FRAMES)
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            px = end[0]+dx*round(4+3*progress)
+            py = end[1]+dy*round(4+3*progress)
+            if surface.get_clip().collidepoint(px, py):
+                fill = blend(surface.get_at((px, py))[:3], pale, 1-progress)
+                pg.draw.rect(surface, fill, (px, py, 2, 2))
+
+
+def fort_ripple(surface, fort, age, color, cell):
+    if not 0 <= age < FORT_RIPPLE_FRAMES:
+        return
+    progress = age/FORT_RIPPLE_FRAMES
+    center = tuple(round(n*cell) for n in fort.center)
+    radius = round(fort.radius*cell+2+9*progress)
+    ring = pg.Surface((2*radius+1, 2*radius+1), pg.SRCALPHA)
+    alpha = round(195*(1-progress)**1.25)
+    pg.draw.circle(ring, (*color, alpha), (radius, radius), radius, 2 if age < 8 else 1)
+    surface.blit(ring, (center[0]-radius, center[1]-radius))
+
+
+def recent_transfers(taken, recruited, tick):
+    """Camps taken from another team occur in both lists, not twice on screen."""
+    records = chain(((when, i, team) for when, team, _, i in reversed(taken)
+                     if 0 <= tick-when < FORT_RIPPLE_FRAMES),
+                    ((when, i, team) for when, team, i, old in reversed(recruited)
+                     if old is None and 0 <= tick-when < FORT_RIPPLE_FRAMES))
+    latest = {}
+    for when, index, team in records:
+        if index not in latest or when > latest[index][0]:
+            latest[index] = (when, team)
+    return latest
