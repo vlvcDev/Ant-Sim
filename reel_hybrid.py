@@ -15,6 +15,8 @@ from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 WORKERS = 16
 VEINS = 12
 VEIN_SPACING = 5
+MIN_FORT_ORE_DISTANCE = 10
+LOCAL_VEIN_RADIUS = 14
 ORE_PER_VEIN = 24
 VEIN_REST = 5 * FPS
 MINE_TICKS = FPS
@@ -67,8 +69,10 @@ class OreSiege(War):
     def _place_veins(self):
         cells = [p for p in sorted(self.map._routes_to(self.centers[0]))
                  if LEFT+3 <= p[0] <= RIGHT-3 and TOP+2 <= p[1] <= BOTTOM-3]
-        usable = [p for p in cells if all(hypot(p[0]+.5-x, p[1]+.5-y) >= 5.5
-                                          for x, y in self.centers)]
+        # Both local and scattered deposits obey the same buffer to every fort.
+        usable = [p for p in cells if all(
+            hypot(p[0]+.5-x, p[1]+.5-y) >= MIN_FORT_ORE_DISTANCE
+            for x, y in self.centers)]
         chosen = []
 
         def spaced(p):
@@ -78,7 +82,7 @@ class OreSiege(War):
         # rest in unoccupied pockets; nobody gets route coordinates.
         for home in self.centers:
             available = [p for p in usable if spaced(p)]
-            nearby = [p for p in available if hypot(p[0]+.5-home[0], p[1]+.5-home[1]) <= 10]
+            nearby = [p for p in available if hypot(p[0]+.5-home[0], p[1]+.5-home[1]) <= LOCAL_VEIN_RADIUS]
             options = sorted(nearby or available, key=lambda p: self.map.path_length(p, home))
             chosen.append(self.economy_rng.choice(options[:8]))
 

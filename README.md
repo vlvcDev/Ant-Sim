@@ -197,7 +197,8 @@ python render_reel.py --mode ore-siege --seed 41 --theme moss --output ore-siege
 Four colonies open with 16 unarmed workers each and no warriors. Workers explore
 without a map of the ore: they detect only nearby, visible veins and follow
 color-coded pheromones left by their own returning carriers. Unused trails
-fade. Twelve veins are spread through the cave, including a central pocket. Each
+fade. Twelve veins are spread through the cave, including a central pocket.
+Every vein is at least 10 tiles from every starting fort center. Each
 shard brought to a held fort creates exactly one warrior. Warriors attack rivals and take forts; ore is not a victory score.
 The last colony with a fort wins. No camps or passive warrior spawns. Veins
 replenish after a short pause, and a surviving colony that loses its entire

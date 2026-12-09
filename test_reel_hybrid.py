@@ -20,6 +20,10 @@ class OreSiegeTests(unittest.TestCase):
                 sites = [ore["position"] for ore in match.food]
                 self.assertTrue(all(dist(a, b) >= VEIN_SPACING
                                     for a, b in combinations(sites, 2)))
+                self.assertTrue(all(dist((x+.5, y+.5), fort.center) >= 10
+                                    for x, y in sites for fort in match.forts))
+                self.assertTrue(all(match._visible_vein(ant.x, ant.y) is None
+                                    for ant in match.ants))
                 self.assertGreater(max(x for x, _ in sites)-min(x for x, _ in sites), 20)
                 self.assertGreater(max(y for _, y in sites)-min(y for _, y in sites), 30)
                 self.assertEqual(len({(a.x, a.y) for a in match.ants}), 64)
