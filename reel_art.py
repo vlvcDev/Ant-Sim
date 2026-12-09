@@ -32,6 +32,26 @@ def mix(a, b, amount):
     return tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
 
 
+
+def trail_colors(maps, teams, *, bright=False):
+    """Convert each colony's scent field to a colored terrain overlay."""
+    trails = np.zeros((WIDTH, HEIGHT, 3), dtype=np.float32)
+    if not maps:
+        return trails.astype(np.uint8)
+    if bright:
+        # Strengthen thin trails on phone screens and keep overlapping trails
+        # in a colony color rather than washing them into a gray-white mix.
+        fields = np.stack(maps)
+        owners = fields.argmax(axis=0).T
+        strength = np.clip((fields.max(axis=0).T - 3) / 152, 0, 1)
+        colors = np.array([team.color for team in teams], dtype=np.float32)
+        trails = colors[owners] * (.79 * np.sqrt(strength))[..., None]
+    else:
+        for grid, team in zip(maps, teams):
+            strength = np.minimum(grid.T / 155, 1) * .49
+            trails += strength[..., None] * np.array(team.color, dtype=np.float32)
+    return np.minimum(trails, 255).astype(np.uint8)
+
 @lru_cache(maxsize=None)
 def font(size, face):
     families = {
@@ -275,11 +295,8 @@ class Art:
         s.blit(self.terrain, FIELD)
         if tunnel:
             tunnel_mark(s, tunnel, race.tick)
-        trails = np.zeros((WIDTH, HEIGHT, 3), dtype=np.float32)
-        for grid, team in zip(race.maps, race.teams):
-            strength = np.minimum(grid.T / 155, 1) * .49
-            trails += strength[..., None] * np.array(team.color, dtype=np.float32)
-        pg.surfarray.blit_array(self.trail_grid, np.minimum(trails, 255).astype(np.uint8))
+        trails = trail_colors(race.maps, race.teams, bright=getattr(race, "ore_siege", False))
+        pg.surfarray.blit_array(self.trail_grid, trails)
         pg.transform.scale(self.trail_grid, FIELD.size, self.trail_pixels)
         s.blit(self.trail_pixels, FIELD, special_flags=pg.BLEND_RGB_ADD)
 

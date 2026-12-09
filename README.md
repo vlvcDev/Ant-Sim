@@ -191,12 +191,13 @@ The shortlist includes video timestamps; render any pick with its seed.
 ### Ore Siege
 
 ```sh
-python render_reel.py --mode ore-siege --seed 89 --theme ember --output ore-siege.mp4
+python render_reel.py --mode ore-siege --seed 41 --theme moss --output ore-siege.mp4
 ```
 
-Four colonies open with unarmed workers and no warriors. Workers explore
+Four colonies open with 16 unarmed workers each and no warriors. Workers explore
 without a map of the ore: they detect only nearby, visible veins and follow
-pheromones left by their own returning carriers. Unused trails fade. Each
+color-coded pheromones left by their own returning carriers. Unused trails
+fade. Twelve veins are spread through the cave, including a central pocket. Each
 shard brought to a held fort creates exactly one warrior. Warriors attack rivals and take forts; ore is not a victory score.
 The last colony with a fort wins. No camps or passive warrior spawns. Veins
 replenish after a short pause, and a surviving colony that loses its entire

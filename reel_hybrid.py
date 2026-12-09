@@ -10,8 +10,11 @@ import numpy as np
 from reel_layout import HEIGHT, WIDTH
 from reel_timing import FPS
 from reel_war import MIN_STARTING_ANTS, SPAWN_FLASH, War, WarAnt
+from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
-WORKERS = 4
+WORKERS = 16
+VEINS = 12
+VEIN_SPACING = 5
 ORE_PER_VEIN = 24
 VEIN_REST = 5 * FPS
 MINE_TICKS = FPS
@@ -51,26 +54,43 @@ class OreSiege(War):
         self.last_ore = [-DELIVERY_PULSE] * len(self.teams)
         self.births = []
         for team in self.leaders():
-            for slot in range(WORKERS):
-                self._spawn_worker(team, team, phase=slot * 2*pi / WORKERS)
+            phase = self.economy_rng.random() * 2*pi
+            # Stagger the outside rank so workers are visible individually.
+            for count, radius, offset in ((6, 1.2, 0), (WORKERS-6, 2.55, .5)):
+                for slot in range(count):
+                    angle = phase + (slot + offset) * 2*pi / count
+                    self._spawn_worker(team, team, phase=angle, radius=radius)
 
     def warriors(self, team):
         return sum(a.colony["id"] == team and not a.worker for a in self.ants)
 
     def _place_veins(self):
-        cells = sorted(self.map._routes_to(self.centers[0]))
+        cells = [p for p in sorted(self.map._routes_to(self.centers[0]))
+                 if LEFT+3 <= p[0] <= RIGHT-3 and TOP+2 <= p[1] <= BOTTOM-3]
+        usable = [p for p in cells if all(hypot(p[0]+.5-x, p[1]+.5-y) >= 5.5
+                                          for x, y in self.centers)]
         chosen = []
+
+        def spaced(p):
+            return all(hypot(p[0]-x, p[1]-y) >= VEIN_SPACING for x, y in chosen)
+
+        # Keep a discoverable local vein for each colony, then scatter the
+        # rest in unoccupied pockets; nobody gets route coordinates.
         for home in self.centers:
-            available = [(x, y) for x, y in cells
-                         if 5.5 <= hypot(x+.5-home[0], y+.5-home[1]) <= 10
-                         and all(hypot(x+.5-hx, y+.5-hy) >= 5 for hx, hy in self.centers)
-                         and all(hypot(x-px, y-py) >= 5 for px, py in chosen)]
-            # These sites are in the same connected component as the forts.
-            if not available:
-                available = [(x, y) for x, y in cells if (x, y) not in chosen and
-                             all(hypot(x+.5-hx, y+.5-hy) >= 4 for hx, hy in self.centers)]
-            options = sorted(available, key=lambda p: self.map.path_length(p, home))
+            available = [p for p in usable if spaced(p)]
+            nearby = [p for p in available if hypot(p[0]+.5-home[0], p[1]+.5-home[1]) <= 10]
+            options = sorted(nearby or available, key=lambda p: self.map.path_length(p, home))
             chosen.append(self.economy_rng.choice(options[:8]))
+
+        center = (WIDTH/2, (TOP+BOTTOM)/2)
+        interior = sorted((p for p in usable if spaced(p)),
+                          key=lambda p: hypot(p[0]-center[0], p[1]-center[1]))
+        chosen.append(self.economy_rng.choice(interior[:12]))
+        while len(chosen) < VEINS:
+            # Prefer different regions over several deposits in one pocket.
+            spread = sorted((p for p in usable if spaced(p)), key=lambda p: -min(
+                hypot(p[0]-x, p[1]-y) for x, y in chosen))
+            chosen.append(self.economy_rng.choice(spread[:18]))
         return [{"position": p, "size": 1, "value": ORE_PER_VEIN, "initial": ORE_PER_VEIN,
                  "restocks_at": None} for p in chosen]
 
@@ -79,9 +99,9 @@ class OreSiege(War):
         x, y = vein["position"]
         return x+.5, y+.5
 
-    def _spawn_worker(self, team, fort, *, phase):
+    def _spawn_worker(self, team, fort, *, phase, radius=1.2):
         x, y = self.forts[fort].center
-        self.ants.append(Forager(x+1.2*cos(phase), y+1.2*sin(phase), self.nests[team],
+        self.ants.append(Forager(x+radius*cos(phase), y+radius*sin(phase), self.nests[team],
                                 False, phase, self.economy_rng.uniform(.135, .18), 0,
                                 hp=3))
 

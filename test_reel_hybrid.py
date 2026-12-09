@@ -1,20 +1,31 @@
-from math import cos, sin
+from itertools import combinations
+from math import cos, dist, sin
 from random import Random
 import unittest
 from unittest.mock import patch
 
-from reel_hybrid import ORE_PER_VEIN, SENSOR_TURN, WORKERS, OreSiege
+from reel_art import trail_colors
+from reel_hybrid import ORE_PER_VEIN, SENSOR_TURN, VEINS, VEIN_SPACING, WORKERS, OreSiege
 from reel_timing import FPS
 
 
 class OreSiegeTests(unittest.TestCase):
     def test_opening_crews_and_walkable_ore(self):
-        for seed in (29, 41, 89, 265):
+        for seed in range(20):
             with self.subTest(seed=seed):
                 match = OreSiege(seed)
                 self.assertEqual(len(match.forts), 4)
-                self.assertEqual(len(match.food), 4)
+                self.assertEqual(len(match.food), 12)
+                self.assertEqual(len(match.food), VEINS)
+                sites = [ore["position"] for ore in match.food]
+                self.assertTrue(all(dist(a, b) >= VEIN_SPACING
+                                    for a, b in combinations(sites, 2)))
+                self.assertGreater(max(x for x, _ in sites)-min(x for x, _ in sites), 20)
+                self.assertGreater(max(y for _, y in sites)-min(y for _, y in sites), 30)
+                self.assertEqual(len({(a.x, a.y) for a in match.ants}), 64)
+                self.assertTrue(all(match.map.open(a.x, a.y) for a in match.ants))
                 for team in match.leaders():
+                    self.assertEqual(match.population(team), 16)
                     self.assertEqual(match.population(team), WORKERS)
                     self.assertEqual(match.warriors(team), 0)
                 for ore in match.food:
@@ -54,6 +65,18 @@ class OreSiegeTests(unittest.TestCase):
         with_scent = match._explore(scout, x, y)
         self.assertGreater(no_scent[1], y)
         self.assertLess(with_scent[1], y)
+
+    def test_ore_siege_overlay_strengthens_trails_in_the_owners_color(self):
+        match = OreSiege(89)
+        x, y = 5, 7
+        match.maps[0][y, x] = 47
+        base = trail_colors(match.maps, match.teams)
+        bright = trail_colors(match.maps, match.teams, bright=True)
+        self.assertGreater(int(bright[x, y].sum()), int(base[x, y].sum()) * 2)
+        self.assertFalse(bright[x+1, y].any())
+        match.maps[1][y, x] = 30
+        overlap = trail_colors(match.maps, match.teams, bright=True)
+        self.assertEqual(overlap[x, y].tolist(), bright[x, y].tolist())
 
     def test_only_carrying_workers_lay_scent_and_it_fades(self):
         match = OreSiege(89)
@@ -109,7 +132,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(sum(match.ore_delivered), 0)
 
     def test_sample_finishes_and_every_delivery_has_a_warrior_birth(self):
-        match = OreSiege(89)
+        match = OreSiege(41)
         for _ in range(60*FPS):
             match.step()
             if match.finished:
