@@ -121,6 +121,7 @@ class OreSiege(War):
         self.last_ore = [-DELIVERY_PULSE] * len(self.teams)
         self.births = []
         self.ore_flashes = deque(maxlen=72)
+        self.noncombat_defeats = deque()
         self._last_ore_flash = {}
         for team in self.leaders():
             phase = self.economy_rng.random() * 2*pi
@@ -304,7 +305,7 @@ class OreSiege(War):
 
     def _resolve_fallen_ants(self, remaining, captors):
         if not self.convert_survivors:
-            return super()._resolve_fallen_ants(remaining, captors)
+            return self._remove_fallen_ants(remaining, captors)
         counts = {}
         for ant in self.ants:
             old = ant.colony["id"]
@@ -326,6 +327,12 @@ class OreSiege(War):
             counts[old] = workers + int(ant.worker), warriors + int(not ant.worker)
         for old, (workers, warriors) in sorted(counts.items()):
             self.conversions.append((self.tick, captors[old], old, workers, warriors))
+        self._remove_fallen_ants(remaining, captors)
+
+    def _remove_fallen_ants(self, remaining, captors):
+        # Record actual removals only; a living defector does not leave a splat.
+        self.noncombat_defeats.extend((self.tick, ant.x, ant.y, ant.colony["id"])
+                                       for ant in self.ants if ant.colony["id"] not in remaining)
         super()._resolve_fallen_ants(remaining, captors)
 
     def _camp_capture_reward(self, index):
@@ -527,8 +534,11 @@ class OreSiege(War):
         if (hero is not None and self.hero_exit is None and hero in self.ants
                 and self.tick+1 >= hero.hero_until):
             self.hero_exit = (self.tick+1, hero.colony["id"], (hero.x, hero.y), "expired")
+            self.noncombat_defeats.append((self.tick+1, hero.x, hero.y, hero.colony["id"]))
             self.ants.remove(hero)
         super().step()
+        while self.noncombat_defeats and self.tick-self.noncombat_defeats[0][0] >= FPS:
+            self.noncombat_defeats.popleft()
         if hero is not None and self.hero_exit is None and hero not in self.ants:
             self.hero_exit = (self.tick, hero.colony["id"], (hero.x, hero.y), "fallen")
         if self.truce is not None and self.truce_ended is None:

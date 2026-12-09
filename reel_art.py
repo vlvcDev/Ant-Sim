@@ -481,6 +481,7 @@ class Art:
 
     def _siege_effects(self, s, race, collapse):
         deaths = [(mark.tick, *mark.victim, mark.victim_team) for mark in race.capture_marks]
+        deaths.extend(race.noncombat_defeats)
         if collapse and collapse.fell_at is not None and race.tick-collapse.fell_at < FPS:
             deaths.extend((collapse.fell_at, x, y, owner) for x, y, owner, _ in collapse.losses)
         ground_splats(s, deaths, race.tick, race.teams, CELL)
