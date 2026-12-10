@@ -308,6 +308,11 @@ or 18.5% of tiles, and banded, ridged, or fractured noise. The diagonal seams ca
 surfaces, respect discovery fog, and are visual only. Use
 `--no-stone-veins` for the plain cave texture.
 
+Try `--living-bridge` in Ore Siege to let three workers link together
+over a narrow flooded fissure when they can shorten a carrying route.
+The crew stops gathering for ten simulation seconds, the old route stays
+open, and rivals can also cross. The event is experimental and off by default.
+
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or
 Last Stand gets a four-and-a-half-second shot when it fits; other events

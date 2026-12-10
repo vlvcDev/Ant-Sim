@@ -197,6 +197,9 @@ class ReelUI:
             tick, owner, _, reason = war.hero_exit
             label = "HERO FADES" if reason == "expired" else "HERO FALLS"
             events.append((tick, f"{label}: {war.teams[owner].callsign}", war.teams[owner].color))
+        bridge = getattr(war, "living_bridge", None)
+        if bridge and bridge.opened_at is not None:
+            events.append((bridge.opened_at, "LIVING BRIDGE", war.teams[bridge.team].color))
         truce_label = None
         if hybrid and war.truce is not None:
             truce = war.truce

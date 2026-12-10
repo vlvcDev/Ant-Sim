@@ -64,6 +64,13 @@ def event_closeups(match):
         end = (collapse.fell_at if collapse.fell_at is not None else match.tick)+CAVE_RELEASE
         candidates.append(Closeup("cave-in", collapse.warned_at, (0, 0),
                                   end-collapse.warned_at, 1, 3))
+    bridge = getattr(match, "living_bridge", None)
+    if bridge and bridge.opened_at is not None:
+        start = max(bridge.called_at, bridge.opened_at-FPS//2)
+        duration = min(6*FPS, match.tick-start)
+        if duration >= SHOT_DURATION:
+            candidates.append(Closeup("living-bridge", start, bridge.gap.center,
+                                      duration, 2.65, 1, 12))
     arrival = getattr(match, "hero_arrival", None)
     if arrival is not None:
         tick, _, site, _, _ = arrival

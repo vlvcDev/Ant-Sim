@@ -107,12 +107,12 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                     shelf_chambers=False):
+                     shelf_chambers=False, living_bridge=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
                       territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
-                      shelf_chambers=shelf_chambers) if hybrid else
+                      shelf_chambers=shelf_chambers, living_bridge=living_bridge) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     needs_pool_sites = pool_sites is not None and (pool_tiles is not None or roll_pool_sizes(seed))
@@ -177,7 +177,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
-           shelf_chambers=False, stone_veins=None):
+           shelf_chambers=False, stone_veins=None, living_bridge=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -189,6 +189,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         stone_veins = hybrid
     if stone_veins and not hybrid:
         raise ValueError("--stone-veins only applies to Ore Siege.")
+    if living_bridge and not hybrid:
+        raise ValueError("--living-bridge only applies to Ore Siege.")
     if shelf_chambers and not hybrid:
         raise ValueError("--shelf-chambers only applies to Ore Siege.")
     if settling_rubble and not hybrid:
@@ -256,7 +258,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
                                  starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
-                                 shelf_chambers=shelf_chambers)
+                                 shelf_chambers=shelf_chambers, living_bridge=living_bridge)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -279,7 +281,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             race = OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                             convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
                             starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
-                            shelf_chambers=shelf_chambers)
+                            shelf_chambers=shelf_chambers, living_bridge=living_bridge)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -441,6 +443,8 @@ def main():
     stone.add_argument("--no-stone-veins", dest="stone_veins", action="store_false",
                        help="Ore Siege: use the plain cave texture")
     parser.set_defaults(stone_veins=None)
+    parser.add_argument("--living-bridge", action="store_true",
+                        help="Ore Siege experiment: workers may form one temporary shortcut")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -453,7 +457,8 @@ def main():
                         cave_in_event=options.cave_in_event, event_lighting=options.event_lighting,
                         settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog,
                         shallow_pool=options.shallow_pool, pool_tiles=options.pool_tiles,
-                        shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins)
+                        shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins,
+                        living_bridge=options.living_bridge)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

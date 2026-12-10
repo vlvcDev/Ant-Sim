@@ -1,7 +1,7 @@
 """Pixel cave art, race HUD, and opening and result cards."""
 
 import random
-from math import hypot
+from math import hypot, pi
 from functools import lru_cache
 from pathlib import Path
 
@@ -9,7 +9,7 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
-from reel_ant_sprites import draw_hero_ant, draw_segmented_ant
+from reel_ant_sprites import RADIUS, draw_hero_ant, draw_segmented_ant, segmented_sprite
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_event_camera import follow_center
@@ -591,6 +591,21 @@ class Art:
         pg.transform.scale(self.trail_grid, FIELD.size, self.trail_pixels)
         s.blit(self.trail_pixels, FIELD, special_flags=pg.BLEND_RGB_ADD)
 
+        # Water in the fissure is visible under the workers rather than
+        # disappearing under a bright overlaid pheromone ribbon.
+        bridge = getattr(race, "living_bridge", None)
+        if bridge and (bridge.closed_at is None or bridge.opened_at is not None):
+            horizontal = bridge.gap.near[0] != bridge.gap.far[0]
+            for gx,gy in bridge.gap.cells:
+                if terrain_visible is not None and not terrain_visible(gx,gy):
+                    continue
+                px,py = gx*CELL,gy*CELL
+                shade = mix(self.palette.shadow, (18,80,94), .77)
+                s.fill(shade, (px,py,CELL,CELL))
+                lips = ((px,py,CELL,1), (px,py+CELL-1,CELL,1)) if horizontal else (
+                        (px,py,1,CELL), (px+CELL-1,py,1,CELL))
+                for edge in lips:
+                    s.fill(mix(shade,(96,172,178),.62), edge)
         if self.rubble and show_deliveries:
             draw_rubble(s, self.rubble, max(0, art_tick-collapse.fell_at), self.palette, CELL,
                         lit=self.event_light is not None, visible=terrain_visible)
@@ -682,7 +697,31 @@ class Art:
         # All units use simplified silhouettes in wide shots. Draw the Hero
         # above the crowd in both views so it stays recognizable.
         heroes = []
+        crew = set()
+        if bridge and bridge.active:
+            crew = set(bridge.crew).intersection(race.ants)
+            pigment = race.teams[bridge.team].color
+            a,b = [tuple(round((v+.5)*CELL) for v in cell)
+                   for cell in (bridge.gap.near,bridge.gap.far)]
+            if fog is None or any(fog.tile_visible(*cell) for cell in bridge.gap.cells):
+                pg.draw.line(s, INK, a,b,6)
+                pg.draw.line(s, mix(pigment, self.palette.shadow,.30), a,b,3)
+            for index, ant in enumerate(bridge.crew):
+                if ant not in crew or (fog is not None and not fog.tile_visible(int(ant.x),int(ant.y))):
+                    continue
+                x,y = int(ant.x*CELL), int(ant.y*CELL)
+                if segmented:
+                    # Laid crosswise with alternating heads, so the stationary
+                    # linked workers read differently from moving traffic.
+                    facing = (round(4*bridge.gap.direction/pi)+2+4*(index%2)) % 8
+                    sprite = segmented_sprite(mix(pigment, (230,247,221), .28),
+                                              False, facing, 0)
+                    s.blit(sprite, (x-RADIUS,y-RADIUS))
+                else:
+                    pg.draw.circle(s, pigment, (x,y), 3)
         for ant in race.ants:
+            if ant in crew:
+                continue
             ax, ay = (ant_poses.get(ant, (ant.x, ant.y)) if ant_poses is not None
                       else (ant.x, ant.y))
             x, y = FIELD.x + int(ax*CELL), FIELD.y + int(ay*CELL)

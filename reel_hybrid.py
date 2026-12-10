@@ -12,6 +12,7 @@ from reel_war_map import BOTTOM, CAMP_CLEAR, FORTRESS_CLEAR, LEFT, RIGHT, TOP, _
 from reel_cave_in import (CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, OPENING, POLL,
                           WARNING, busy_span, junctions, large_roll, spans)
 from reel_layout import HEIGHT, WIDTH
+from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
 from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
@@ -86,7 +87,7 @@ class OreSiege(War):
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                 shelf_chambers=False):
+                 shelf_chambers=False, living_bridge=False):
         self.starting_workers = starting_worker_count(seed, starting_workers)
         # Separate from the world and combat RNG so skipped truces leave the match unchanged.
         self.truce_event = (Random(f"ant-arena/ore-siege/truce/v1/{seed}").random() < TRUCE_ROLL_CHANCE
@@ -126,6 +127,8 @@ class OreSiege(War):
         self.economy_rng = Random(f"ant-arena/ore-siege/v1/{seed}")
         self.food = self._place_veins()
         self.cave_in = None
+        self.living_bridge = None
+        self.bridge_gaps = tuple(bridge_gaps(self.map,self.forts)) if living_bridge else ()
         self._cave_in_spans = spans(self.map, self.forts, self.food) if cave_in_event else ()
         self._cave_in_junctions = (junctions(self.map, self.forts, self.food)
                                    if cave_in_event and large_roll(seed) else ())
@@ -261,6 +264,25 @@ class OreSiege(War):
         ant.scent_steps += 1
 
     def _movement(self, ant, positions, duel=False):
+        bridge = self.living_bridge
+        x, y = positions[ant]
+        if bridge and bridge.closed_at is None and ant in bridge.crew:
+            if bridge.active:
+                # Builders lock in place and do not mine or deliver while linked.
+                return x, y
+            mx,my = center(bridge.gap.near)
+            tx,ty = self.map.waypoint(x,y,mx,my)
+            dx,dy = tx-x,ty-y
+            if dx or dy:
+                ant.angle = atan2(dy,dx)
+            scale = min(1., ant.speed/max(.001,hypot(dx,dy)))
+            return self.map.slide(x,y,x+dx*scale,y+dy*scale)
+        point = self._ordinary_movement(ant,positions,duel)
+        if bridge and bridge.active:
+            bridge.track(ant,cell_at(x,y),cell_at(*point))
+        return point
+
+    def _ordinary_movement(self, ant, positions, duel=False):
         if not ant.worker:
             return super()._movement(ant, positions, duel)
         x, y = positions[ant]
@@ -294,6 +316,9 @@ class OreSiege(War):
             return False
         ant.cargo, ant.site = False, None
         ant.angle += pi
+        if self.living_bridge and ant in self.living_bridge.cargo_to_deliver:
+            self.living_bridge.cargo_to_deliver.remove(ant)
+            self.living_bridge.bridged_deliveries.append((self.tick,team))
         self.ore_delivered[team] += 1
         self.last_ore[team] = self.tick
         if self.tick - self._last_ore_flash.get(fort_index, -ORE_FLASH_SPACING) >= ORE_FLASH_SPACING:
@@ -364,6 +389,9 @@ class OreSiege(War):
                 vein["value"], vein["restocks_at"] = vein["initial"], None
         workers = [a for a in self.ants if a.worker]
         for ant in workers:
+            if (self.living_bridge and self.living_bridge.closed_at is None
+                    and ant in self.living_bridge.crew):
+                continue
             if ant.cargo:
                 index = self._home(ant)
                 hx, hy = self.forts[index].center
@@ -507,6 +535,8 @@ class OreSiege(War):
         self._choose_targets()
 
     def _breach_step(self):
+        if self.bridge_gaps:
+            bridge_step(self)
         if not (self._cave_in_spans or self._cave_in_junctions) or self.tick < OPENING:
             return
         event = self.cave_in
@@ -519,7 +549,9 @@ class OreSiege(War):
                 if (cells is None and
                         (not self._cave_in_junctions or self.tick >= OPENING + LARGE_GRACE)):
                     cells = busy_span(self.map, self._cave_in_spans, self.ants)
-                if cells:
+                bridge = self.living_bridge
+                if (cells and (bridge is None or bridge.closed_at is not None
+                               or bridge.gap.footprint.isdisjoint(cells))):
                     self.cave_in = CaveIn(cells, self.tick)
             return
         if event.fell_at is not None or self.tick != event.warned_at+WARNING:
