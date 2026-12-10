@@ -293,10 +293,11 @@ Use `--cave-depth` to preview hard-edged wall shadows and narrow rock
 highlights. Ant contact shadows show only in close-ups. This is visual only
 and off by default.
 
-Use `--fort-handoff` to preview the stolen-fort color wipe instead of the
-capture ripple. The new owner's color sweeps around the ring and briefly
-colors the inside of the fort. Neutral camps claimed for the first time keep
-the usual ripple. This changes only the visuals and is off by default.
+Use `--fort-handoff` to preview a single color sweep while an owned fort or
+camp is being captured. The attacker's color fills the ring with the actual
+siege progress. On capture, the completed ring briefly brightens the fort;
+there is no second sweep or ripple. First-time neutral claims keep their
+usual look. This is visual only and off by default.
 
 Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is

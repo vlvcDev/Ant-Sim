@@ -12,8 +12,7 @@ DEFEAT_BURST_FRAMES = 3*FPS//4
 ORE_STREAK_FRAMES = 7
 ORE_FLASH_FRAMES = 13
 FORT_RIPPLE_FRAMES = 20
-HANDOFF_SWEEP = 14
-HANDOFF_FRAMES = 24
+HANDOFF_FRAMES = 16
 TRUCE_PULSE_FRAMES = FPS + 4
 # Four little marks are left behind after the initial burst.
 _SPLAT = ((0, 0, 3, 2), (-3, -1, 2, 2), (3, 1, 2, 1), (1, -3, 1, 2))
@@ -97,34 +96,38 @@ def recent_stolen_forts(taken, tick):
     """One latest handoff per fort, including previously claimed camps."""
     latest = {}
     for when, owner, former, index in reversed(taken):
-        if tick-when >= HANDOFF_FRAMES:
+        if tick-when >= max(HANDOFF_FRAMES, FORT_RIPPLE_FRAMES):
             break
         if when <= tick:
             latest.setdefault(index, (when, owner, former))
     return latest
 
 
+def lock_strength(age):
+    """The ownership change has happened. Only the brightness settles now."""
+    return max(0, min(1, 1-age/HANDOFF_FRAMES))
+
+
 def handoff_floor(age):
-    """A short wash across the existing fort disc, peaking at the lock-in."""
-    if not 0 <= age < HANDOFF_FRAMES:
-        return .21
-    return .21 + .26*min((age+1)/HANDOFF_SWEEP,
-                         (HANDOFF_FRAMES-age)/(HANDOFF_FRAMES-HANDOFF_SWEEP))
+    return .21 + .26*lock_strength(age)
 
 
-def handoff_ring(surface, circle, former, owner, rim, age):
-    """Replace the ownership perimeter in place, not with an expanding ripple."""
-    # Leave the full ring readable after the wipe, then settle to the usual rim.
-    locked = age >= HANDOFF_SWEEP
-    if locked:
-        lock = max(0, (HANDOFF_FRAMES-age)/(HANDOFF_FRAMES-HANDOFF_SWEEP))
-        steady = blend(rim, owner, .65)
-        pg.draw.ellipse(surface, blend(steady, owner, lock), circle, 2+round(3*lock))
-        return
+def capture_sweep(surface, circle, defender, attacker, rim, progress):
+    """Paint the actual siege progress on the ownership perimeter."""
     start = pi/2
-    split = start+2*pi*max(0, min(1,(age+1)/HANDOFF_SWEEP))
-    pg.draw.arc(surface, blend(rim, former, .78), circle, split, start+2*pi, 4)
-    pg.draw.arc(surface, owner, circle, start, split, 5)
+    end = start+2*pi
+    split = start+(end-start)*max(0, min(1, progress))
+    if split < end:
+        pg.draw.arc(surface, blend(rim, defender, .78), circle, split, end, 4)
+    if split > start:
+        pg.draw.arc(surface, attacker, circle, start, split, 5)
+
+
+def capture_lock(surface, circle, owner, rim, age):
+    """A completed ring only: no second angular animation after the capture."""
+    strength = lock_strength(age)
+    steady = blend(rim, owner, .65)
+    pg.draw.ellipse(surface, blend(steady, owner, strength), circle, 2+round(3*strength))
 
 
 def truce_rim_pulse(surface, fort, age, ally_color, cell):

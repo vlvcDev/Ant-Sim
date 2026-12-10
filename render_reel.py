@@ -467,7 +467,7 @@ def main():
                        help="Ore Siege: use the plain cave texture")
     parser.set_defaults(stone_veins=None)
     parser.add_argument("--fort-handoff", action="store_true",
-                        help="Ore Siege preview: replace a stolen fort's capture ripple with a color wipe")
+                        help="Ore Siege preview: make contested ownership's capture meter a single color sweep")
     parser.add_argument("--cave-depth", action="store_true",
                         help="Ore Siege preview: wall bevels and close-up contact shadows")
     parser.add_argument("--living-bridge", action="store_true",

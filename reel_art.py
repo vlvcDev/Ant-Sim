@@ -24,7 +24,7 @@ from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
 from reel_siege_fx import (DEFEAT_X_FRAMES, ORE_FLASH_FRAMES, fort_ripple,
-                            ground_splats, handoff_floor, handoff_ring, ore_flash,
+                            capture_lock, capture_sweep, ground_splats, handoff_floor, ore_flash,
                             recent_stolen_forts, recent_transfers,
                             truce_forts, truce_rim_pulse)
 from reel_timing import FPS
@@ -172,18 +172,19 @@ def heal_spark(surface, ant, heal_age):
     pg.draw.line(surface, mint, (cx, cy-2), (cx, cy+2), 2)
 
 
-def fort_mark(surface, fort, teams, tick, *, handoff=None):
+def fort_mark(surface, fort, teams, tick, *, capture_style=False, lock_age=None):
     cx, cy = (int(n*CELL) for n in fort.center)
     radius = round(fort.radius*CELL)
     circle = pg.Rect(cx-radius, cy-radius, radius*2, radius*2)
     neutral = (158, 174, 192)
     color = teams[fort.owner].color if fort.owner is not None else neutral
-    floor_weight = handoff_floor(handoff[1]) if handoff else .21
+    live_sweep = (capture_style and fort.owner is not None and not fort.siege.contested
+                  and fort.siege.owner is not None and fort.siege.ticks > 0)
+    floor_weight = handoff_floor(lock_age) if lock_age is not None else .21
     pg.draw.circle(surface, mix(INK, color, floor_weight), (cx, cy), radius-2)
     pg.draw.circle(surface, INK, (cx, cy), radius+2, 6)
-    if handoff:
-        former, age = handoff
-        handoff_ring(surface, circle, teams[former].color, color, RIM, age)
+    if lock_age is not None:
+        capture_lock(surface, circle, color, RIM, lock_age)
     else:
         pg.draw.circle(surface, mix(RIM, color, .65), (cx, cy), radius, 2)
     if fort.owner is None:
@@ -197,11 +198,11 @@ def fort_mark(surface, fort, teams, tick, *, handoff=None):
         pg.draw.polygon(surface, color, ((cx-5,cy-9), (cx+9,cy-9),
                                         (cx+4,cy-4), (cx+9,cy+1), (cx-5,cy+1)))
     age = tick - fort.spawned_at
-    if handoff is None and 0 <= age < SPAWN_FLASH:
+    if not live_sweep and lock_age is None and 0 <= age < SPAWN_FLASH:
         pg.draw.circle(surface, mix(INK, color, 1-age/SPAWN_FLASH),
                        (cx, cy), 14 + age, 3 if fort.spawned_count > 1 else 2)
     saved = tick - fort.saved_at
-    if 0 <= saved < SIEGE_SAVE_FLASH:
+    if 0 <= saved < SIEGE_SAVE_FLASH and lock_age is None and not live_sweep:
         # Briefly erase the charged ring, then let the defender's four
         # small fragments fade. Nothing obscures the ants or moves the camera.
         pg.draw.circle(surface, INK, (cx, cy), radius + 3, 9)
@@ -216,7 +217,11 @@ def fort_mark(surface, fort, teams, tick, *, handoff=None):
             pg.draw.arc(surface, neutral, circle, offset + .19, offset + .9, 3)
     elif fort.siege.owner is not None:
         attacker = teams[fort.siege.owner].color
-        sweep = 2 * np.pi * fort.siege.ticks / fort.hold
+        progress = fort.siege.ticks / fort.hold
+        if live_sweep:
+            capture_sweep(surface, circle, color, attacker, RIM, progress)
+            return
+        sweep = 2 * np.pi * progress
         if fort.owner is not None and fort.hold - fort.siege.ticks <= SIEGE_WARNING:
             phase = (SIEGE_WARNING - (fort.hold - fort.siege.ticks)) / SIEGE_WARNING
             weight = .32 + .50 * np.sin(np.pi * phase)**2
@@ -666,9 +671,11 @@ class Art:
             for index, fort in enumerate(race.forts):
                 if fog is None or fog.fort_visible(fort, race.tick):
                     change = handoffs.get(index)
-                    handoff = ((change[2], max(0, art_tick-change[0]))
-                               if change and change[1] == fort.owner else None)
-                    fort_mark(s, fort, race.teams, race.tick, handoff=handoff)
+                    lock_age = (max(0, art_tick-change[0])
+                                if change and change[1] == fort.owner else None)
+                    fort_mark(s, fort, race.teams, race.tick,
+                              capture_style=self.fort_handoff and show_deliveries,
+                              lock_age=lock_age)
             for tick, index, team, _, _ in getattr(race, "stand_waves", ()):
                 stand_ring(s, race.forts[index], race.cave, max(0, art_tick-tick),
                            race.teams[team].color, visible=terrain_visible)
