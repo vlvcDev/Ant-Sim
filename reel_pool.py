@@ -15,6 +15,7 @@ RIPPLE_SPACING = FPS//6
 MAX_RIPPLES = 7
 POOL_TILE_TARGET = 52
 MAX_POOL_REACH = 11
+MAX_POOL_TILES = 250
 NEIGHBORS = ((0,-1), (1,0), (0,1), (-1,0))
 
 
@@ -42,15 +43,36 @@ class PoolSite:
                      for x in range(self.x,self.x+self.w))
 
 
+def dry_bank(cave, x, y):
+    """The water tile and its whole one-tile border must be open."""
+    if not (1 <= y < len(cave)-1 and 1 <= x < len(cave[0])-1):
+        return False
+    return not (any(cave[y-1][x-1:x+2]) or any(cave[y][x-1:x+2])
+                or any(cave[y+1][x-1:x+2]))
+
+
+def allowed_water(cave, x, y, forts, food):
+    return (y >= 18 and dry_bank(cave,x,y)
+            and not any(hypot(x+.5-f.center[0],y+.5-f.center[1]) < f.radius+1 for f in forts)
+            and not any(v["position"][0]-1 <= x < v["position"][0]+v["size"]+1
+                        and v["position"][1]-1 <= y < v["position"][1]+v["size"]+1
+                        for v in food))
+
+
 def basin_cells(cave, left, top, width, height):
     """Pick a connected floor patch with a stepped, wall-clipped shoreline."""
     cx, cy = left+(width-1)/2, top+(height-1)/2
     floor = {(x,y) for y in range(top,top+height) for x in range(left,left+width)
-             if not cave[y][x]
+             if dry_bank(cave,x,y)
              and (abs(x-cx)/(width*.67) + abs(y-cy)/(height*.70)
                   <= 1.03+.08*((x*11+y*7)%4))}
     if not floor:
         return ()
+    return tuple(sorted(connected_cells(floor, (cx, cy))))
+
+
+def connected_cells(floor, center):
+    cx,cy = center
     start = min(floor,key=lambda xy:((xy[0]-cx)**2+(xy[1]-cy)**2,xy))
     region, queue = {start}, deque([start])
     while queue:
@@ -60,25 +82,22 @@ def basin_cells(cave, left, top, width, height):
             if tile in floor and tile not in region:
                 region.add(tile)
                 queue.append(tile)
-    return tuple(sorted(region))
+    return region
 
 
 def expand_basin(cave, site, forts, food, limit=POOL_TILE_TARGET):
     """Flood outward along connected floor; the surrounding rock shapes the bank."""
-    wet = set(site.cells)
+    wet = {(x,y) for x,y in site.cells if allowed_water(cave,x,y,forts,food)}
+    if not wet:
+        return None
     cx,cy = site.center
-    height,width = len(cave),len(cave[0])
+    wet = connected_cells(wet, (cx-.5, cy-.5))
     best = dict.fromkeys(wet,0.)
     queue = [(0.,x,y) for x,y in sorted(wet)]
 
     def allowed(x,y):
-        return (1 <= x < width-1 and 18 <= y < height-1 and not cave[y][x]
-                and hypot(x+.5-cx,y+.5-cy) <= MAX_POOL_REACH
-                and not any(hypot(x+.5-f.center[0],y+.5-f.center[1]) < f.radius+1
-                            for f in forts)
-                and not any(v["position"][0]-1 <= x < v["position"][0]+v["size"]+1
-                            and v["position"][1]-1 <= y < v["position"][1]+v["size"]+1
-                            for v in food))
+        return (allowed_water(cave,x,y,forts,food)
+                and (limit > POOL_TILE_TARGET or hypot(x+.5-cx,y+.5-cy) <= MAX_POOL_REACH))
 
     while queue and len(wet) < limit:
         cost,x,y = heappop(queue)
@@ -89,10 +108,10 @@ def expand_basin(cave, site, forts, food, limit=POOL_TILE_TARGET):
             nx,ny = x+dx,y+dy
             if (nx,ny) in wet or not allowed(nx,ny):
                 continue
-            rock = sum(cave[ny+vy][nx+vx] for vx,vy in NEIGHBORS)
+            bank = sum(not dry_bank(cave,nx+vx,ny+vy) for vx,vy in NEIGHBORS)
             # Follow the banks first without letting a thin passage consume
             # the whole budget. Further tiles always cost more.
-            step = 1.12 - .18*min(2,rock)
+            step = 1.12 - .18*min(2,bank)
             next_cost = cost+step
             if next_cost < best.get((nx,ny),float("inf")):
                 best[(nx,ny)] = next_cost
@@ -103,7 +122,38 @@ def expand_basin(cave, site, forts, food, limit=POOL_TILE_TARGET):
     return PoolSite(left,top,right-left+1,bottom-top+1,tuple(sorted(wet)))
 
 
-def choose_pool(cave, forts, food, traffic, seed, hero=None):
+def wide_pool(cave, forts, food, traffic, limit):
+    """Pick a connected chamber with room for the requested pond, if possible."""
+    free = {(x,y) for y in range(18,len(cave)-1) for x in range(1,len(cave[0])-1)
+            if allowed_water(cave,x,y,forts,food)}
+    regions = []
+    while free:
+        start = min(free)
+        free.remove(start)
+        queue,region = deque([start]), [start]
+        while queue:
+            x,y = queue.popleft()
+            for dx,dy in NEIGHBORS:
+                point = x+dx,y+dy
+                if point in free:
+                    free.remove(point)
+                    queue.append(point)
+                    region.append(point)
+        regions.append(region)
+    if not regions:
+        return None
+    region = max(regions,key=lambda cells:(min(len(cells),limit),
+                                           sum(traffic.get(p,0) for p in cells)))
+    def interest(p):
+        x,y = p
+        return sum(traffic.get((x+dx,y+dy),0) for dx in range(-2,3) for dy in range(-2,3))
+    x,y = max(region,key=interest)
+    return expand_basin(cave,PoolSite(x,y,1,1),forts,food,limit)
+
+
+def choose_pool(cave, forts, food, traffic, seed, hero=None, *, limit=POOL_TILE_TARGET):
+    if limit != POOL_TILE_TARGET:
+        return wide_pool(cave,forts,food,traffic,limit)
     height, width = len(cave), len(cave[0])
     rng = Random(f"ore-siege/pool/v1/{seed}")
     sites = []
@@ -126,14 +176,14 @@ def choose_pool(cave, forts, food, traffic, seed, hero=None):
                     continue
                 site = PoolSite(x,y,w,h,wet)
                 visits = sum(traffic.get(tile,0) for tile in wet)
-                bank = sum(cave[v+dy][u+dx] for u,v in wet for dx,dy in NEIGHBORS)
+                bank = sum(not dry_bank(cave,u+dx,v+dy) for u,v in wet for dx,dy in NEIGHBORS)
                 lit = (hero is not None and not cave[int(cy)][int(cx)]
                        and hypot(cx-hero[0],cy-hero[1]) < HERO_RADIUS*.8
                        and clear_path(cave,hero,site.center))
                 score = visits*(1.25 if lit else 1.) + 1.4*len(wet) + 2.2*bank + rng.random()
                 sites.append((score,site))
     if not sites:
-        return None
+        return wide_pool(cave,forts,food,traffic,limit)
     return expand_basin(cave,max(sites,key=lambda item:item[0])[1],forts,food)
 
 
@@ -185,7 +235,7 @@ class MineralPool:
         for ant in race.ants:
             x,y = int(ant.x*self.cell)-ox,int(ant.y*self.cell)-oy
             if (not (0 <= x < w and 0 <= y < h and self.mask.get_at((x,y)).a)
-                    or race.cave[self.site.y+y//self.cell][self.site.x+x//self.cell]):
+                    or not dry_bank(race.cave,self.site.x+x//self.cell,self.site.y+y//self.cell)):
                 continue
             inside.add(ant)
             if ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
@@ -194,7 +244,7 @@ class MineralPool:
         self.inside = inside
 
     def draw(self,surface,race,visual_tick,*,animate=True,event_lighting=False,visible=None):
-        covered = {(x,y) for x,y in self.cells if race.cave[y][x]}
+        covered = {(x,y) for x,y in self.cells if not dry_bank(race.cave,x,y)}
         if len(covered) == len(self.cells):
             return
         self.motion.fill((0,0,0,0))

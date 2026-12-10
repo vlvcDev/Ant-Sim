@@ -5,7 +5,7 @@ import pygame as pg
 
 from reel_palette import PALETTES
 from reel_pool import (MAX_RIPPLES, POOL_TILE_TARGET, MineralPool, PoolSite,
-                       basin_cells, choose_pool, expand_basin)
+                       basin_cells, choose_pool, dry_bank, expand_basin, wide_pool)
 
 
 class PoolTests(unittest.TestCase):
@@ -36,12 +36,15 @@ class PoolTests(unittest.TestCase):
         self.assertEqual(visited,set(wet))
         terrain = pg.Surface((150,150))
         terrain.fill((40,35,60))
-        terrain.set_at((75,65),(90,80,100))
+        gx,gy = max(wet)
+        terrain.set_at((gx*10+5,gy*10+5),(90,80,100))
         pool = MineralPool(PoolSite(4,5,7,4,wet), PALETTES["amethyst"], 10,
                            terrain=terrain,cave=cave)
         self.assertEqual(pool.mask.get_at((15,5)).a,0)
-        self.assertEqual(pool.mask.get_at((35,15)).a,255)
-        self.assertGreater(pool.base.get_at((35,15)).r,pool.base.get_at((36,15)).r)
+        px,py = (gx-4)*10+5,(gy-5)*10+5
+        self.assertEqual(pool.mask.get_at((px,py)).a,255)
+        self.assertGreater(pool.base.get_at((px,py)).r,pool.base.get_at((px+1,py)).r)
+        self.assertTrue(all(dry_bank(cave,x,y) for x,y in wet))
 
     def test_larger_basin_fills_open_contours_but_never_crosses_a_wall(self):
         cave = [[0]*38 for _ in range(44)]
@@ -53,10 +56,20 @@ class PoolTests(unittest.TestCase):
         pool = expand_basin(cave,initial,[fort],[ore])
         self.assertEqual(len(pool.cells),POOL_TILE_TARGET)
         self.assertTrue(set(initial.cells).issubset(pool.cells))
-        self.assertTrue(any(x==17 for x,_ in pool.cells))
-        self.assertTrue(all(x<18 for x,_ in pool.cells))
+        self.assertTrue(any(x==16 for x,_ in pool.cells))
+        self.assertTrue(all(x<17 for x,_ in pool.cells))
         self.assertFalse(any(10<=x<14 and 26<=y<30 for x,y in pool.cells))
         self.assertFalse(any((x+.5-12.5)**2+(y+.5-34.5)**2 < 9 for x,y in pool.cells))
+
+    def test_full_250_tile_pond_keeps_cardinal_and_diagonal_clearance(self):
+        cave = [[0]*46 for _ in range(52)]
+        for y in range(20,48):
+            cave[y][21]=1
+        pond = wide_pool(cave,[],[],{(26,31):40},250)
+        self.assertEqual(len(pond.cells),250)
+        self.assertIn((26,31),pond.cells)
+        self.assertTrue(all(dry_bank(cave,x,y) for x,y in pond.cells))
+        self.assertFalse(dry_bank(cave,20,19))
 
     def test_crossing_creates_ripples_without_moving_ants(self):
         ant = type("Ant", (), {})()
@@ -86,4 +99,5 @@ class PoolTests(unittest.TestCase):
         race.cave[5][5] = 1
         pool.draw(canvas,race,0)
         self.assertEqual(canvas.get_at((55,55))[:3],(1,2,3))
-        self.assertNotEqual(canvas.get_at((45,55))[:3],(1,2,3))
+        self.assertEqual(canvas.get_at((45,55))[:3],(1,2,3))
+        self.assertNotEqual(canvas.get_at((35,55))[:3],(1,2,3))

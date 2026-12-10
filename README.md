@@ -291,6 +291,8 @@ that bounce off the tunnel walls and settle beneath the ants. This is
 visual only and off by default, including for automated renders.
 
 Try `--shallow-pool` for a decorative flooded patch that follows the open cave contours.
+A dry tile separates the water from every wall, including diagonal corners.
+Use `--pool-tiles 250` for a larger single pond when the map has room.
 It emerges from fog, ripples when ants cross, and can reflect a nearby
 Hero arrival. There is no change to pathing or movement speed.
 
