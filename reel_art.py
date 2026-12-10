@@ -427,7 +427,6 @@ class Art:
         self.atmosphere = getattr(race, "ore_siege", False)
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
-        self.pool = MineralPool(pool_site, palette, CELL) if pool_site is not None else None
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
@@ -436,6 +435,8 @@ class Art:
         for y, row in enumerate(race.cave):
             for x in range(len(row)):
                 self._paint_tile(race.cave, x, y, rng, war)
+        self.pool = (MineralPool(pool_site, palette, CELL, terrain=self.terrain, cave=race.cave)
+                     if pool_site is not None else None)
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 

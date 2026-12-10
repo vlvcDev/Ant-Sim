@@ -12,8 +12,7 @@ from reel_timing import FPS
 RIPPLE_TICKS = 4*FPS//5
 RIPPLE_SPACING = FPS//6
 MAX_RIPPLES = 7
-OUTLINE = ((.07,.38),(.19,.20),(.36,.11),(.69,.13),(.89,.32),(.96,.54),
-           (.88,.72),(.64,.90),(.34,.89),(.14,.73),(.04,.55))
+NEIGHBORS = ((0,-1), (1,0), (0,1), (-1,0))
 
 
 def mix(a, b, f):
@@ -26,6 +25,7 @@ class PoolSite:
     y: int
     w: int
     h: int
+    wet: tuple[tuple[int, int], ...] | None = None
 
     @property
     def center(self):
@@ -33,8 +33,31 @@ class PoolSite:
 
     @property
     def cells(self):
+        if self.wet is not None:
+            return self.wet
         return tuple((x,y) for y in range(self.y,self.y+self.h)
                      for x in range(self.x,self.x+self.w))
+
+
+def basin_cells(cave, left, top, width, height):
+    """Pick a connected floor patch with a stepped, wall-clipped shoreline."""
+    cx, cy = left+(width-1)/2, top+(height-1)/2
+    floor = {(x,y) for y in range(top,top+height) for x in range(left,left+width)
+             if not cave[y][x]
+             and (abs(x-cx)/(width*.67) + abs(y-cy)/(height*.70)
+                  <= 1.03+.08*((x*11+y*7)%4))}
+    if not floor:
+        return ()
+    start = min(floor,key=lambda xy:((xy[0]-cx)**2+(xy[1]-cy)**2,xy))
+    region, queue = {start}, deque([start])
+    while queue:
+        x,y = queue.popleft()
+        for dx,dy in NEIGHBORS:
+            tile = x+dx,y+dy
+            if tile in floor and tile not in region:
+                region.add(tile)
+                queue.append(tile)
+    return tuple(sorted(region))
 
 
 def choose_pool(cave, forts, food, traffic, seed, hero=None):
@@ -44,10 +67,10 @@ def choose_pool(cave, forts, food, traffic, seed, hero=None):
     for w,h in ((7,4),(6,4),(5,3)):
         for y in range(18, height-h-2):
             for x in range(2,width-w-2):
-                if any(any(cave[yy][x:x+w]) for yy in range(y,y+h)):
+                # Cheap rejection before tracing the basin.
+                if sum(row[x:x+w].count(0) for row in cave[y:y+h]) < .72*w*h:
                     continue
-                site = PoolSite(x,y,w,h)
-                cx,cy = site.center
+                cx,cy = x+w/2,y+h/2
                 # Keep the bank well clear of fort circles and mining sprites.
                 if any(hypot(cx-f.center[0],cy-f.center[1]) < f.radius+w/2+1 for f in forts):
                     continue
@@ -55,17 +78,22 @@ def choose_pool(cave, forts, food, traffic, seed, hero=None):
                        and y < v["position"][1]+v["size"]+1 and y+h > v["position"][1]-1
                        for v in food):
                     continue
-                visits = sum(traffic.get((u,v),0) for u,v in site.cells
-                             if ((u+.5-cx)/(w*.46))**2+((v+.5-cy)/(h*.43))**2 <= 1)
-                lit = (hero is not None and hypot(cx-hero[0],cy-hero[1]) < HERO_RADIUS*.8
+                wet = basin_cells(cave,x,y,w,h)
+                if len(wet) < 10:
+                    continue
+                site = PoolSite(x,y,w,h,wet)
+                visits = sum(traffic.get(tile,0) for tile in wet)
+                bank = sum(cave[v+dy][u+dx] for u,v in wet for dx,dy in NEIGHBORS)
+                lit = (hero is not None and not cave[int(cy)][int(cx)]
+                       and hypot(cx-hero[0],cy-hero[1]) < HERO_RADIUS*.8
                        and clear_path(cave,hero,site.center))
-                score = visits*(1.45 if lit else 1.) + 1.6*w*h + rng.random()
+                score = visits*(1.25 if lit else 1.) + 1.4*len(wet) + 2.2*bank + rng.random()
                 sites.append((score,site))
     return max(sites,key=lambda item:item[0])[1] if sites else None
 
 
 class MineralPool:
-    def __init__(self, site, palette, cell):
+    def __init__(self, site, palette, cell, *, terrain=None, cave=None):
         self.site, self.cell = site, cell
         self.origin = site.x*cell, site.y*cell
         self.size = w,h = site.w*cell,site.h*cell
@@ -77,19 +105,40 @@ class MineralPool:
         self.inside = set()
         self.tick = -1
         self.last_ripple = -RIPPLE_SPACING
-        body = mix(palette.shadow,(24,68,76),.77)
-        deep = mix(body,(11,23,43),.57)
-        rim = mix(palette.edge,(92,163,166),.56)
-        outline = [(round(x*w/2)*2,round(y*h/2)*2) for x,y in OUTLINE]
-        scooped = [(round(w/2+(x-w/2)*.85),round(h/2+(y-h/2)*.80)) for x,y in outline]
-        pg.draw.polygon(self.base,mix(rim,palette.rock,.45),outline)
-        pg.draw.polygon(self.base,body,scooped)
-        pg.draw.polygon(self.mask,(255,255,255,255),scooped)
-        pg.draw.lines(self.base,rim,False,outline[:6],1)
-        pg.draw.lines(self.base,deep,False,scooped[5:]+scooped[:1],2)
-        for y,x,span in ((.31,.27,.18),(.45,.55,.23),(.64,.19,.13),(.73,.48,.25)):
-            pg.draw.line(self.base,mix(body,rim,.35),(round(x*w),round(y*h)),
-                         (round((x+span)*w),round(y*h)),1)
+        wet = set(self.cells)
+        # Tint the existing floor, including its variation and little grain
+        # pixels. Do not lay a separately shaded oval on top of the tiles.
+        for x,y in self.cells:
+            px,py = (x-site.x)*cell,(y-site.y)*cell
+            rect = pg.Rect(px,py,cell,cell)
+            if terrain is None:
+                self.base.fill(palette.floor,rect)
+            else:
+                self.base.blit(terrain,(px,py),(x*cell,y*cell,cell,cell))
+            self.base.fill((162,210,210),rect,special_flags=pg.BLEND_RGB_MULT)
+            self.base.fill((2,16,17),rect,special_flags=pg.BLEND_RGB_ADD)
+            self.mask.fill((255,255,255,255),rect)
+            sample = self.base.get_at(rect.center)[:3]
+            strips = ((px,py,cell,2),(px+cell-2,py,2,cell),
+                      (px,py+cell-2,cell,2),(px,py,2,cell))
+            for (dx,dy),strip in zip(NEIGHBORS,strips):
+                nx,ny = x+dx,y+dy
+                if (nx,ny) in wet:
+                    continue
+                rock = (cave is not None and 0 <= ny < len(cave)
+                        and 0 <= nx < len(cave[0]) and cave[ny][nx])
+                shore = mix(sample,palette.floor,.44 if not rock else .20)
+                self.base.fill(shore,strip)
+                if (x*7+y*5+dx-dy)%4 == 1:
+                    sx,sy,_,_ = strip
+                    shine = mix(sample,(124,194,201),.28)
+                    if dy:
+                        pg.draw.line(self.base,shine,(sx+2,sy),(sx+cell-4,sy))
+                    else:
+                        pg.draw.line(self.base,shine,(sx,sy+2),(sx,sy+cell-4))
+            if (x*5+y*11)%7 in (0,1):
+                xx,yy = px+2,py+cell//2
+                pg.draw.line(self.base,mix(sample,(114,179,180),.25),(xx,yy),(xx+cell//2,yy))
 
     def observe(self,race):
         if self.tick == race.tick:
@@ -121,8 +170,10 @@ class MineralPool:
                 width = 4+round(age*1.34)
                 height = 3+round(age*.60)
                 alpha = round(202*(1-age/RIPPLE_TICKS)**1.2)
-                pg.draw.ellipse(self.motion,(159,226,226,alpha),
-                                (x-width//2,y-height//2,width,height),1)
+                rx,ry = width//2,height//2
+                ring = ((x-rx,y),(x-rx//2,y-ry),(x+rx//2,y-ry),(x+rx,y),
+                        (x+rx//2,y+ry),(x-rx//2,y+ry))
+                pg.draw.lines(self.motion,(159,226,226,alpha),True,ring)
             arrival = getattr(race,"hero_arrival",None)
             if event_lighting and arrival:
                 when,_,fort,*_ = arrival

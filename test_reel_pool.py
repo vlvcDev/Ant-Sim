@@ -4,7 +4,7 @@ import unittest
 import pygame as pg
 
 from reel_palette import PALETTES
-from reel_pool import MAX_RIPPLES, MineralPool, PoolSite, choose_pool
+from reel_pool import MAX_RIPPLES, MineralPool, PoolSite, basin_cells, choose_pool
 
 
 class PoolTests(unittest.TestCase):
@@ -20,6 +20,27 @@ class PoolTests(unittest.TestCase):
         self.assertIn((13,33),pool.cells)
         self.assertTrue(all(not cave[y][x] and not (22 <= x < 25 and 24 <= y < 27)
                             for x,y in pool.cells))
+
+    def test_pool_clips_to_connected_cave_floor_and_preserves_tile_grain(self):
+        cave = [[0]*15 for _ in range(15)]
+        cave[5][5] = cave[6][5] = 1
+        cave[5][6] = 1
+        wet = basin_cells(cave,4,5,7,4)
+        self.assertTrue(10 <= len(wet) < 28)
+        self.assertNotIn((5,5),wet)
+        visited = {wet[0]}
+        for _ in wet:
+            visited.update((x,y) for x,y in wet
+                           if any((x+dx,y+dy) in visited for dx,dy in ((0,1),(0,-1),(1,0),(-1,0))))
+        self.assertEqual(visited,set(wet))
+        terrain = pg.Surface((150,150))
+        terrain.fill((40,35,60))
+        terrain.set_at((75,65),(90,80,100))
+        pool = MineralPool(PoolSite(4,5,7,4,wet), PALETTES["amethyst"], 10,
+                           terrain=terrain,cave=cave)
+        self.assertEqual(pool.mask.get_at((15,5)).a,0)
+        self.assertEqual(pool.mask.get_at((35,15)).a,255)
+        self.assertGreater(pool.base.get_at((35,15)).r,pool.base.get_at((36,15)).r)
 
     def test_crossing_creates_ripples_without_moving_ants(self):
         ant = type("Ant", (), {})()
