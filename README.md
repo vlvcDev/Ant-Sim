@@ -301,9 +301,11 @@ It adds a narrow shelf that curves around a rock spine and a broader,
 longer chamber route. Both lead to the same neutral camp. The cave generator skips the feature when
 it cannot fit without crowding other sites or breaking connectivity.
 
-Try `--stone-veins` to mix a second stone into Ore Siege walls and floors.
-Seeded diagonal bands follow the same map coordinates across both surfaces.
-The tint is baked into the terrain, respects discovery fog, and is visual only.
+Ore Siege mixes a second stone into cave walls and floors by default.
+Each seed picks a palette-matched color, a sparse-to-dense coverage, and
+banded, ridged, or fractured noise. The diagonal seams carry across both
+surfaces, respect discovery fog, and are visual only. Use
+`--no-stone-veins` for the plain cave texture.
 
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or

@@ -177,7 +177,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=False, pool_tiles=None,
-           shelf_chambers=False, stone_veins=False):
+           shelf_chambers=False, stone_veins=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -185,6 +185,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     war = mode != "ore"
     if truce_event is not None and not hybrid:
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
+    if stone_veins is None:
+        stone_veins = hybrid
     if stone_veins and not hybrid:
         raise ValueError("--stone-veins only applies to Ore Siege.")
     if shelf_chambers and not hybrid:
@@ -427,8 +429,12 @@ def main():
                         help="Ore Siege: override the roll with one pond, up to 264 tiles where the cave fits")
     parser.add_argument("--shelf-chambers", action="store_true",
                         help="Ore Siege: try a short shelf and broad route to a camp")
-    parser.add_argument("--stone-veins", action="store_true",
-                        help="Ore Siege: blend slanted bands of a second stone into walls and floors")
+    stone = parser.add_mutually_exclusive_group()
+    stone.add_argument("--stone-veins", dest="stone_veins", action="store_true",
+                       help="Ore Siege: add layered stone to cave walls and floors (default)")
+    stone.add_argument("--no-stone-veins", dest="stone_veins", action="store_false",
+                       help="Ore Siege: use the plain cave texture")
+    parser.set_defaults(stone_veins=None)
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
