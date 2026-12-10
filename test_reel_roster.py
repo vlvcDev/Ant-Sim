@@ -11,7 +11,7 @@ from reel_war import War
 from reel_roster import (
     FORMAL_ENDINGS, GIVEN_PREFIXES, HOUSE_ENDINGS, HOUSE_PREFIXES,
     PALETTE_COMBOS, WRY_ENDINGS,
-    CAVE_PREFIXES, CAVE_TAILS, MEME_ENDINGS, Team, hue_distance, make_roster, siege_names,
+    CAVE_PREFIXES, CAVE_TAILS, DEADPAN_NAMES, MEME_ENDINGS, ODDBALL_NAMES, Team, hue_distance, make_roster, siege_names,
 )
 from reel_ui import ATLAS
 
@@ -68,23 +68,25 @@ class RosterTests(unittest.TestCase):
                   for _, middle, postfix in (t.parts for t in make_roster(seed))}
         self.assertEqual(shapes, {("", False), ("", True), (" ", True)})
 
-    def test_ore_siege_names_keep_two_tones_and_short_unique_callsigns(self):
+    def test_ore_siege_names_mix_cave_deadpan_and_internet_tones(self):
         sampled = set()
+        oddballs = {name[0] for name in ODDBALL_NAMES}
+        known_prefixes = set(CAVE_PREFIXES) | oddballs | {name[0] for name in DEADPAN_NAMES}
         for seed in range(512):
             old = make_roster(seed)
             teams = siege_names(seed, old)
             self.assertEqual(teams, siege_names(seed, old))
             self.assertEqual([t.color for t in teams], [t.color for t in old])
             self.assertEqual(len({t.callsign for t in teams}), 4)
-            tags = [t.parts[1:] for t in teams if t.wry]
-            self.assertEqual(len(set(tags)), 2)
-            self.assertTrue(all(tag in MEME_ENDINGS for tag in tags))
-            self.assertTrue(any(t.name == t.callsign for t in teams))
-            self.assertTrue(any(not t.wry and t.parts[1:] in CAVE_TAILS for t in teams))
-            self.assertTrue(all(t.callsign in CAVE_PREFIXES and len(t.callsign) <= 6
+            self.assertTrue(any(t.parts in DEADPAN_NAMES for t in teams))
+            self.assertTrue(any(t.parts[1:] in MEME_ENDINGS for t in teams))
+            self.assertTrue(any(t.callsign in CAVE_PREFIXES and
+                                t.parts[1:] in (("", ""), *CAVE_TAILS) for t in teams))
+            self.assertTrue(all(t.callsign in known_prefixes and len(t.callsign) <= 7
                                 and set(t.callsign.upper()) <= ATLAS.keys() for t in teams))
-            sampled.update(t.callsign for t in teams)
-        self.assertTrue({"Kank", "Gorp"} <= sampled)
+            sampled.update(t.name for t in teams)
+        self.assertTrue({"John Ant", "Dave From HR", "Toaster", "Kank", "Gorp"} <= sampled)
+        self.assertGreater(len(sampled), 150)
 
     def test_ore_siege_renaming_is_cosmetic_and_leaves_other_modes_alone(self):
         seed = 60

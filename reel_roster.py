@@ -87,8 +87,8 @@ def make_roster(seed):
     return tuple(roster)
 
 
-# Ore Siege has its own tone: small cave noises and internet jokes, not houses
-# and titles. Keep the short prefix readable in the HUD and bitmap win stamp.
+# Keep the prefix short for the HUD and bitmap winner stamp. The optional
+# middle and ending are displayed together on the opening and result cards.
 CAVE_PREFIXES = (
     "Kank", "Gorp", "Murg", "Brog", "Grunk", "Drok", "Krag", "Klonk",
     "Gronk", "Ronk", "Bunk", "Grom", "Bork", "Krunk", "Zonk", "Nurg",
@@ -108,12 +108,58 @@ MEME_ENDINGS = (
 )
 
 
+DEADPAN_NAMES = (
+    ("John", " ", "Ant"), ("Jane", " ", "Ant"), ("Todd", " ", "Ant Jr."),
+    ("Dave", " ", "From HR"), ("Janet", " ", "On Break"), ("Gary", "", ""),
+    ("Doug", " ", "the Intern"), ("Pam", " ", "From Payroll"),
+    ("Linda", " ", "Off Duty"), ("Keith", " ", "the Temp"),
+    ("Ned", " ", "Next Door"), ("Pat", " ", "With a Clipboard"),
+    ("Bev", " ", "Out of Office"), ("Frank", " ", "From Sales"),
+    ("Sam", " ", "the Other Ant"), ("Deb", " ", "With the Keys"),
+    ("Bob", " ", "Night Shift"), ("Gus", " ", "Clocked Out"),
+)
+
+ODDBALL_NAMES = (
+    ("Toaster", "", ""), ("Waffle", " ", "on Break"), ("Brick", " ", "Esq."),
+    ("Crouton", " ", "the Third"), ("Mop", " ", "With a Plan"),
+    ("Pocket", " ", "Lint"), ("Coupon", " ", "Expired"), ("Puddle", "", ""),
+    ("Spork", " ", "Jr."), ("Pebble", " ", "the Auditor"),
+    ("Bucket", " ", "Ant"), ("Napkin", " ", "From Home"),
+    ("Tongs", " ", "the Elder"), ("Sock", " ", "Lost & Found"),
+    ("Packet", " ", "of Salt"), ("Tater", " ", "Tot"),
+)
+
+
 def siege_names(seed, teams):
-    """Reskin the finished roster without changing colors or battle rolls."""
-    rng = Random(f"ant-arena/ore-siege/names/v1/{seed}")
-    prefixes = rng.sample(CAVE_PREFIXES, len(teams))
-    endings = [("", "", False), (*rng.choice(CAVE_TAILS), False),
-               *((middle, postfix, True) for middle, postfix in rng.sample(MEME_ENDINGS, 2))]
-    rng.shuffle(endings)
-    return tuple(Team((prefix, middle, postfix), team.color, wry)
-                 for team, prefix, (middle, postfix, wry) in zip(teams, prefixes, endings, strict=True))
+    """Mix name styles without consuming any of the match or palette RNG."""
+    rng = Random(f"ant-arena/ore-siege/names/v2/{seed}")
+    used = set()
+
+    def pick(options):
+        choices = [parts for parts in options if parts[0] not in used]
+        parts = rng.choice(choices)
+        used.add(parts[0])
+        return parts
+
+    def cave():
+        middle, postfix = rng.choice((("", ""), *CAVE_TAILS))
+        return pick(tuple((prefix, middle, postfix) for prefix in CAVE_PREFIXES))
+
+    def meme():
+        middle, postfix = rng.choice(MEME_ENDINGS)
+        prefixes = (*CAVE_PREFIXES, *(p for p, _, _ in ODDBALL_NAMES))
+        return pick(tuple((prefix, middle, postfix) for prefix in prefixes))
+
+    names = [(cave(), False), (pick(DEADPAN_NAMES), True), (meme(), True)]
+    # Every match mixes three tones; the fourth slot sometimes brings a prop
+    # or a second plain name rather than forcing the same four-way mix.
+    remaining = rng.choice(("oddball", "oddball", "deadpan", "cave"))
+    if remaining == "oddball":
+        names.append((pick(ODDBALL_NAMES), True))
+    elif remaining == "deadpan":
+        names.append((pick(DEADPAN_NAMES), True))
+    else:
+        names.append((cave(), False))
+    rng.shuffle(names)
+    return tuple(Team(parts, team.color, wry)
+                 for team, (parts, wry) in zip(teams, names, strict=True))
