@@ -1,15 +1,44 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import pygame as pg
 
 from reel_palette import PALETTES
+from render_reel import render
 from reel_pool import (MAX_RIPPLES, POOL_TILE_TARGET, MineralPool, PoolSite,
                        basin_cells, choose_pool, choose_random_pools, dry_bank,
                        expand_basin, roll_pool_sizes, wide_pool)
 
 
 class PoolTests(unittest.TestCase):
+    def test_default_renderer_rolls_pools_only_for_ore_siege_and_can_skip_or_override(self):
+        sample = PoolSite(4, 20, 3, 3)
+        for mode, options, rolls, size in (
+            ("ore-siege", {}, True, None),
+            ("ore-siege", {"shallow_pool": False}, False, None),
+            ("ore-siege", {"pool_tiles": 250}, True, 250),
+            ("war", {}, False, None),
+            ("ore", {}, False, None),
+        ):
+            with self.subTest(mode=mode, options=options), TemporaryDirectory() as temp:
+                def preplay(_seed, *, pool_sites, pool_tiles, **_):
+                    self.assertIs(pool_sites is not None, rolls)
+                    self.assertEqual(pool_tiles, size)
+                    if pool_sites is not None:
+                        pool_sites.append(sample)
+                    return 1
+
+                with (patch.dict("os.environ", {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}),
+                      patch("render_reel.shutil.which", return_value="/ffmpeg"),
+                      patch("render_reel.war_match_length", side_effect=preplay),
+                      patch("render_reel.Art", side_effect=RuntimeError("art reached")) as art):
+                    with self.assertRaisesRegex(RuntimeError, "art reached"):
+                        render(Path(temp) / "test.mp4", 901, mode=mode, silent=True, **options)
+                    self.assertEqual(art.call_args.kwargs["pool_sites"], [sample] if rolls else ())
+
     def test_placement_is_seeded_clear_and_avoids_ore_and_forts(self):
         cave = [[0]*34 for _ in range(40)]
         for y in range(20,33):

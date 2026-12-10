@@ -176,7 +176,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-           event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=False, pool_tiles=None,
+           event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
@@ -195,6 +195,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--settling-rubble only applies to Ore Siege.")
     if pool_tiles is not None and not 1 <= pool_tiles <= MAX_POOL_TILES:
         raise ValueError(f"--pool-tiles must be between 1 and {MAX_POOL_TILES}.")
+    if shallow_pool is None:
+        shallow_pool = hybrid
     shallow_pool = shallow_pool or pool_tiles is not None
     if shallow_pool and not hybrid:
         raise ValueError("--shallow-pool only applies to Ore Siege.")
@@ -423,8 +425,12 @@ def main():
     parser.set_defaults(discovery_fog=None)
     parser.add_argument("--settling-rubble", action="store_true",
                         help="Ore Siege: prototype bouncing and settling cave-in rocks")
-    parser.add_argument("--shallow-pool", action="store_true",
-                        help="Ore Siege: roll up to four decorative pools with crossing ripples")
+    pools = parser.add_mutually_exclusive_group()
+    pools.add_argument("--shallow-pool", dest="shallow_pool", action="store_true",
+                       help="Ore Siege: roll zero to four decorative pools (default)")
+    pools.add_argument("--no-shallow-pool", dest="shallow_pool", action="store_false",
+                       help="Ore Siege: disable the random pool roll")
+    parser.set_defaults(shallow_pool=None)
     parser.add_argument("--pool-tiles", type=int,
                         help="Ore Siege: override the roll with one pond, up to 264 tiles where the cave fits")
     parser.add_argument("--shelf-chambers", action="store_true",

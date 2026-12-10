@@ -290,11 +290,12 @@ Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is
 visual only and off by default, including for automated renders.
 
-Try `--shallow-pool` for seeded visual variety: each Ore Siege map rolls
-0–4 pools, each 50–264 tiles. Rolls that do not fit are skipped. A dry tile
-separates water from walls and neighboring pools, including corners.
-Use `--pool-tiles 250` to override the roll with one pond. Water emerges
-from fog and ripples when crossed; it does not affect movement or pathing.
+Ore Siege rolls 0–4 decorative pools by default, each 50–264 tiles.
+Rolls that do not fit are skipped. A dry tile separates water from walls
+and neighboring pools, including corners. Use `--no-shallow-pool` to
+skip the roll or `--pool-tiles 250` to override it with one pond.
+Water emerges from fog and ripples when crossed; it does not affect
+movement or pathing.
 
 Try `--shelf-chambers` for an experimental terrain variant in Ore Siege.
 It adds a narrow shelf that curves around a rock spine and a broader,
