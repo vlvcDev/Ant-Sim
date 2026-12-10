@@ -5,7 +5,8 @@ import pygame as pg
 
 from reel_palette import PALETTES
 from reel_pool import (MAX_RIPPLES, POOL_TILE_TARGET, MineralPool, PoolSite,
-                       basin_cells, choose_pool, dry_bank, expand_basin, wide_pool)
+                       basin_cells, choose_pool, choose_random_pools, dry_bank,
+                       expand_basin, roll_pool_sizes, wide_pool)
 
 
 class PoolTests(unittest.TestCase):
@@ -70,6 +71,28 @@ class PoolTests(unittest.TestCase):
         self.assertIn((26,31),pond.cells)
         self.assertTrue(all(dry_bank(cave,x,y) for x,y in pond.cells))
         self.assertFalse(dry_bank(cave,20,19))
+
+    def test_seeded_roll_covers_every_count_and_both_inclusive_size_limits(self):
+        rolls = [roll_pool_sizes(seed) for seed in range(2000)]
+        self.assertEqual({len(r) for r in rolls},set(range(5)))
+        sizes = {n for r in rolls for n in r}
+        self.assertEqual((min(sizes),max(sizes)),(50,264))
+        self.assertEqual(roll_pool_sizes(901),rolls[901])
+
+    def test_multiple_pools_keep_dry_space_and_use_exact_rolled_sizes(self):
+        cave = [[0]*54 for _ in range(96)]
+        pools = choose_random_pools(cave,[],[],{(20,25):10},901)
+        self.assertEqual([len(p.cells) for p in pools],sorted(roll_pool_sizes(901),reverse=True))
+        self.assertEqual(pools,choose_random_pools(cave,[],[],{(20,25):10},901))
+        seen = set()
+        for pool in pools:
+            for x,y in pool.cells:
+                self.assertTrue(dry_bank(cave,x,y))
+                self.assertFalse(any((x+dx,y+dy) in seen for dx in (-1,0,1) for dy in (-1,0,1)))
+            seen.update(pool.cells)
+        zero = next(i for i in range(20) if not roll_pool_sizes(i))
+        self.assertEqual(choose_random_pools(cave,[],[],{},zero),())
+        self.assertEqual(choose_random_pools([[0]*8 for _ in range(24)],[],[],{},901),())
 
     def test_crossing_creates_ripples_without_moving_ants(self):
         ant = type("Ant", (), {})()

@@ -409,7 +409,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_site=None):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=()):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -435,8 +435,8 @@ class Art:
         for y, row in enumerate(race.cave):
             for x in range(len(row)):
                 self._paint_tile(race.cave, x, y, rng, war)
-        self.pool = (MineralPool(pool_site, palette, CELL, terrain=self.terrain, cave=race.cave)
-                     if pool_site is not None else None)
+        self.pools = tuple(MineralPool(site, palette, CELL, terrain=self.terrain, cave=race.cave)
+                           for site in pool_sites)
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 
@@ -565,9 +565,9 @@ class Art:
             terrain_visible = (fog.tile_visible if supplied_mask is None else
                                lambda x, y: supplied_mask(x, y) and fog.tile_visible(x, y))
         s.blit(self.terrain, FIELD)
-        if self.pool is not None:
-            self.pool.draw(s, race, art_tick, animate=show_deliveries,
-                           event_lighting=self.event_light is not None, visible=terrain_visible)
+        for pool in self.pools:
+            pool.draw(s, race, art_tick, animate=show_deliveries,
+                      event_lighting=self.event_light is not None, visible=terrain_visible)
         if self.event_light and show_deliveries:
             source = (None if collapse is None else
                       tuple(n/CELL for n in cave_in_bounds(collapse).center))

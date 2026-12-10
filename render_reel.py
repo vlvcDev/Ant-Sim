@@ -32,7 +32,7 @@ from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
 from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
 from reel_war_map import FORTRESS_LAYOUTS
 from collections import Counter
-from reel_pool import MAX_POOL_TILES, POOL_TILE_TARGET, choose_pool
+from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_pool_sizes
 from reel_motion import capture_positions, midpoint_positions
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
@@ -103,7 +103,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
 
 def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      tunnel_ticks=None, event_ticks=None, playback=None, closeups=None, truce_cues=None,
-                     playback_rates=None, pool_sites=None, pool_tiles=POOL_TILE_TARGET,
+                     playback_rates=None, pool_sites=None, pool_tiles=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
@@ -113,7 +113,8 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                       territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
-    traffic = Counter() if pool_sites is not None else None
+    needs_pool_sites = pool_sites is not None and (pool_tiles is not None or roll_pool_sizes(seed))
+    traffic = Counter() if needs_pool_sites else None
     opening_cave = tuple(map(tuple,trial.cave)) if traffic is not None else None
     while not trial.finished:
         if hybrid and trial.tick >= 150 * FPS:
@@ -158,9 +159,14 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         slow = closeup_slow_windows(shots, collapse, trial.tick)
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
                                        slow_windows=slow, rates=playback_rates))
-    if pool_sites is not None:
-        hero = trial.forts[trial.hero_arrival[2]].center if trial.hero_arrival else None
-        pool_sites.append(choose_pool(opening_cave,trial.forts,trial.food,traffic,seed,hero,limit=pool_tiles))
+    if needs_pool_sites:
+        if pool_tiles is None:
+            pool_sites.extend(choose_random_pools(opening_cave,trial.forts,trial.food,traffic,seed))
+        else:
+            hero = trial.forts[trial.hero_arrival[2]].center if trial.hero_arrival else None
+            site = choose_pool(opening_cave,trial.forts,trial.food,traffic,seed,hero,limit=pool_tiles)
+            if site is not None:
+                pool_sites.append(site)
     return total_frames // FPS
 
 
@@ -234,7 +240,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  tunnel_ticks=tunnel_ticks, event_ticks=event_ticks,
                                  playback=playback, closeups=closeups, truce_cues=truce_cues,
                                  playback_rates=playback_rates, pool_sites=pool_sites,
-                                 pool_tiles=POOL_TILE_TARGET if pool_tiles is None else pool_tiles,
+                                 pool_tiles=pool_tiles,
                                  fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
@@ -269,7 +275,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         truce_presentation = truce_cues[0] if truce_cues else None
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
                   event_lighting=event_lighting, settling_rubble=settling_rubble,
-                  discovery_fog=discovery_fog, pool_site=pool_sites[0] if pool_sites else None)
+                  discovery_fog=discovery_fog, pool_sites=pool_sites or ())
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -307,8 +313,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             previous = capture_positions(race.ants) if extra_picture else None
                             while race.tick < tick:
                                 race.step()
-                                if art.pool is not None:
-                                    art.pool.observe(race)
+                                for pool in art.pools:
+                                    pool.observe(race)
                                 if art.discovery_fog is not None:
                                     art.discovery_fog.update(race)
                             if previous is not None:
@@ -407,9 +413,9 @@ def main():
     parser.add_argument("--settling-rubble", action="store_true",
                         help="Ore Siege: prototype bouncing and settling cave-in rocks")
     parser.add_argument("--shallow-pool", action="store_true",
-                        help="Ore Siege: add one decorative pool and crossing ripples")
+                        help="Ore Siege: roll up to four decorative pools with crossing ripples")
     parser.add_argument("--pool-tiles", type=int,
-                        help="Ore Siege: target water area, up to 250 tiles where the cave fits")
+                        help="Ore Siege: override the roll with one pond, up to 264 tiles where the cave fits")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:

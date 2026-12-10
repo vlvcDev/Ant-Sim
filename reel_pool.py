@@ -15,7 +15,9 @@ RIPPLE_SPACING = FPS//6
 MAX_RIPPLES = 7
 POOL_TILE_TARGET = 52
 MAX_POOL_REACH = 11
-MAX_POOL_TILES = 250
+MIN_RANDOM_POOL_TILES = 50
+MAX_POOL_TILES = 264
+MAX_POOLS = 4
 NEIGHBORS = ((0,-1), (1,0), (0,1), (-1,0))
 
 
@@ -85,9 +87,10 @@ def connected_cells(floor, center):
     return region
 
 
-def expand_basin(cave, site, forts, food, limit=POOL_TILE_TARGET):
+def expand_basin(cave, site, forts, food, limit=POOL_TILE_TARGET, *, floor=None):
     """Flood outward along connected floor; the surrounding rock shapes the bank."""
-    wet = {(x,y) for x,y in site.cells if allowed_water(cave,x,y,forts,food)}
+    wet = {(x,y) for x,y in site.cells if ((x,y) in floor if floor is not None
+                                            else allowed_water(cave,x,y,forts,food))}
     if not wet:
         return None
     cx,cy = site.center
@@ -96,6 +99,8 @@ def expand_basin(cave, site, forts, food, limit=POOL_TILE_TARGET):
     queue = [(0.,x,y) for x,y in sorted(wet)]
 
     def allowed(x,y):
+        if floor is not None:
+            return (x,y) in floor
         return (allowed_water(cave,x,y,forts,food)
                 and (limit > POOL_TILE_TARGET or hypot(x+.5-cx,y+.5-cy) <= MAX_POOL_REACH))
 
@@ -122,10 +127,14 @@ def expand_basin(cave, site, forts, food, limit=POOL_TILE_TARGET):
     return PoolSite(left,top,right-left+1,bottom-top+1,tuple(sorted(wet)))
 
 
-def wide_pool(cave, forts, food, traffic, limit):
-    """Pick a connected chamber with room for the requested pond, if possible."""
-    free = {(x,y) for y in range(18,len(cave)-1) for x in range(1,len(cave[0])-1)
+def available_floor(cave, forts, food):
+    return {(x,y) for y in range(18,len(cave)-1) for x in range(1,len(cave[0])-1)
             if allowed_water(cave,x,y,forts,food)}
+
+
+def wide_pool(cave, forts, food, traffic, limit, *, floor=None, require_fit=False):
+    """Pick a connected chamber, preferring one that fits the whole pond."""
+    free = available_floor(cave,forts,food) if floor is None else set(floor)
     regions = []
     while free:
         start = min(free)
@@ -139,7 +148,8 @@ def wide_pool(cave, forts, food, traffic, limit):
                     free.remove(point)
                     queue.append(point)
                     region.append(point)
-        regions.append(region)
+        if not require_fit or len(region) >= limit:
+            regions.append(region)
     if not regions:
         return None
     region = max(regions,key=lambda cells:(min(len(cells),limit),
@@ -148,7 +158,30 @@ def wide_pool(cave, forts, food, traffic, limit):
         x,y = p
         return sum(traffic.get((x+dx,y+dy),0) for dx in range(-2,3) for dy in range(-2,3))
     x,y = max(region,key=interest)
-    return expand_basin(cave,PoolSite(x,y,1,1),forts,food,limit)
+    return expand_basin(cave,PoolSite(x,y,1,1),forts,food,limit,floor=set(region))
+
+
+def roll_pool_sizes(seed):
+    rng = Random(f"ore-siege/multiple-pools/v1/{seed}")
+    return tuple(rng.randint(MIN_RANDOM_POOL_TILES, MAX_POOL_TILES)
+                 for _ in range(rng.randint(0, MAX_POOLS)))
+
+
+def choose_random_pools(cave, forts, food, traffic, seed):
+    """Place the seeded rolls largest first, with a dry bank between ponds."""
+    sizes = roll_pool_sizes(seed)
+    if not sizes:
+        return ()
+    floor = available_floor(cave,forts,food)
+    pools = []
+    for limit in sorted(sizes,reverse=True):
+        site = wide_pool(cave,forts,food,traffic,limit,floor=floor,require_fit=True)
+        if site is None:
+            continue
+        pools.append(site)
+        floor.difference_update((x+dx,y+dy) for x,y in site.cells
+                                for dy in (-1,0,1) for dx in (-1,0,1))
+    return tuple(pools)
 
 
 def choose_pool(cave, forts, food, traffic, seed, hero=None, *, limit=POOL_TILE_TARGET):
