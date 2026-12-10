@@ -301,9 +301,9 @@ It adds a narrow shelf that curves around a rock spine and a broader,
 longer chamber route. Both lead to the same neutral camp. The cave generator skips the feature when
 it cannot fit without crowding other sites or breaking connectivity.
 
-Try `--cave-roots` for a few large roots built from connected cave tiles.
-The thick trunks branch out from rock lips, reveal with the normal fog, and
-don't block ants or affect the match. This is off by default.
+Try `--stone-veins` to mix a second stone into Ore Siege walls and floors.
+Seeded diagonal bands follow the same map coordinates across both surfaces.
+The tint is baked into the terrain, respects discovery fog, and is visual only.
 
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or

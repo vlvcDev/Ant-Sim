@@ -16,7 +16,7 @@ from reel_event_camera import follow_center
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
-from reel_cave_roots import root_sites, paint_roots
+from reel_stone_veins import stone_layers, mineral_tint
 from reel_pool import MineralPool
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
@@ -410,7 +410,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), cave_roots=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.terrain = pg.Surface(FIELD.size).convert()
@@ -432,6 +432,7 @@ class Art:
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
         self.glints = glint_order(seed, race.food) if self.atmosphere else ()
+        self.stone = (stone_layers(WIDTH, HEIGHT, seed) if self.atmosphere and stone_veins else ())
         war = race.layout == "war"
         for y, row in enumerate(race.cave):
             for x in range(len(row)):
@@ -445,9 +446,6 @@ class Art:
             for x, y in feature.narrow - feature.broad:
                 self.terrain.fill((206, 206, 206), (x*CELL, y*CELL, CELL, CELL),
                                   special_flags=pg.BLEND_RGB_MULT)
-        self.roots = (root_sites(race.cave, race.forts, race.food, pool_sites, feature, seed)
-                       if self.atmosphere and cave_roots else ())
-        paint_roots(self.terrain, self.roots, CELL, palette, seed)
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 
@@ -457,6 +455,8 @@ class Art:
         palette = self.palette
         color = mix(palette.shadow, palette.rock if tile == 1 else palette.floor,
                     rng.uniform(.67, 1))
+        if self.stone:
+            color = mineral_tint(color, palette.name, self.stone[y][x], tile == 1)
         self.terrain.fill(color, (xx, yy, CELL, CELL))
         if tile == 1 and war:
             # A shallow lip keeps tunnel mouths readable at phone size.
