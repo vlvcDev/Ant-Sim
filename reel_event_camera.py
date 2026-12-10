@@ -67,10 +67,10 @@ def event_closeups(match):
     flood = getattr(match, "flash_flood", None)
     if flood and flood.burst_at is not None:
         start = max(1, flood.warned_at-FPS//4)
-        duration = min(8*FPS, match.tick-start)
+        duration = min(9*FPS, match.tick-start)
         if duration >= SHOT_DURATION:
             candidates.append(Closeup("flash-flood", start, flood.lane.center,
-                                      duration, 1.85, 2, 15))
+                                      duration, 1.80, 2, 15))
     bridge = getattr(match, "living_bridge", None)
     if bridge and bridge.opened_at is not None:
         start = max(bridge.called_at, bridge.opened_at-FPS//2)

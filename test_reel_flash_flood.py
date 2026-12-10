@@ -73,3 +73,30 @@ class FlashFloodTests(unittest.TestCase):
         match.configure_flood(())
         self.assertEqual(match._spillways,())
         self.assertIsNone(match.flash_flood)
+
+
+class FloodArtTests(unittest.TestCase):
+    def test_foam_traces_only_the_leading_edge(self):
+        from reel_flood_art import foam_edges
+        arrivals = {(4,5): 0,(5,5): 1,(5,6): 2,(6,5): 2}
+        self.assertEqual(set(foam_edges(arrivals,1)),{(5,5,0,1),(5,5,1,0)})
+        self.assertEqual(set(foam_edges(arrivals,2)),set())
+
+    def test_flood_tiles_use_the_same_tint_as_the_pond(self):
+        import pygame as pg
+
+        from reel_flood_art import FloodPainter
+        from reel_palette import PALETTES
+        from reel_pool import MineralPool
+
+        terrain = pg.Surface((60,60))
+        terrain.fill((42,69,53))
+        terrain.set_at((34,34),(65,79,68))
+        floor = [[0]*6 for _ in range(6)]
+        pond = MineralPool(PoolSite(2,2,3,3),PALETTES["moss"],10,terrain=terrain,cave=floor)
+        event = FlashFlood(Spillway((2,3),(1,0),(((3,3),),)),100)
+        painter = FloodPainter()
+        painter.draw(terrain.copy(),event,100+WARNING,10,terrain,floor)
+        water = painter.tiles[3,3]
+        for x,y in ((4,4),(5,5),(3,7)):
+            self.assertEqual(water.get_at((x,y))[:3],pond.base.get_at((10+x,10+y))[:3])

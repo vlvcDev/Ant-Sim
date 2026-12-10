@@ -314,8 +314,9 @@ The crew stops gathering for ten simulation seconds, the old route stays
 open, and rivals can also cross. The event is experimental and off by default.
 
 Try `--flash-flood` to let a pond spill once into a contested Ore Siege
-passage. A short warning leads into a broad, rolling front that spreads
-through connected cave floor and shoves ants on either side without damage or changing the cave layout. A dry seed or
+passage. A short warning leads into a chamber-wide surge, with
+pond-colored water and foam only at its leading edge. The current shoves
+ants on either side without damage or changing the cave layout. A dry seed or
 a quiet shore never triggers it. The event is off by default.
 
 Reels use at most two close-ups, with at least three seconds of wide view

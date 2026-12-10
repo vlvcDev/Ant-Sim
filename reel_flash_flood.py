@@ -17,9 +17,9 @@ FRONT_TICKS = 4
 HOLD = 52
 DRAIN = 57
 PUSH_TICKS = 14
-MIN_FOOTPRINT = 55
-MAX_FOOTPRINT = 160
-MAX_REACH = 18
+MIN_FOOTPRINT = 100
+MAX_FOOTPRINT = 240
+MAX_REACH = 24
 
 
 def cell(x, y):
@@ -104,7 +104,7 @@ def spillways(world, ponds):
                         p = u+du,v+dv
                         along = (p[0]-x)*dx+(p[1]-y)*dy
                         side = abs(-(p[0]-x)*dy+(p[1]-y)*dx)
-                        if (1 <= along <= 16 and side <= min(7,2+along//2)
+                        if (1 <= along <= 22 and side <= min(10,3+along//2)
                                 and p not in seen and p not in wet and world.open(p[0]+.5,p[1]+.5)):
                             following.add(p)
                 front = tuple(sorted(following,key=lambda p:(abs(-(p[0]-x)*dy+(p[1]-y)*dx),p)))

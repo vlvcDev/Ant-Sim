@@ -1,70 +1,71 @@
-"""Pixel water, bank bubbles, and a moving crest for Ore Siege spillways."""
-from functools import lru_cache
-
+"""Pond-colored floodwater, with foam only between wet and advancing tiles."""
 import pygame as pg
 
-from reel_flash_flood import WARNING, FRONT_TICKS, HOLD, DRAIN
+from reel_flash_flood import CARDINAL, WARNING, FRONT_TICKS, HOLD, DRAIN
+from reel_pool import tint_pool_floor
 
-WATER = (35, 135, 174)
-DEEP = (17, 74, 102)
-FOAM = (188, 246, 241)
-
-
-@lru_cache(maxsize=512)
-def water_tile(size, alpha, phase, crest, flow):
-    layer = pg.Surface((size,size),pg.SRCALPHA)
-    layer.fill((*WATER,alpha))
-    for k in range(2):
-        x,y = (phase+3*k)%size, (2+4*k+phase//2)%size
-        pg.draw.line(layer, (*DEEP,alpha), (x,y), (min(x+2,size-1),y), 1)
-        if (phase+k)%3 == 0:
-            layer.set_at((x,y),(*FOAM,min(210,alpha+30)))
-    if crest:
-        dx,dy = flow
-        line = ((size-1 if dx>0 else 0,0),(size-1 if dx>0 else 0,size-1)) if dx else (
-            (0,size-1 if dy>0 else 0),(size-1,size-1 if dy>0 else 0))
-        pg.draw.line(layer,(*FOAM,238),*line,2)
-        if dx:
-            layer.set_at((size-2 if dx>0 else 1,phase%size),(*FOAM,160))
-        else:
-            layer.set_at((phase%size,size-2 if dy>0 else 1),(*FOAM,160))
-    return layer
+FOAM = (179, 232, 226)
 
 
-def draw_flash_flood(s,event,visual_tick,cell,cave,visible=None):
-    age = visual_tick-event.warned_at
-    if not 0 <= age < event.duration:
-        return
+def foam_edges(arrivals, layers_wet):
+    """Edges of water still advancing, not shoreline or interior streaks."""
+    for (x,y),depth in arrivals.items():
+        if depth > layers_wet:
+            continue
+        for dx,dy in CARDINAL:
+            later = arrivals.get((x+dx,y+dy))
+            if later is not None and later > layers_wet:
+                yield (x,y,dx,dy)
 
-    def open_tile(x,y):
-        return not cave[y][x] and (visible is None or visible(x,y))
 
-    if age < WARNING:
-        # Plucked pixels rise from the bank before it spills. No giant HUD overlay.
-        x,y = event.lane.source
-        dx,dy = event.lane.flow
-        if open_tile(x,y):
-            for k in range(5):
-                flick = (int(age)*2+k*4)%cell
-                a,b = (x*cell+cell//2+(flick-cell//2)*dx,
-                       y*cell+cell//2+(flick-cell//2)*dy)
-                pg.draw.rect(s,FOAM if k%2 else WATER,(a-dy*(k-2),b+dx*(k-2),2,2))
-        for x,y in event.lane.layers[0]:
+def edge_line(x,y,dx,dy,size):
+    left,top = x*size,y*size
+    if dx:
+        tx = left+(size-1 if dx > 0 else 0)
+        return (tx,top),(tx,top+size-1)
+    ty = top+(size-1 if dy > 0 else 0)
+    return (left,ty),(left+size-1,ty)
+
+
+class FloodPainter:
+    def __init__(self):
+        self.event = None
+        self.tiles = {}
+
+    def draw(self,s,event,visual_tick,cell,terrain,cave,visible=None):
+        age = visual_tick-event.warned_at
+        if not 0 <= age < event.duration:
+            return
+
+        def open_tile(x,y):
+            return not cave[y][x] and (visible is None or visible(x,y))
+
+        if age < WARNING:
+            x,y = event.lane.source
             if open_tile(x,y):
-                s.blit(water_tile(cell,65,int(age)//3%cell,False,event.lane.flow),(x*cell,y*cell))
-        return
+                dx,dy = event.lane.flow
+                pg.draw.line(s,(112,177,177),*edge_line(x,y,dx,dy,cell))
+            return
 
-    wave = age-WARNING
-    drain = max(0.,(wave-event.crest-HOLD)/DRAIN)
-    alpha = max(0,round(221*(1-drain)**1.35/16)*16)
-    if not alpha:
-        return
-    for depth,row in enumerate(event.lane.layers):
-        incoming = wave-depth*FRONT_TICKS
-        if incoming < 0:
-            break
-        for x,y in row:
-            if open_tile(x,y):
-                phase = (int(wave)//3+x*5+y*3)%cell
-                foam = incoming < FRONT_TICKS+2 and wave<=event.crest+4
-                s.blit(water_tile(cell,alpha,phase,foam,event.current[x,y]),(x*cell,y*cell))
+        if self.event is not event:
+            self.event = event
+            self.tiles.clear()
+        wave = age-WARNING
+        layers_wet = int(wave//FRONT_TICKS)
+        drain = max(0.,(wave-event.crest-HOLD)/DRAIN)
+        alpha = max(0,round(225*(1-drain)**1.3))
+        if not alpha:
+            return
+        for (x,y),depth in event.arrivals.items():
+            if depth > layers_wet or not open_tile(x,y):
+                continue
+            tile = self.tiles.get((x,y))
+            if tile is None:
+                tile = terrain.subsurface((x*cell,y*cell,cell,cell)).copy()
+                tint_pool_floor(tile)
+                self.tiles[x,y] = tile
+            tile.set_alpha(alpha)
+            s.blit(tile,(x*cell,y*cell))
+        for x,y,dx,dy in foam_edges(event.arrivals,layers_wet):
+            if open_tile(x,y) and not cave[y+dy][x+dx]:
+                pg.draw.line(s,FOAM,*edge_line(x,y,dx,dy,cell),1)

@@ -220,6 +220,12 @@ def choose_pool(cave, forts, food, traffic, seed, hero=None, *, limit=POOL_TILE_
     return expand_basin(cave,max(sites,key=lambda item:item[0])[1],forts,food)
 
 
+def tint_pool_floor(surface, rect=None):
+    """Recolor the real cave floor in place, retaining its pixel grain."""
+    surface.fill((162,210,210),rect,special_flags=pg.BLEND_RGB_MULT)
+    surface.fill((2,16,17),rect,special_flags=pg.BLEND_RGB_ADD)
+
+
 class MineralPool:
     def __init__(self, site, palette, cell, *, terrain=None, cave=None):
         self.site, self.cell = site, cell
@@ -243,8 +249,7 @@ class MineralPool:
                 self.base.fill(palette.floor,rect)
             else:
                 self.base.blit(terrain,(px,py),(x*cell,y*cell,cell,cell))
-            self.base.fill((162,210,210),rect,special_flags=pg.BLEND_RGB_MULT)
-            self.base.fill((2,16,17),rect,special_flags=pg.BLEND_RGB_ADD)
+            tint_pool_floor(self.base,rect)
             self.mask.fill((255,255,255,255),rect)
             sample = self.base.get_at(rect.center)[:3]
             strips = ((px,py,cell,2),(px+cell-2,py,2,cell),
