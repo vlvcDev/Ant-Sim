@@ -350,7 +350,7 @@ silhouette remain visible at both scales. Ore Siege also uses theme-colored
 light on exposed rock lips, slow dust away from busy paths, and occasional
 glints on a single occupied crystal facet. These are visual only. In Ore Siege, defeats use
 a short burst of chunky, colony-colored pixels and a ground splat that lingers
-under living ants before fading. Both combat and cave-in deaths use splats
+under living ants that fades over five seconds of match time. Both combat and cave-in deaths use splats
 instead of X markers; ordinary hits do not draw white flashes. Converted survivors leave no death effect. Ore deliveries
 send a short spark toward the fort, and newly captured forts and camps get
 one quick ripple in the new owner's color.

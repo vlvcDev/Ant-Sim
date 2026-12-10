@@ -6,7 +6,7 @@ import pygame as pg
 
 from reel_timing import FPS
 
-SPLAT_FRAMES = 5*FPS//3
+SPLAT_FRAMES = 5*FPS
 SPLAT_HOLD = FPS//3
 DEFEAT_BURST_FRAMES = FPS//3
 ORE_STREAK_FRAMES = 7

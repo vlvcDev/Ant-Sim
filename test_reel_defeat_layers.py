@@ -8,7 +8,7 @@ from reel_art import Art, CELL, SIZE
 from reel_cave_in import CaveIn
 from reel_hybrid import OreSiege
 from reel_race import Capture
-from reel_siege_fx import SPLAT_FRAMES
+from reel_timing import FPS
 from reel_war import Hit
 
 
@@ -79,5 +79,7 @@ class DefeatLayerTests(unittest.TestCase):
         self.match.capture_marks.clear()
         self.match.tick = 134
         self.assertNotEqual(self.render_pixel(), at_rest)
-        self.match.tick = 100+SPLAT_FRAMES
+        self.match.tick = 100+3*FPS
+        self.assertNotEqual(self.render_pixel(), at_rest)
+        self.match.tick = 100+5*FPS
         self.assertEqual(self.render_pixel(), at_rest)
