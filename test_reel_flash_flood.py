@@ -121,6 +121,65 @@ class FloodArtTests(unittest.TestCase):
         self.assertEqual(set(foam_edges(arrivals,1)),{(5,5,0,1),(5,5,1,0)})
         self.assertEqual(set(foam_edges(arrivals,2)),set())
 
+    def test_crest_widens_only_where_it_turns_against_a_wall(self):
+        import pygame as pg
+
+        from reel_flood_art import FOAM, bend_side, draw_crest
+
+        cave = [[0]*6 for _ in range(6)]
+        cave[3][4] = 1
+        edge = (3,3,0,1)
+        self.assertEqual(bend_side(edge,(1,0),cave),1)
+        self.assertEqual(bend_side(edge,(0,1),cave),0)
+        self.assertEqual(bend_side(edge,(-1,0),cave),0)
+        cave[3][4] = 0
+        self.assertEqual(bend_side(edge,(1,0),cave),0)
+
+        base = pg.Surface((60,60))
+        draw_crest(base,edge,10,0,.5)
+        early = pg.Surface((60,60))
+        draw_crest(early,edge,10,1,0)
+        turn = pg.Surface((60,60))
+        draw_crest(turn,edge,10,1,.5)
+        self.assertEqual(base.get_at((39,38))[:3], (0,0,0))
+        self.assertEqual(turn.get_at((39,38))[:3], FOAM)
+        self.assertEqual(early.get_at((39,35))[:3], (0,0,0))
+        self.assertEqual(turn.get_at((39,35))[:3], FOAM)
+        self.assertEqual(turn.get_at((40,38))[:3], (0,0,0))
+        self.assertEqual(turn.get_at((39,40))[:3], (0,0,0))
+        # Rotate the same turn through the other orientations.
+        for side, wall, pushed_north in (
+                ((3,3,0,-1), (4,3), (1,0)),
+                ((3,3,1,0), (3,2), (0,-1)),
+                ((3,3,-1,0), (3,4), (0,1))):
+            wx,wy = wall
+            cave[wy][wx] = 1
+            self.assertEqual(bend_side(side, pushed_north, cave), sum(pushed_north))
+            cave[wy][wx] = 0
+
+    def test_bend_foam_disappears_after_arrival_and_stays_in_discovered_floor(self):
+        import pygame as pg
+
+        from reel_flash_flood import FRONT_TICKS
+        from reel_flood_art import FOAM, FloodPainter
+
+        start = 100 + WARNING
+        event = FlashFlood(Spillway((2,3),(1,0),(((3,3),),((3,4),))),100)
+        cave = [[0]*6 for _ in range(6)]
+        cave[3][4] = 1
+        terrain = pg.Surface((60,60))
+        terrain.fill((42,69,53))
+        painter = FloodPainter()
+        point = (39,37)
+        before = terrain.copy()
+        painter.draw(before,event,start+2,10,terrain,cave)
+        self.assertEqual(before.get_at(point)[:3], FOAM)
+        for tick,visible in ((start+FRONT_TICKS,None),
+                             (start+2,lambda x,y: (x,y)!=(3,4))):
+            out = terrain.copy()
+            painter.draw(out,event,tick,10,terrain,cave,visible=visible)
+            self.assertNotEqual(out.get_at(point)[:3], FOAM)
+
     def test_flood_tiles_use_the_same_tint_as_the_pond(self):
         import pygame as pg
 
