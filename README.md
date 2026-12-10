@@ -313,11 +313,13 @@ over a narrow flooded fissure when they can shorten a carrying route.
 The crew stops gathering for ten simulation seconds, the old route stays
 open, and rivals can also cross. The event is experimental and off by default.
 
-Try `--flash-flood` to let a pond spill once into a contested Ore Siege
-passage. A short warning leads into a chamber-wide surge, with
-pond-colored water and foam only at its leading edge. The current shoves
-ants on either side without damage or changing the cave layout. A dry seed or
-a quiet shore never triggers it. The event is off by default.
+Flash floods are part of the default Ore Siege event mix. A 30% seeded
+roll makes a match eligible, but a pond still needs a contested stretch of
+connected cave floor to spill into. A short warning gives way to
+pond-colored water and a foam front that shoves ants without damage or
+terrain changes. There is at most one flood per match.
+Use `--no-flash-flood` to disable it, or `--flash-flood` to bypass the
+seed roll without bypassing the pond and fight requirements.
 
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or

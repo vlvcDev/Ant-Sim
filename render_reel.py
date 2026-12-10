@@ -23,7 +23,7 @@ from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
 from reel_event_camera import GAP as CLOSEUP_GAP, active_closeup, event_closeups
 from reel_event_cues import TRUCE_LABEL_FRAMES, schedule_truce
 from reel_layout import LAYOUTS
-from reel_flash_flood import OPENING_TRAFFIC_SECONDS
+from reel_flash_flood import OPENING_TRAFFIC_SECONDS, flood_roll
 from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, starting_worker_count
 from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
@@ -188,7 +188,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
-           shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=False):
+           shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -200,6 +200,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         stone_veins = hybrid
     if stone_veins and not hybrid:
         raise ValueError("--stone-veins only applies to Ore Siege.")
+    if flash_flood is None:
+        flash_flood = hybrid and flood_roll(seed)
     if flash_flood and not hybrid:
         raise ValueError("--flash-flood only applies to Ore Siege.")
     if living_bridge and not hybrid:
@@ -460,8 +462,12 @@ def main():
     parser.set_defaults(stone_veins=None)
     parser.add_argument("--living-bridge", action="store_true",
                         help="Ore Siege experiment: workers may form one temporary shortcut")
-    parser.add_argument("--flash-flood", action="store_true",
-                        help="Ore Siege experiment: a pond can spill into a contested passage")
+    floods = parser.add_mutually_exclusive_group()
+    floods.add_argument("--flash-flood", dest="flash_flood", action="store_true",
+                        help="Ore Siege: bypass the seed roll; still requires a pond and a fight")
+    floods.add_argument("--no-flash-flood", dest="flash_flood", action="store_false",
+                        help="Ore Siege: turn off flash floods")
+    parser.set_defaults(flash_flood=None)
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:

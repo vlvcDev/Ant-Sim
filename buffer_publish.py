@@ -200,12 +200,15 @@ def render_candidates(day, slot):
 
 
 def choose_seed(candidates):
+    from reel_flash_flood import flood_roll
     from render_reel import INTRO, REVEAL, FPS, war_match_length
     best = None
     for seed,theme in candidates:
         frames, cues, shots, tunnel, truce = [],[],[],[],[]
+        flood = flood_roll(seed)
         try:
             war_match_length(seed, hybrid=True, hero_event=True, cave_in_event=True,
+                             flash_flood=flood, pool_sites=[] if flood else None,
                              playback=frames, event_ticks=cues, closeups=shots,
                              tunnel_ticks=tunnel, truce_cues=truce)
         except ValueError:
@@ -214,7 +217,7 @@ def choose_seed(candidates):
         if not 35 <= length <= 88:
             continue
         kinds = {kind for _,kind in cues+tunnel}
-        highlight = len(kinds & {"collapse", "hero-rises", "last-stand", "truce-start", "save"})
+        highlight = len(kinds & {"collapse", "hero-rises", "last-stand", "truce-start", "save", "flash-flood"})
         if not highlight:
             continue
         score = (highlight, len(shots), -abs(length-60))

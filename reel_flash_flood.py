@@ -4,10 +4,12 @@ from collections import Counter
 from dataclasses import dataclass, field
 from math import hypot
 from functools import cached_property
+from random import Random
 
 from reel_timing import FPS
 
 CARDINAL = ((1, 0), (0, 1), (-1, 0), (0, -1))
+FLOOD_ROLL_CHANCE = .30
 OPENING_TRAFFIC_SECONDS = 18
 MIN_TICK = OPENING_TRAFFIC_SECONDS * FPS + 1
 LAST_TICK = 57 * FPS
@@ -20,6 +22,11 @@ PUSH_TICKS = 14
 MIN_FOOTPRINT = 100
 MAX_FOOTPRINT = 240
 MAX_REACH = 24
+
+
+def flood_roll(seed):
+    """An independent seed roll; geometry and a fight can still veto it."""
+    return Random(f"ant-arena/ore-siege/flash-flood/v1/{seed}").random() < FLOOD_ROLL_CHANCE
 
 
 def cell(x, y):

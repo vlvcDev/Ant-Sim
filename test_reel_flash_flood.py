@@ -1,15 +1,54 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from reel_flash_flood import (MAX_FOOTPRINT, MIN_FOOTPRINT, FlashFlood, Spillway,
-                              WARNING, flood_step, spillways)
+                              WARNING, flood_roll, flood_step, spillways)
 from reel_hybrid import OreSiege
 from reel_pool import PoolSite
 from reel_war import WarAnt
 from reel_war_map import WarMap
+from render_reel import render
 
 
 class FlashFloodTests(unittest.TestCase):
+    def test_independent_seed_roll_is_stable_and_near_thirty_percent(self):
+        sample = [flood_roll(seed) for seed in range(1000)]
+        self.assertEqual(sample,[flood_roll(seed) for seed in range(1000)])
+        self.assertTrue(.25 < sum(sample)/len(sample) < .35)
+
+    def test_default_and_overrides_reach_the_actual_preplay(self):
+        cases = (
+            ("ore-siege", 902, {}, True),
+            ("ore-siege", 901, {}, False),
+            ("ore-siege", 901, {"flash_flood": True}, True),
+            ("ore-siege", 902, {"flash_flood": False}, False),
+            ("war", 902, {}, False),
+        )
+        for mode, seed, options, expected in cases:
+            with self.subTest(mode=mode,seed=seed,options=options), TemporaryDirectory() as temp:
+                with (patch.dict("os.environ",{"SDL_VIDEODRIVER":"dummy","SDL_AUDIODRIVER":"dummy"}),
+                      patch("render_reel.shutil.which",return_value="/ffmpeg"),
+                      patch("render_reel.war_match_length",return_value=1) as preplay,
+                      patch("render_reel.Art",side_effect=RuntimeError("art reached"))):
+                    with self.assertRaisesRegex(RuntimeError,"art reached"):
+                        render(Path(temp)/"test.mp4",seed,mode=mode,silent=True,**options)
+                    self.assertIs(preplay.call_args.kwargs["flash_flood"],expected)
+
+    def test_buffer_scout_uses_same_flash_flood_roll_as_renderer(self):
+        from buffer_publish import choose_seed
+
+        def preplay(seed, *, flash_flood, pool_sites, playback, event_ticks, **kwargs):
+            self.assertIs(flash_flood, seed == 902)
+            self.assertEqual(pool_sites, [] if seed == 902 else None)
+            playback.extend([0]*1590)
+            if flash_flood:
+                event_ticks.append((600,"flash-flood"))
+        with patch("render_reel.war_match_length", side_effect=preplay):
+            self.assertEqual(choose_seed(((901,"moss"),(902,"moss"))),(902,"moss",60))
+
     def test_pond_water_only_uses_connected_floor(self):
         cave = [[0]*60 for _ in range(100)]
         for y in range(100):
