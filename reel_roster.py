@@ -147,8 +147,8 @@ ODDBALL_NAMES = (
 )
 
 
-def siege_names(seed, teams):
-    """Mix name styles without consuming any of the match or palette RNG."""
+def _siege_name_cards(seed):
+    """Choose the name families and their optional endings."""
     rng = Random(f"ant-arena/ore-siege/names/v3/{seed}")
     used = set()
 
@@ -182,5 +182,20 @@ def siege_names(seed, teams):
         make, wry = other
         names.append((make(), wry))
     rng.shuffle(names)
+    return names
+
+
+def siege_names(seed, teams):
+    """Use short names by default without changing the callsigns or colors."""
+    names = _siege_name_cards(seed)
+    # Keep the length roll separate so changing it won't reshuffle the roster.
+    rng = Random(f"ant-arena/ore-siege/name-length/v1/{seed}")
+    long_names = [i for i, (parts, _) in enumerate(names)
+                  if len("".join(parts).split()) > 1]
+    featured = rng.choice(long_names) if long_names and rng.randrange(2) == 0 else None
+    for i in long_names:
+        if i != featured:
+            (prefix, _, _), wry = names[i]
+            names[i] = ((prefix, "", ""), wry)
     return tuple(Team(parts, team.color, wry)
                  for team, (parts, wry) in zip(teams, names, strict=True))

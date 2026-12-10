@@ -74,7 +74,8 @@ and shape are cosmetic. The last four seconds show the result.
 Each seed rolls a four-team palette and roster. Every Ore Siege lineup has a
 deadpan name and an oddball, and most give those styles three of the four
 slots. The rest are cavemen or internet jokes: think `John Ant`, `Glen From IT`,
-`Spatula Esq.`, or `Gorpjaw`. Ant War and Resource
+`Spatula Esq.`, or `Gorpjaw`. Most names are one word. About half of lineups
+include one longer name, and the other half use four one-word names. Ant War and Resource
 Battle keep their history-and-fantasy rosters. Names still join a
 prefix, an optional space, and an optional postfix. The opener shows full
 names; the scoreboard uses the unique prefix as each ant's callsign.
