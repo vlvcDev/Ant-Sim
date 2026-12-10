@@ -7,6 +7,8 @@ from random import Random
 
 import numpy as np
 
+from reel_cave_shelves import add_shelf_chamber
+from reel_war_map import BOTTOM, CAMP_CLEAR, FORTRESS_CLEAR, LEFT, RIGHT, TOP, _disk
 from reel_cave_in import (CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, OPENING, POLL,
                           WARNING, busy_span, junctions, large_roll, spans)
 from reel_layout import HEIGHT, WIDTH
@@ -83,7 +85,8 @@ class OreSiege(War):
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
-                 starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
+                 starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
+                 shelf_chambers=False):
         self.starting_workers = starting_worker_count(seed, starting_workers)
         # Separate from the world and combat RNG so skipped truces leave the match unchanged.
         self.truce_event = (Random(f"ant-arena/ore-siege/truce/v1/{seed}").random() < TRUCE_ROLL_CHANCE
@@ -109,6 +112,14 @@ class OreSiege(War):
         self.first_territory_hits = {}
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
                          tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
+        self.shelf_chamber = None
+        if shelf_chambers:
+            protected = {}
+            for fort in self.forts:
+                radius = FORTRESS_CLEAR if fort.home else CAMP_CLEAR
+                for point in _disk(*fort.center, radius+.8):
+                    protected.setdefault(point,set()).add(fort.center)
+            self.shelf_chamber = add_shelf_chamber(self.map,seed,(LEFT,RIGHT,TOP,BOTTOM),protected)
         self.teams = siege_names(seed, self.teams)
         # Reuse the cave and neutral camps, but open with no free warriors.
         self.ants.clear()

@@ -437,6 +437,18 @@ class Art:
                 self._paint_tile(race.cave, x, y, rng, war)
         self.pools = tuple(MineralPool(site, palette, CELL, terrain=self.terrain, cave=race.cave)
                            for site in pool_sites)
+        feature = getattr(race,"shelf_chamber",None)
+        if feature is not None:
+            # Keep the shelf legible at wide zoom: a flatter, darker tread
+            # beneath a short cool rock lip. No arrows or HUD labels.
+            for x,y in feature.narrow-feature.broad:
+                px,py=x*CELL,y*CELL
+                base = self.terrain.get_at((px+CELL//2,py+CELL//2))[:3]
+                self.terrain.fill(mix(base,self.palette.shadow,.34),(px,py,CELL,CELL))
+                for dx,dy,strip in ((-1,0,(px,py,2,CELL)),(1,0,(px+CELL-2,py,2,CELL)),
+                                    (0,-1,(px,py,CELL,2)),(0,1,(px,py+CELL-2,CELL,2))):
+                    if (x+dx,y+dy) in feature.banks:
+                        self.terrain.fill(mix(base,self.palette.edge,.17),strip)
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 

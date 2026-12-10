@@ -296,6 +296,11 @@ separates water from walls and neighboring pools, including corners.
 Use `--pool-tiles 250` to override the roll with one pond. Water emerges
 from fog and ripples when crossed; it does not affect movement or pathing.
 
+Try `--shelf-chambers` for an experimental terrain variant in Ore Siege.
+It adds a narrow shortcut and a broad bend around a rock spine, joining
+at an existing neutral camp. The cave generator skips the feature when
+it cannot fit without crowding other sites or breaking connectivity.
+
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or
 Last Stand gets a four-and-a-half-second shot when it fits; other events

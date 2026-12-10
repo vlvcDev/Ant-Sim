@@ -106,11 +106,13 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      playback_rates=None, pool_sites=None, pool_tiles=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
-                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False):
+                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
+                     shelf_chambers=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
-                      territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event) if hybrid else
+                      territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                      shelf_chambers=shelf_chambers) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     needs_pool_sites = pool_sites is not None and (pool_tiles is not None or roll_pool_sizes(seed))
@@ -174,7 +176,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-           event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=False, pool_tiles=None):
+           event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=False, pool_tiles=None,
+           shelf_chambers=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -182,6 +185,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     war = mode != "ore"
     if truce_event is not None and not hybrid:
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
+    if shelf_chambers and not hybrid:
+        raise ValueError("--shelf-chambers only applies to Ore Siege.")
     if settling_rubble and not hybrid:
         raise ValueError("--settling-rubble only applies to Ore Siege.")
     if pool_tiles is not None and not 1 <= pool_tiles <= MAX_POOL_TILES:
@@ -244,7 +249,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
-                                 starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event)
+                                 starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                                 shelf_chambers=shelf_chambers)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -266,7 +272,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         if hybrid:
             race = OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                             convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
-                            starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event)
+                            starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                            shelf_chambers=shelf_chambers)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -416,6 +423,8 @@ def main():
                         help="Ore Siege: roll up to four decorative pools with crossing ripples")
     parser.add_argument("--pool-tiles", type=int,
                         help="Ore Siege: override the roll with one pond, up to 264 tiles where the cave fits")
+    parser.add_argument("--shelf-chambers", action="store_true",
+                        help="Ore Siege: try a short shelf and broad route to a camp")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -427,7 +436,8 @@ def main():
                         starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event,
                         cave_in_event=options.cave_in_event, event_lighting=options.event_lighting,
                         settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog,
-                        shallow_pool=options.shallow_pool, pool_tiles=options.pool_tiles)
+                        shallow_pool=options.shallow_pool, pool_tiles=options.pool_tiles,
+                        shelf_chambers=options.shelf_chambers)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
