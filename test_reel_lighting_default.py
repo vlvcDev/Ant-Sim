@@ -11,6 +11,7 @@ class LightingDefaultTests(unittest.TestCase):
         for mode, options, expected, fog in (
             ("ore-siege", {}, True, True),
             ("ore-siege", {"event_lighting": False}, False, True),
+            ("ore-siege", {"cave_depth": True}, True, True),
             ("ore-siege", {"discovery_fog": False}, True, False),
             ("war", {}, False, False),
             ("ore", {}, False, False),
@@ -25,3 +26,8 @@ class LightingDefaultTests(unittest.TestCase):
                         render(Path(scratch)/"test.mp4", 913, mode=mode, silent=True, **options)
                     self.assertIs(art.call_args.kwargs["event_lighting"], expected)
                     self.assertIs(art.call_args.kwargs["discovery_fog"], fog)
+                    self.assertIs(art.call_args.kwargs["cave_depth"], options.get("cave_depth", False))
+
+    def test_cave_depth_does_not_apply_to_other_modes(self):
+        with self.assertRaisesRegex(ValueError, "only applies to Ore Siege"):
+            render(Path("unused.mp4"), 382, mode="war", cave_depth=True)

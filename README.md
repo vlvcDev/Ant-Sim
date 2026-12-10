@@ -286,8 +286,12 @@ Wider event lighting is on by default in Ore Siege, including automated
 renders. The Hero's arrival and cave-in briefly light up nearby rock
 faces when those events are enabled. Light catches the lip facing the event,
 then drops quickly into the rock; with fog enabled, the passage in front of
-that lip must also be discovered. Use `--no-event-lighting` for the
-unlit comparison. This does not affect the simulation.
+that lip must also be discovered. Use `--no-event-lighting` for the unlit
+comparison. This does not affect the simulation.
+
+Use `--cave-depth` to preview hard-edged wall shadows and narrow rock
+highlights. Ant contact shadows show only in close-ups. This is visual only
+and off by default.
 
 Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is

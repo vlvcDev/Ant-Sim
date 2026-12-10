@@ -12,6 +12,7 @@ from ant import SoldierAnt, WorkerAnt
 from reel_ant_sprites import RADIUS, draw_hero_ant, draw_segmented_ant, segmented_sprite
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
+from reel_cave_depth import paint_contacts, paint_depth_tile
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
 from reel_event_light import EventLight, fall_light
@@ -431,7 +432,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.flood_painter = FloodPainter()
@@ -448,6 +449,8 @@ class Art:
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
         self.rubble = ()
         self.atmosphere = getattr(race, "ore_siege", False)
+        self.cave_depth = self.atmosphere and cave_depth
+        self.contact_mask = pg.Surface(FIELD.size).convert() if self.cave_depth else None
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
@@ -502,6 +505,8 @@ class Art:
         if rng.random() < (.22 if tile == 1 else .10):
             self.terrain.fill(mix(color, palette.edge, rng.uniform(.08, .22)),
                               (xx + rng.randrange(6), yy + rng.randrange(7), 2, 1))
+        if self.cave_depth:
+            paint_depth_tile(self.terrain, tiles, x, y, CELL, palette.edge)
 
     def _repaint_terrain(self, race, cells):
         # Only update the changed tiles and the neighboring wall lips.
@@ -713,6 +718,17 @@ class Art:
         flood = getattr(race, "flash_flood", None)
         if flood is not None and show_deliveries:
             self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
+        if segmented and self.contact_mask is not None:
+            def contact_positions():
+                # The same interpolated poses as the ants, so the shadows don't skate.
+                for ant in race.ants:
+                    ax, ay = (ant_poses.get(ant, (ant.x, ant.y)) if ant_poses is not None
+                              else (ant.x, ant.y))
+                    if view.collidepoint(int(ax*CELL), int(ay*CELL)):
+                        yield int(ax*CELL), int(ay*CELL), bool(getattr(ant, "hero_until", 0))
+
+            paint_contacts(s, self.contact_mask, race.cave, contact_positions(), CELL,
+                           visible=terrain_visible)
         # All units use simplified silhouettes in wide shots. Draw the Hero
         # above the crowd in both views so it stays recognizable.
         heroes = []

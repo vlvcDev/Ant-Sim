@@ -188,7 +188,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
-           shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None):
+           shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -196,6 +196,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     war = mode != "ore"
     if truce_event is not None and not hybrid:
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
+    if cave_depth and not hybrid:
+        raise ValueError("--cave-depth only applies to Ore Siege.")
     if stone_veins is None:
         stone_veins = hybrid
     if stone_veins and not hybrid:
@@ -305,7 +307,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         truce_presentation = truce_cues[0] if truce_cues else None
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
                   event_lighting=event_lighting, settling_rubble=settling_rubble,
-                  discovery_fog=discovery_fog, pool_sites=pool_sites or (), stone_veins=stone_veins)
+                  discovery_fog=discovery_fog, pool_sites=pool_sites or (), stone_veins=stone_veins,
+                  cave_depth=cave_depth)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -460,6 +463,8 @@ def main():
     stone.add_argument("--no-stone-veins", dest="stone_veins", action="store_false",
                        help="Ore Siege: use the plain cave texture")
     parser.set_defaults(stone_veins=None)
+    parser.add_argument("--cave-depth", action="store_true",
+                        help="Ore Siege preview: wall bevels and close-up contact shadows")
     parser.add_argument("--living-bridge", action="store_true",
                         help="Ore Siege experiment: workers may form one temporary shortcut")
     floods = parser.add_mutually_exclusive_group()
@@ -481,7 +486,8 @@ def main():
                         settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog,
                         shallow_pool=options.shallow_pool, pool_tiles=options.pool_tiles,
                         shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins,
-                        living_bridge=options.living_bridge, flash_flood=options.flash_flood)
+                        living_bridge=options.living_bridge, flash_flood=options.flash_flood,
+                        cave_depth=options.cave_depth)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
