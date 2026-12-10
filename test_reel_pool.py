@@ -4,7 +4,8 @@ import unittest
 import pygame as pg
 
 from reel_palette import PALETTES
-from reel_pool import MAX_RIPPLES, MineralPool, PoolSite, basin_cells, choose_pool
+from reel_pool import (MAX_RIPPLES, POOL_TILE_TARGET, MineralPool, PoolSite,
+                       basin_cells, choose_pool, expand_basin)
 
 
 class PoolTests(unittest.TestCase):
@@ -42,6 +43,21 @@ class PoolTests(unittest.TestCase):
         self.assertEqual(pool.mask.get_at((35,15)).a,255)
         self.assertGreater(pool.base.get_at((35,15)).r,pool.base.get_at((36,15)).r)
 
+    def test_larger_basin_fills_open_contours_but_never_crosses_a_wall(self):
+        cave = [[0]*38 for _ in range(44)]
+        for row in cave:
+            row[18] = 1
+        ore = {"position":(11,27),"size":2}
+        fort = SimpleNamespace(center=(12.5,34.5),radius=2)
+        initial = PoolSite(14,27,3,3)
+        pool = expand_basin(cave,initial,[fort],[ore])
+        self.assertEqual(len(pool.cells),POOL_TILE_TARGET)
+        self.assertTrue(set(initial.cells).issubset(pool.cells))
+        self.assertTrue(any(x==17 for x,_ in pool.cells))
+        self.assertTrue(all(x<18 for x,_ in pool.cells))
+        self.assertFalse(any(10<=x<14 and 26<=y<30 for x,y in pool.cells))
+        self.assertFalse(any((x+.5-12.5)**2+(y+.5-34.5)**2 < 9 for x,y in pool.cells))
+
     def test_crossing_creates_ripples_without_moving_ants(self):
         ant = type("Ant", (), {})()
         ant.x, ant.y = 5.5, 5.5
@@ -70,3 +86,4 @@ class PoolTests(unittest.TestCase):
         race.cave[5][5] = 1
         pool.draw(canvas,race,0)
         self.assertEqual(canvas.get_at((55,55))[:3],(1,2,3))
+        self.assertNotEqual(canvas.get_at((45,55))[:3],(1,2,3))

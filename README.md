@@ -290,7 +290,7 @@ Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is
 visual only and off by default, including for automated renders.
 
-Try `--shallow-pool` for a decorative pool that follows the cave floor in a traveled chamber.
+Try `--shallow-pool` for a decorative flooded patch that follows the open cave contours.
 It emerges from fog, ripples when ants cross, and can reflect a nearby
 Hero arrival. There is no change to pathing or movement speed.
 

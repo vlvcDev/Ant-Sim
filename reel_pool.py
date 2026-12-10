@@ -1,6 +1,7 @@
 """One optional decorative mineral pool. No map or simulation mutations."""
 from collections import deque
 from dataclasses import dataclass
+from heapq import heappop, heappush
 from math import hypot
 from random import Random
 
@@ -12,6 +13,8 @@ from reel_timing import FPS
 RIPPLE_TICKS = 4*FPS//5
 RIPPLE_SPACING = FPS//6
 MAX_RIPPLES = 7
+POOL_TILE_TARGET = 52
+MAX_POOL_REACH = 11
 NEIGHBORS = ((0,-1), (1,0), (0,1), (-1,0))
 
 
@@ -60,6 +63,46 @@ def basin_cells(cave, left, top, width, height):
     return tuple(sorted(region))
 
 
+def expand_basin(cave, site, forts, food, limit=POOL_TILE_TARGET):
+    """Flood outward along connected floor; the surrounding rock shapes the bank."""
+    wet = set(site.cells)
+    cx,cy = site.center
+    height,width = len(cave),len(cave[0])
+    best = dict.fromkeys(wet,0.)
+    queue = [(0.,x,y) for x,y in sorted(wet)]
+
+    def allowed(x,y):
+        return (1 <= x < width-1 and 18 <= y < height-1 and not cave[y][x]
+                and hypot(x+.5-cx,y+.5-cy) <= MAX_POOL_REACH
+                and not any(hypot(x+.5-f.center[0],y+.5-f.center[1]) < f.radius+1
+                            for f in forts)
+                and not any(v["position"][0]-1 <= x < v["position"][0]+v["size"]+1
+                            and v["position"][1]-1 <= y < v["position"][1]+v["size"]+1
+                            for v in food))
+
+    while queue and len(wet) < limit:
+        cost,x,y = heappop(queue)
+        if cost != best[(x,y)]:
+            continue
+        wet.add((x,y))
+        for dx,dy in NEIGHBORS:
+            nx,ny = x+dx,y+dy
+            if (nx,ny) in wet or not allowed(nx,ny):
+                continue
+            rock = sum(cave[ny+vy][nx+vx] for vx,vy in NEIGHBORS)
+            # Follow the banks first without letting a thin passage consume
+            # the whole budget. Further tiles always cost more.
+            step = 1.12 - .18*min(2,rock)
+            next_cost = cost+step
+            if next_cost < best.get((nx,ny),float("inf")):
+                best[(nx,ny)] = next_cost
+                heappush(queue,(next_cost,nx,ny))
+
+    left,right = min(x for x,_ in wet),max(x for x,_ in wet)
+    top,bottom = min(y for _,y in wet),max(y for _,y in wet)
+    return PoolSite(left,top,right-left+1,bottom-top+1,tuple(sorted(wet)))
+
+
 def choose_pool(cave, forts, food, traffic, seed, hero=None):
     height, width = len(cave), len(cave[0])
     rng = Random(f"ore-siege/pool/v1/{seed}")
@@ -89,7 +132,9 @@ def choose_pool(cave, forts, food, traffic, seed, hero=None):
                        and clear_path(cave,hero,site.center))
                 score = visits*(1.25 if lit else 1.) + 1.4*len(wet) + 2.2*bank + rng.random()
                 sites.append((score,site))
-    return max(sites,key=lambda item:item[0])[1] if sites else None
+    if not sites:
+        return None
+    return expand_basin(cave,max(sites,key=lambda item:item[0])[1],forts,food)
 
 
 class MineralPool:
@@ -129,16 +174,6 @@ class MineralPool:
                         and 0 <= nx < len(cave[0]) and cave[ny][nx])
                 shore = mix(sample,palette.floor,.44 if not rock else .20)
                 self.base.fill(shore,strip)
-                if (x*7+y*5+dx-dy)%4 == 1:
-                    sx,sy,_,_ = strip
-                    shine = mix(sample,(124,194,201),.28)
-                    if dy:
-                        pg.draw.line(self.base,shine,(sx+2,sy),(sx+cell-4,sy))
-                    else:
-                        pg.draw.line(self.base,shine,(sx,sy+2),(sx,sy+cell-4))
-            if (x*5+y*11)%7 in (0,1):
-                xx,yy = px+2,py+cell//2
-                pg.draw.line(self.base,mix(sample,(114,179,180),.25),(xx,yy),(xx+cell//2,yy))
 
     def observe(self,race):
         if self.tick == race.tick:
@@ -149,7 +184,8 @@ class MineralPool:
         inside = set()
         for ant in race.ants:
             x,y = int(ant.x*self.cell)-ox,int(ant.y*self.cell)-oy
-            if not (0 <= x < w and 0 <= y < h and self.mask.get_at((x,y)).a):
+            if (not (0 <= x < w and 0 <= y < h and self.mask.get_at((x,y)).a)
+                    or race.cave[self.site.y+y//self.cell][self.site.x+x//self.cell]):
                 continue
             inside.add(ant)
             if ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
@@ -158,8 +194,9 @@ class MineralPool:
         self.inside = inside
 
     def draw(self,surface,race,visual_tick,*,animate=True,event_lighting=False,visible=None):
-        if any(race.cave[y][x] for x,y in self.cells):
-            return  # A later collapse can bury the decorative pool.
+        covered = {(x,y) for x,y in self.cells if race.cave[y][x]}
+        if len(covered) == len(self.cells):
+            return
         self.motion.fill((0,0,0,0))
         w,h = self.size
         if animate:
@@ -184,18 +221,18 @@ class MineralPool:
                 if (0 <= age < 29 and distance < HERO_RADIUS and
                         clear_path(race.cave,origin,self.site.center)):
                     flash = min(1,(age+1)/5)*(1-age/29)*(1-.60*distance/HERO_RADIUS)
-                    for i,width in enumerate((.46,.32,.18)):
-                        x = round(w*(.25+.07*i+age/160))
-                        y = h//2+i*3
-                        pg.draw.line(self.motion,(255,214,143,round((195-28*i)*flash)),
-                                     (x,y),(x+round(width*w),y),2 if i==0 else 1)
+                    x = round(w*(.32+age/160))
+                    for span,depth,strength in ((.47,.22,45),(.29,.13,62),(.16,.07,86)):
+                        rw,rh = max(1,round(w*span)),max(1,round(h*depth))
+                        pg.draw.ellipse(self.motion,(255,214,143,round(strength*flash)),
+                                        (x-rw//2,(h-rh)//2,rw,rh))
         self.motion.blit(self.mask,(0,0),special_flags=pg.BLEND_RGBA_MULT)
-        if visible is None:
+        if visible is None and not covered:
             surface.blit(self.base,self.origin)
             surface.blit(self.motion,self.origin)
         else:
             for x,y in self.cells:
-                if not visible(x,y):
+                if (x,y) in covered or (visible is not None and not visible(x,y)):
                     continue
                 px,py = x*self.cell,y*self.cell
                 sub = (px-self.origin[0],py-self.origin[1],self.cell,self.cell)
