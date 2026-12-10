@@ -297,8 +297,8 @@ Use `--pool-tiles 250` to override the roll with one pond. Water emerges
 from fog and ripples when crossed; it does not affect movement or pathing.
 
 Try `--shelf-chambers` for an experimental terrain variant in Ore Siege.
-It adds a narrow shortcut and a broad bend around a rock spine, joining
-at an existing neutral camp. The cave generator skips the feature when
+It adds a narrow shelf that curves around a rock spine and a broader,
+longer chamber route. Both lead to the same neutral camp. The cave generator skips the feature when
 it cannot fit without crowding other sites or breaking connectivity.
 
 Reels use at most two close-ups, with at least three seconds of wide view
