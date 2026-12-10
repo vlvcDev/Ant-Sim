@@ -177,7 +177,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            fort_workers=False, convert_survivors=False,
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=False, pool_tiles=None,
-           shelf_chambers=False):
+           shelf_chambers=False, cave_foliage=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -185,6 +185,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     war = mode != "ore"
     if truce_event is not None and not hybrid:
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
+    if cave_foliage and not hybrid:
+        raise ValueError("--cave-foliage only applies to Ore Siege.")
     if shelf_chambers and not hybrid:
         raise ValueError("--shelf-chambers only applies to Ore Siege.")
     if settling_rubble and not hybrid:
@@ -282,7 +284,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         truce_presentation = truce_cues[0] if truce_cues else None
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
                   event_lighting=event_lighting, settling_rubble=settling_rubble,
-                  discovery_fog=discovery_fog, pool_sites=pool_sites or ())
+                  discovery_fog=discovery_fog, pool_sites=pool_sites or (), cave_foliage=cave_foliage)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -425,6 +427,8 @@ def main():
                         help="Ore Siege: override the roll with one pond, up to 264 tiles where the cave fits")
     parser.add_argument("--shelf-chambers", action="store_true",
                         help="Ore Siege: try a short shelf and broad route to a camp")
+    parser.add_argument("--cave-foliage", action="store_true",
+                        help="Ore Siege: paint wall roots, shelf fungi, and moss on pond banks")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -437,7 +441,7 @@ def main():
                         cave_in_event=options.cave_in_event, event_lighting=options.event_lighting,
                         settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog,
                         shallow_pool=options.shallow_pool, pool_tiles=options.pool_tiles,
-                        shelf_chambers=options.shelf_chambers)
+                        shelf_chambers=options.shelf_chambers, cave_foliage=options.cave_foliage)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

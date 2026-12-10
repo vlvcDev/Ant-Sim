@@ -301,6 +301,10 @@ It adds a narrow shelf that curves around a rock spine and a broader,
 longer chamber route. Both lead to the same neutral camp. The cave generator skips the feature when
 it cannot fit without crowding other sites or breaking connectivity.
 
+Try `--cave-foliage` to paint scattered roots and shelf fungi into Ore Siege
+cave walls. If a pool is present, a few stretches of its dry shore get
+moss. All three are decorative, revealed by normal fog, and off by default.
+
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or
 Last Stand gets a four-and-a-half-second shot when it fits; other events
