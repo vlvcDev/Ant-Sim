@@ -1,4 +1,4 @@
-"""Optional, renderer-only light on tunnel faces and existing collapse dust."""
+"""Pixel-snapped event lighting on the cave lips facing the light."""
 from functools import lru_cache
 from math import ceil, hypot
 
@@ -6,13 +6,13 @@ import pygame as pg
 
 from reel_timing import FPS
 
-GOLD = (172, 104, 33)
-EMBER = (186, 99, 37)
+GOLD = (202, 143, 60)
+EMBER = (221, 121, 51)
 HERO_FRAMES = 6 * FPS // 5
 FALL_FRAMES = 4 * FPS // 5
 HERO_RADIUS = 15
 FALL_RADIUS = 17
-FACE_DEPTH = 6
+FACE_TONES = (1., .81, .30, .30, .10)
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 
 
@@ -57,19 +57,23 @@ def facing_edges(cave, source, radius, rubble=()):
                 if distance >= radius:
                     continue
                 facing = (vx*dx+vy*dy)/max(.15, distance)
-                if facing <= 0 or not clear_path(cave, source, (nx+.5, ny+.5), rubble):
+                # Aim just outside the lip, rather than the center of its
+                # neighboring tile: a corner can hide the lip but not that center.
+                out = x+.5+dx*.53, y+.5+dy*.53
+                if facing <= 0 or not clear_path(cave, source, out, rubble):
                     continue
                 falloff = (1-distance/radius)**1.05
-                yield x, y, axis, distance, falloff*(.53+.47*facing)
+                yield x, y, axis, distance, falloff*(.28+.72*facing**.75)
 
 
 @lru_cache(maxsize=144)
 def edge_texture(cell, axis, tint, level):
-    # Nearest pixel steps, brightest at the lit lip. No full-screen bloom.
-    depth = FACE_DEPTH
+    # Two crisp rim pixels, then a darker step back into rock. This changes
+    # the wall silhouette in a flash without painting over the stone grain.
+    depth = min(cell, len(FACE_TONES))
     side = axis >= 2
     tile = pg.Surface((depth, cell) if side else (cell, depth))
-    for i, scale in enumerate((1., .91, .64, .42, .23, .10)):
+    for i, scale in enumerate(FACE_TONES[:depth]):
         pos = depth-1-i if axis % 2 else i
         color = tuple(round(c*scale*level/8) for c in tint)
         tile.fill(color, (pos, 0, 1, cell) if side else (0, pos, cell, 1))
@@ -106,8 +110,11 @@ class EventLight:
         if key not in self.faces:
             self.faces[key] = tuple(facing_edges(cave, source, radius, rubble))
         cell = self.cell
+        depth = min(cell, len(FACE_TONES))
         for x, y, axis, distance, power in self.faces[key]:
-            if visible is not None and not visible(x, y):
+            dx, dy = DIRECTIONS[axis]
+            # Revealing the near side of a rock tile must not expose its far side.
+            if visible is not None and not (visible(x, y) and visible(x+dx, y+dy)):
                 continue
             if key[0] == "hero":
                 # Gold runs outward along the faces, then dies away.
@@ -117,7 +124,7 @@ class EventLight:
                 energy = fall_light(age)
             level = min(8, round(14*energy*power))
             if level:
-                pos = (x*cell+(cell-FACE_DEPTH if axis==3 else 0),
-                       y*cell+(cell-FACE_DEPTH if axis==1 else 0))
+                pos = (x*cell+(cell-depth if axis==3 else 0),
+                       y*cell+(cell-depth if axis==1 else 0))
                 surface.blit(edge_texture(cell, axis, tint, level), pos,
                              special_flags=pg.BLEND_RGB_ADD)

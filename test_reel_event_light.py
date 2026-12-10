@@ -38,6 +38,18 @@ class EventLightingTests(unittest.TestCase):
         self.lights.draw(self.baseline, self.race, None, None)
         self.assertEqual(self.baseline.get_at((50, 45)).r, 30)
 
+    def test_lip_has_a_hard_step_and_requires_its_facing_passage_to_be_seen(self):
+        self.race.tick += 8
+        self.lights.draw(self.surface, self.race, None, None)
+        lip = self.surface.get_at((50,45)).r
+        mids = self.surface.get_at((52,45)).r
+        self.assertGreater(lip-30, 2*(mids-30))
+        self.assertEqual(self.surface.get_at((55,45)), self.baseline.get_at((55,45)))
+        self.lights.draw(self.baseline, self.race, None, None,
+                         visible=lambda x,y: (x,y) != (4,4))
+        self.assertEqual(self.baseline.get_at((50,45)).r, 30)
+        self.assertGreater(self.baseline.get_at((50,55)).r, 30)
+
     def test_wider_lights_reach_distant_faces_without_leaking_behind_them(self):
         cave = [[0] * 24 for _ in range(9)]
         for y in range(9):

@@ -1,4 +1,4 @@
-"""Opt-in, spectator-only discovery mask for Ore Siege."""
+"""Spectator-only, pixel-stepped discovery mask for Ore Siege."""
 from math import ceil, hypot
 
 import numpy as np
@@ -7,6 +7,7 @@ import pygame as pg
 SCAN_TICKS = 4
 FADE_TICKS = 12
 HIDDEN_ALPHA = 232
+FOG_STEPS_PER_TILE = 4
 VISION = 4
 UNSEEN = -10000
 
@@ -33,6 +34,8 @@ class DiscoveryFog:
         self.dimensions = width, height
         self.tiles = pg.Surface(self.dimensions, pg.SRCALPHA)
         self.tiles.fill((*(round(channel*.52) for channel in tint), HIDDEN_ALPHA))
+        self.contour = pg.Surface((width*FOG_STEPS_PER_TILE, height*FOG_STEPS_PER_TILE),
+                                  pg.SRCALPHA)
         self.mask = pg.Surface(field_size, pg.SRCALPHA)
         self.visited = set()
         self.revealed_at = np.full(self.dimensions,UNSEEN,dtype=np.int32)
@@ -86,11 +89,20 @@ class DiscoveryFog:
             age[found] = FADE_TICKS
             self.revealed_at[found] = -FADE_TICKS
         self._fading = bool(np.any(found & (age < FADE_TICKS)))
+        base_alpha = np.where(found, np.maximum(0, FADE_TICKS-age)*HIDDEN_ALPHA//FADE_TICKS,
+                              HIDDEN_ALPHA).astype(np.uint8)
         alpha = pg.surfarray.pixels_alpha(self.tiles)
-        alpha[:,:] = np.where(found, np.maximum(0,FADE_TICKS-age)*HIDDEN_ALPHA//FADE_TICKS,
-                              HIDDEN_ALPHA)
+        alpha[:, :] = base_alpha
         del alpha
-        pg.transform.smoothscale(self.tiles,self.mask.get_size(),self.mask)
+        # Feather the reveal on a coarse grid, then enlarge without blur so
+        # the edge stays in the cave's pixel style. The feather stays on the
+        # explored side: unread passages never inherit their neighbor's light.
+        pg.transform.smoothscale(self.tiles, self.contour.get_size(), self.contour)
+        step = FOG_STEPS_PER_TILE
+        alpha = pg.surfarray.pixels_alpha(self.contour)
+        np.maximum(alpha, base_alpha.repeat(step, axis=0).repeat(step, axis=1), out=alpha)
+        del alpha
+        pg.transform.scale(self.contour, self.mask.get_size(), self.mask)
 
     def tile_visible(self, x, y):
         width, height = self.dimensions

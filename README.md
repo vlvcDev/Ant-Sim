@@ -277,13 +277,16 @@ It requires at least 12 ants in the zone and the same connectivity check.
 Eligible maps give the larger event an eight-second head start before
 ordinary cave-ins can trigger.
 
-Discovery fog is on by default in Ore Siege. Ants reveal nearby passages
+Discovery fog is on by default in Ore Siege. Its pixel-stepped edge fades on
+the explored side without light spilling into undiscovered passages. Ants reveal nearby passages
 and ore as they explore; neutral camps stay hidden until they are found.
 Use `--no-fog` for a fully visible map from the start.
 
 Wider event lighting is on by default in Ore Siege, including automated
 renders. The Hero's arrival and cave-in briefly light up nearby rock
-faces when those events are enabled. Use `--no-event-lighting` for the
+faces when those events are enabled. Light catches the lip facing the event,
+then drops quickly into the rock; with fog enabled, the passage in front of
+that lip must also be discovered. Use `--no-event-lighting` for the
 unlit comparison. This does not affect the simulation.
 
 Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
