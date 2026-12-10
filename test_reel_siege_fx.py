@@ -8,7 +8,7 @@ from reel_art import CELL, FIELD, cave_in_mark, stand_ring
 from reel_cave_in import CaveIn
 from reel_palette import PALETTES
 from reel_hybrid import ORE_FLASH_SPACING, OreSiege, Truce
-from reel_siege_fx import (DEFEAT_BURST_FRAMES, FORT_RIPPLE_FRAMES, ORE_FLASH_FRAMES, SPLAT_FRAMES, TRUCE_PULSE_FRAMES,
+from reel_siege_fx import (DefeatHistory, DEFEAT_BURST_FRAMES, FORT_RIPPLE_FRAMES, ORE_FLASH_FRAMES, SPLAT_FRAMES, TRUCE_PULSE_FRAMES,
                            fort_ripple, ground_splats, ore_flash, recent_transfers,
                            truce_forts, truce_rim_pulse)
 
@@ -68,15 +68,33 @@ class SiegeEffectTests(unittest.TestCase):
         s = pg.Surface((40, 40))
         floor = (24, 20, 35)
         death = (100, 2, 2, 0)
-        # A pixel outside the permanent splat but inside the first burst.
-        point = (14, 16)
         s.fill(floor)
-        ground_splats(s, [death], 100, teams, 10)
-        self.assertGreater(s.get_at(point)[0], 180)
+        ground_splats(s, [death], 103, teams, 10)
+        active = s.copy()
         s.fill(floor)
         ground_splats(s, [death], 100+DEFEAT_BURST_FRAMES, teams, 10)
-        self.assertEqual(s.get_at(point)[:3], floor)
+        scattered = [(x,y) for x in range(40) for y in range(40)
+                     if s.get_at((x,y))[:3] == floor and active.get_at((x,y)).r > 100]
+        self.assertGreater(len(scattered), 2)
         self.assertNotEqual(s.get_at((20,20))[:3], floor)
+
+    def test_splats_stay_on_visible_ground(self):
+        s = pg.Surface((40,40))
+        teams = [SimpleNamespace(color=(220, 120, 80))]
+        ground_splats(s, [(100, 2, 2, 0)], 102, teams, 10,
+                      visible=lambda x,y: (x,y)==(2,2))
+        self.assertGreater(s.get_at((20,20)).r, 0)
+        for x in range(40):
+            for y in range(40):
+                if (x//10,y//10)!=(2,2):
+                    self.assertEqual(s.get_at((x,y)).r, 0)
+
+    def test_presentation_history_deduplicates_simulation_repeats(self):
+        history = DefeatHistory()
+        mark = (10,2,2,1)
+        self.assertEqual(tuple(history.update([mark, mark], 10)), (mark,))
+        self.assertEqual(tuple(history.update([], 10+SPLAT_FRAMES-1)), (mark,))
+        self.assertEqual(tuple(history.update([], 10+SPLAT_FRAMES)), ())
 
     def test_final_fort_loss_marks_only_ants_that_do_not_convert(self):
         for convert in (False, True):

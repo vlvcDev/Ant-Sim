@@ -23,7 +23,7 @@ from reel_pool import MineralPool
 from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
-from reel_siege_fx import (DEFEAT_X_FRAMES, ORE_FLASH_FRAMES, fort_ripple,
+from reel_siege_fx import (DefeatHistory, SPLAT_FRAMES, ORE_FLASH_FRAMES, fort_ripple,
                             capture_lock, capture_sweep, ground_splats, handoff_floor, ore_flash,
                             recent_stolen_forts, recent_transfers,
                             truce_forts, truce_rim_pulse)
@@ -392,20 +392,6 @@ def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_vi
             rock_chunk(surface, px, py-lift, r, mix(palette.edge, chalk, fade*.78), palette.shadow)
 
 
-def cave_in_defeats(surface, event, tick, palette, teams):
-    if event.fell_at is None:
-        return
-    age = tick-event.fell_at
-    if not 6 <= age < DEFEAT_X_FRAMES:
-        return
-    fade = 1-age/(CAVE_DUST+FPS//2)
-    for x, y, owner, _ in event.losses:
-        px, py = round(x*CELL), round(y*CELL)
-        ink = mix(palette.rock, teams[owner].color, fade)
-        for sign in (-1, 1):
-            pg.draw.line(surface, ink, (px-3, py-3*sign), (px+3, py+3*sign), 2)
-
-
 HERO_GOLD = (255, 213, 114)
 
 
@@ -447,6 +433,7 @@ class Art:
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.flood_painter = FloodPainter()
+        self.defeat_history = DefeatHistory()
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
@@ -565,12 +552,23 @@ class Art:
         return pg.Rect(round(x-width*.50+dx), round(y-height*.57+dy),
                        width, height).clamp(FIELD)
 
-    def _siege_effects(self, s, race, collapse, fog, handoffs):
+    def _siege_effects(self, s, race, collapse, fog, handoffs, visible=None):
         deaths = [(mark.tick, *mark.victim, mark.victim_team) for mark in race.capture_marks]
         deaths.extend(race.noncombat_defeats)
-        if collapse and collapse.fell_at is not None and race.tick-collapse.fell_at < FPS:
-            deaths.extend((collapse.fell_at, x, y, owner) for x, y, owner, _ in collapse.losses)
-        ground_splats(s, deaths, race.tick, race.teams, CELL)
+        rubble = ()
+        if collapse and collapse.fell_at is not None:
+            # The victims were on floor just before these tiles became rubble.
+            rubble = frozenset(collapse.cells)
+            if race.tick-collapse.fell_at < SPLAT_FRAMES:
+                deaths.extend((collapse.fell_at, x, y, owner)
+                              for x, y, owner, _ in collapse.losses)
+
+        def splat_floor(x,y):
+            return ((not race.cave[y][x] or (x,y) in rubble)
+                    and (visible is None or visible(x,y)))
+
+        marks = self.defeat_history.update(deaths, race.tick)
+        ground_splats(s, marks, race.tick, race.teams, CELL, visible=splat_floor)
         for index, (when, team) in recent_transfers(race.taken, race.recruited, race.tick).items():
             fort = race.forts[index]
             if index not in handoffs and (fog is None or fog.fort_visible(fort, race.tick)):
@@ -718,16 +716,13 @@ class Art:
 
         old_clip = s.get_clip()
         s.set_clip(FIELD)
-        # Ground effects and defeat marks belong beneath every living unit.
+        # Ground effects belong beneath every living unit.
         if show_deliveries:
             if siege:
-                self._siege_effects(s, race, collapse, fog, handoffs)
-            marker_frames = DEFEAT_X_FRAMES if siege else CAPTURE_FLASH
-            for mark in race.capture_marks:
-                capture_flash(s, mark, race.tick - mark.tick, race.teams,
-                              marker_frames=marker_frames, show_impact=not siege)
-        if collapse:
-            cave_in_defeats(s, collapse, race.tick, self.palette, race.teams)
+                self._siege_effects(s, race, collapse, fog, handoffs, terrain_visible)
+            else:
+                for mark in race.capture_marks:
+                    capture_flash(s, mark, race.tick - mark.tick, race.teams)
         if getattr(race, "ore_siege", False):
             for tick, owner, position in reversed(race.hero_impacts):
                 if race.tick-tick >= HERO_IMPACT_FRAMES:

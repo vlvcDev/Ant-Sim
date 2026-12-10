@@ -6,29 +6,46 @@ import pygame as pg
 
 from reel_timing import FPS
 
-SPLAT_FRAMES = FPS
-DEFEAT_X_FRAMES = 14
-DEFEAT_BURST_FRAMES = 3*FPS//4
+SPLAT_FRAMES = 5*FPS//3
+SPLAT_HOLD = FPS//3
+DEFEAT_BURST_FRAMES = FPS//3
 ORE_STREAK_FRAMES = 7
 ORE_FLASH_FRAMES = 13
 FORT_RIPPLE_FRAMES = 20
 HANDOFF_FRAMES = 16
 TRUCE_PULSE_FRAMES = FPS + 4
-# Four little marks are left behind after the initial burst.
-_SPLAT = ((0, 0, 3, 2), (-3, -1, 2, 2), (3, 1, 2, 1), (1, -3, 1, 2))
-# The same chunky four-way scatter used for cave-in casualties.
-_DEBRIS = ((-2, -1), (2, 0), (0, 2), (1, -2))
+# Off-center shapes in native art pixels. A seeded rotation gives each
+# mark a different outline without advancing the match's random stream.
+_SPLAT = ((0, 0, 8, 5), (-4, 1, 5, 3), (3, -2, 4, 3),
+          (-1, -3, 3, 2), (6, 2, 2, 2), (-7, -2, 2, 2))
+_DEBRIS = ((3, -1, 4), (-2, -3, 3), (-3, 2, 3), (2, 3, 2),
+           (0, -4, 2), (4, 2, 2), (-4, 0, 1))
+
+
+class DefeatHistory:
+    """Keep paint alive independently of the simulation's event buffers."""
+    def __init__(self):
+        self.marks = {}
+
+    def update(self, deaths, tick):
+        for mark in deaths:
+            if 0 <= tick-mark[0] < SPLAT_FRAMES:
+                self.marks[mark] = None
+        self.marks = {m: None for m in self.marks if 0 <= tick-m[0] < SPLAT_FRAMES}
+        return self.marks
 
 
 def blend(a, b, weight):
     return tuple(round(x+(y-x)*weight) for x, y in zip(a, b))
 
 
-def ground_splats(surface, deaths, tick, teams, cell):
-    """Take the strongest mark at each pixel, then tint the ground just once."""
+def ground_splats(surface, deaths, tick, teams, cell, *, visible=None):
+    """Color a quick burst and a longer floor stain, never stacking opacity."""
     clip = surface.get_clip()
-    pixels = {}
-    def dab(left, top, w, h, strength, tint):
+    pixels, tiles = {}, {}
+
+    def dab(cx, cy, w, h, strength, tint):
+        left, top = cx-w//2, cy-h//2
         for px in range(left, left+w):
             for py in range(top, top+h):
                 point = (px, py)
@@ -40,20 +57,38 @@ def ground_splats(surface, deaths, tick, teams, cell):
         if not 0 <= age < SPLAT_FRAMES:
             continue
         color = teams[team].color
-        strength = .60 * (1-age/SPLAT_FRAMES)**1.2
         cx, cy = round(x*cell), round(y*cell)
-        # Stable per death with no simulation RNG or video-frame history.
-        side = -1 if (cx+cy+when) % 2 else 1
+        layout = ((cx*73) ^ (cy*53) ^ (when*31) ^ team) % 8
+        flip, swap = (-1 if layout & 1 else 1), bool(layout & 2)
+        turn = -1 if layout & 4 else 1
+
+        def orient(dx, dy, w, h):
+            if swap:
+                return flip*dy, turn*dx, h, w
+            return flip*dx, turn*dy, w, h
+
+        # Let the mark register for a beat before it dries into the cave floor.
+        dry = max(0, (age-SPLAT_HOLD)/(SPLAT_FRAMES-SPLAT_HOLD))
+        body = .83 * (1-dry)**1.45
         for dx, dy, w, h in _SPLAT:
-            dab(cx+side*dx, cy+dy, w, h, strength, color)
+            dx,dy,w,h = orient(dx,dy,w,h)
+            dab(cx+dx,cy+dy,w,h,body,color)
         if age < DEFEAT_BURST_FRAMES:
-            fade = 1-age/DEFEAT_BURST_FRAMES
-            w, h = max(1, round(5*fade)), max(1, round(4*fade))
-            for dx, dy in _DEBRIS:
-                left = cx+round(side*dx*(2+.62*age))-w//2
-                top = cy+round(dy*(2+.52*age))-h//2
-                dab(left, top, w, h, .96*fade, color)
+            p = age/DEFEAT_BURST_FRAMES
+            spread = 1.2+2.2*(1-(1-p)**2)
+            glint = blend(color, (244,248,237), .18)
+            for dx, dy, size in _DEBRIS:
+                width = max(1, round(size*(1-p*.6)))
+                dx,dy,w,h = orient(dx,dy,width,max(1,width-1))
+                dab(cx+round(dx*spread),cy+round(dy*spread),w,h,.97*(1-p)**1.3,glint)
+
     for point, (strength, tint) in pixels.items():
+        if visible is not None:
+            tile = point[0]//cell, point[1]//cell
+            if tile not in tiles:
+                tiles[tile] = visible(*tile)
+            if not tiles[tile]:
+                continue
         surface.set_at(point, blend(surface.get_at(point)[:3], tint, strength))
 
 

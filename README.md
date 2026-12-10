@@ -348,10 +348,10 @@ once the camera reaches 1.8× magnification. In close-up, three pairs of short,
 jointed legs attach to the thorax and alternate as the ant walks. Ore markers and the Hero's gold
 silhouette remain visible at both scales. Ore Siege also uses theme-colored
 light on exposed rock lips, slow dust away from busy paths, and occasional
-glints on a single occupied crystal facet. These are visual only. In Ore Siege, every defeat kicks up
-a scatter of chunky pixels in the fallen colony's color, then leaves a fading
-patch under living ants. Combat and cave-ins share the same fragments; hits
-do not draw white flashes. Converted survivors leave no death effect. Ore deliveries
+glints on a single occupied crystal facet. These are visual only. In Ore Siege, defeats use
+a short burst of chunky, colony-colored pixels and a ground splat that lingers
+under living ants before fading. Both combat and cave-in deaths use splats
+instead of X markers; ordinary hits do not draw white flashes. Converted survivors leave no death effect. Ore deliveries
 send a short spark toward the fort, and newly captured forts and camps get
 one quick ripple in the new owner's color.
 
