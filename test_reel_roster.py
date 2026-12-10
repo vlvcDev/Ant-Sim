@@ -68,8 +68,9 @@ class RosterTests(unittest.TestCase):
                   for _, middle, postfix in (t.parts for t in make_roster(seed))}
         self.assertEqual(shapes, {("", False), ("", True), (" ", True)})
 
-    def test_ore_siege_names_mix_cave_deadpan_and_internet_tones(self):
+    def test_ore_siege_names_favor_deadpan_and_oddballs(self):
         sampled = set()
+        mostly_new = 0
         oddballs = {name[0] for name in ODDBALL_NAMES}
         known_prefixes = set(CAVE_PREFIXES) | oddballs | {name[0] for name in DEADPAN_NAMES}
         for seed in range(512):
@@ -78,15 +79,21 @@ class RosterTests(unittest.TestCase):
             self.assertEqual(teams, siege_names(seed, old))
             self.assertEqual([t.color for t in teams], [t.color for t in old])
             self.assertEqual(len({t.callsign for t in teams}), 4)
-            self.assertTrue(any(t.parts in DEADPAN_NAMES for t in teams))
-            self.assertTrue(any(t.parts[1:] in MEME_ENDINGS for t in teams))
-            self.assertTrue(any(t.callsign in CAVE_PREFIXES and
-                                t.parts[1:] in (("", ""), *CAVE_TAILS) for t in teams))
+            families = {t.parts for t in teams}
+            self.assertTrue(families.intersection(DEADPAN_NAMES))
+            self.assertTrue(families.intersection(ODDBALL_NAMES))
+            new_style_count = sum(t.parts in DEADPAN_NAMES or t.parts in ODDBALL_NAMES for t in teams)
+            self.assertIn(new_style_count, (2,3))
+            mostly_new += new_style_count == 3
+            self.assertTrue(any(t.parts[1:] in MEME_ENDINGS or
+                                (t.callsign in CAVE_PREFIXES and
+                                 t.parts[1:] in (("", ""), *CAVE_TAILS)) for t in teams))
             self.assertTrue(all(t.callsign in known_prefixes and len(t.callsign) <= 7
                                 and set(t.callsign.upper()) <= ATLAS.keys() for t in teams))
             sampled.update(t.name for t in teams)
         self.assertTrue({"John Ant", "Dave From HR", "Toaster", "Kank", "Gorp"} <= sampled)
-        self.assertGreater(len(sampled), 150)
+        self.assertGreater(len(sampled), 200)
+        self.assertTrue(.65 < mostly_new/512 < .75)
 
     def test_ore_siege_renaming_is_cosmetic_and_leaves_other_modes_alone(self):
         seed = 60

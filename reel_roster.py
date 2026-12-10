@@ -117,6 +117,15 @@ DEADPAN_NAMES = (
     ("Bev", " ", "Out of Office"), ("Frank", " ", "From Sales"),
     ("Sam", " ", "the Other Ant"), ("Deb", " ", "With the Keys"),
     ("Bob", " ", "Night Shift"), ("Gus", " ", "Clocked Out"),
+    ("Glen", " ", "From IT"), ("Irene", " ", "In a Meeting"),
+    ("Clive", " ", "Pending Approval"), ("Jeff", " ", "the Backup"),
+    ("Diane", " ", "Per My Email"), ("Norm", " ", "From Compliance"),
+    ("Earl", " ", "Regular Ant"), ("Carol", " ", "Home by Five"),
+    ("Bill", " ", "the Landlord"), ("Terry", " ", "On Retainer"),
+    ("Ralph", " ", "Here to Help"), ("Susan", " ", "From Legal"),
+    ("Ed", " ", "Under Review"), ("Wanda", " ", "the Manager"),
+    ("Rita", " ", "On Hold"), ("Marty", " ", "At the Desk"),
+    ("Hank", " ", "Who Asked"), ("Paul", " ", "Carpool"),
 )
 
 ODDBALL_NAMES = (
@@ -127,12 +136,20 @@ ODDBALL_NAMES = (
     ("Bucket", " ", "Ant"), ("Napkin", " ", "From Home"),
     ("Tongs", " ", "the Elder"), ("Sock", " ", "Lost & Found"),
     ("Packet", " ", "of Salt"), ("Tater", " ", "Tot"),
+    ("Stapler", "", ""), ("Receipt", " ", "No Returns"),
+    ("Gravel", " ", "With Benefits"), ("Spatula", " ", "Esq."),
+    ("Pickle", " ", "At Large"), ("Pencil", " ", "No. 2"),
+    ("Biscuit", " ", "the Witness"), ("Coaster", "", ""),
+    ("Lint", " ", "of Record"), ("Spoon", " ", "the Spare"),
+    ("Sponge", " ", "on Loan"), ("Pebbles", " ", "Pending"),
+    ("Helmet", " ", "the Brains"), ("Crumb", " ", "With a Permit"),
+    ("Pylon", " ", "Do Not Move"), ("Tin", " ", "of Beans"),
 )
 
 
 def siege_names(seed, teams):
     """Mix name styles without consuming any of the match or palette RNG."""
-    rng = Random(f"ant-arena/ore-siege/names/v2/{seed}")
+    rng = Random(f"ant-arena/ore-siege/names/v3/{seed}")
     used = set()
 
     def pick(options):
@@ -150,16 +167,20 @@ def siege_names(seed, teams):
         prefixes = (*CAVE_PREFIXES, *(p for p, _, _ in ODDBALL_NAMES))
         return pick(tuple((prefix, middle, postfix) for prefix in prefixes))
 
-    names = [(cave(), False), (pick(DEADPAN_NAMES), True), (meme(), True)]
-    # Every match mixes three tones; the fourth slot sometimes brings a prop
-    # or a second plain name rather than forcing the same four-way mix.
-    remaining = rng.choice(("oddball", "oddball", "deadpan", "cave"))
-    if remaining == "oddball":
-        names.append((pick(ODDBALL_NAMES), True))
-    elif remaining == "deadpan":
-        names.append((pick(DEADPAN_NAMES), True))
+    # Anchor the roster with one of each new style. Most rosters give a
+    # third slot to those styles, but always leave a seat for a classic.
+    names = [(pick(DEADPAN_NAMES), True), (pick(ODDBALL_NAMES), True)]
+    if rng.randrange(2):
+        classic, other = (cave, False), (meme, True)
     else:
-        names.append((cave(), False))
+        classic, other = (meme, True), (cave, False)
+    make, wry = classic
+    names.append((make(), wry))
+    if rng.random() < .70:
+        names.append((pick(rng.choice((DEADPAN_NAMES, ODDBALL_NAMES))), True))
+    else:
+        make, wry = other
+        names.append((make(), wry))
     rng.shuffle(names)
     return tuple(Team(parts, team.color, wry)
                  for team, (parts, wry) in zip(teams, names, strict=True))
