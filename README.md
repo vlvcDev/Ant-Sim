@@ -205,6 +205,9 @@ color-coded pheromones left by their own returning carriers. Unused trails
 fade. Twelve veins are spread through the cave, including a central pocket.
 Every vein is at least 10 tiles from every starting fort center. Each
 shard brought to a held fort creates exactly one warrior. Warriors attack rivals and take forts; ore is not a victory score.
+Ore Siege ants move 10% faster at base speed; harvest, attack, and capture timers
+are unchanged. This does not affect Ant War or Resource Battle.
+
 Small neutral camps can be captured by warriors. Every camp capture or
 recapture immediately grants four unarmed workers to the new owner. Held
 camps count as forts for survival and ore delivery. A team loses only when

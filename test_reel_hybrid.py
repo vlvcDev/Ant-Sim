@@ -12,6 +12,23 @@ from reel_war import MAX_HP, RALLY_HOLD
 
 
 class OreSiegeTests(unittest.TestCase):
+    def test_base_speed_rises_by_ten_percent_without_changing_spawn_rng(self):
+        with patch.object(OreSiege, "movement_scale", 1.0):
+            original = OreSiege(47)
+            original._spawn_worker(0, 0, phase=.25)
+            original._spawn(0, guard=False)
+            original._spawn(0, guard=True)
+        faster = OreSiege(47)
+        faster._spawn_worker(0, 0, phase=.25)
+        faster._spawn(0, guard=False)
+        faster._spawn(0, guard=True)
+        self.assertEqual(len(faster.ants), len(original.ants))
+        self.assertEqual(faster.rng.getstate(), original.rng.getstate())
+        self.assertEqual(faster.economy_rng.getstate(), original.economy_rng.getstate())
+        for old,new in zip(original.ants, faster.ants):
+            self.assertEqual((old.x,old.y,old.ready), (new.x,new.y,new.ready))
+            self.assertAlmostEqual(new.speed, old.speed*1.10)
+
     def test_opening_crews_and_walkable_ore(self):
         for seed in range(20):
             with self.subTest(seed=seed):
@@ -440,6 +457,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(match.hero_arrival, (match.tick, 0, 0, 0, 10))
         self.assertEqual((hero.hp, hero.hero_until), (HERO_HP, match.tick+HERO_TICKS))
         self.assertFalse(hero.worker)
+        self.assertAlmostEqual(hero.speed, .297)
         self.assertFalse(match.births)
         match._maybe_spawn_hero()
         self.assertEqual(sum(bool(a.hero_until) for a in match.ants), 1)

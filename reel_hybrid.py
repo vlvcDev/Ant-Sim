@@ -84,6 +84,7 @@ class Forager(WarAnt):
 
 class OreSiege(War):
     ore_siege = True
+    movement_scale = 1.10
 
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
@@ -202,7 +203,8 @@ class OreSiege(War):
     def _spawn_worker(self, team, fort, *, phase, radius=1.2):
         x, y = self.forts[fort].center
         self.ants.append(Forager(x+radius*cos(phase), y+radius*sin(phase), self.nests[team],
-                                False, phase, self.economy_rng.uniform(.135, .18), 0,
+                                False, phase, self.economy_rng.uniform(.135, .18) * self.movement_scale,
+                                0,
                                 hp=3))
 
     def _home(self, ant):
@@ -466,7 +468,7 @@ class OreSiege(War):
         hero = self.ants[-1]
         hero.x, hero.y = fort.center
         hero.max_hp = hero.hp = HERO_HP
-        hero.speed = .27
+        hero.speed = .27 * self.movement_scale
         hero.ready = self.tick + 2
         hero.hero_until = self.tick + HERO_TICKS
         self.hero_unit = hero

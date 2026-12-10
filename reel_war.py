@@ -143,6 +143,7 @@ class Fortress:
 
 
 class War:
+    movement_scale = 1.0
     layout = "war"
 
     def __init__(self, seed, *, starting_ants=None, lifesteal=LIFESTEAL_CHANCE,
@@ -480,7 +481,7 @@ class War:
         radius = 1.35 if guard else fort.radius * .72
         self.ants.append(WarAnt(x + radius*cos(angle), y + radius*sin(angle),
                                 self.nests[fort.owner], guard, angle,
-                                self.rng.uniform(.14, .215), self.tick + 10,
+                                self.rng.uniform(.14, .215) * self.movement_scale, self.tick + 10,
                                 garrison=index if guard else None, rally_target=rally_target))
 
     def _last_stands(self):
