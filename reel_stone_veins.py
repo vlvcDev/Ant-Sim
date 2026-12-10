@@ -15,7 +15,7 @@ PIGMENTS = {
     "ember": ((117, 129, 118), (132, 112, 151), (149, 114, 82)),
 }
 PATTERNS = ("banded", "ridged", "fractured")
-COVERAGE = (.17, .27, .37)
+COVERAGE = (.085, .135, .185)
 
 
 @dataclass(frozen=True)

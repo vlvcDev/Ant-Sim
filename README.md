@@ -302,8 +302,8 @@ longer chamber route. Both lead to the same neutral camp. The cave generator ski
 it cannot fit without crowding other sites or breaking connectivity.
 
 Ore Siege mixes a second stone into cave walls and floors by default.
-Each seed picks a palette-matched color, a sparse-to-dense coverage, and
-banded, ridged, or fractured noise. The diagonal seams carry across both
+Each seed picks a palette-matched color, a coverage target of 8.5%, 13.5%,
+or 18.5% of tiles, and banded, ridged, or fractured noise. The diagonal seams carry across both
 surfaces, respect discovery fog, and are visual only. Use
 `--no-stone-veins` for the plain cave texture.
 

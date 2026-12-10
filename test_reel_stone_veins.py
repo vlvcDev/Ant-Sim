@@ -15,8 +15,7 @@ class StoneVeinTests(unittest.TestCase):
         self.assertNotEqual(sample, stone_layers(60, 96, 902))
         self.assertEqual({v for row in sample for v in row}, {0, 1, 2, 3})
         ratio = sum(v > 0 for row in sample for v in row)/(60*96)
-        self.assertGreater(ratio, .12)
-        self.assertLess(ratio, .47)
+        self.assertAlmostEqual(ratio, stone_look(901, "classic").coverage, delta=.001)
 
     def test_secondary_stone_forms_diagonal_slashes_not_speckle(self):
         size = 88
@@ -61,6 +60,23 @@ class StoneVeinTests(unittest.TestCase):
                 self.assertAlmostEqual(ratio, coverage, delta=.001)
                 self.assertNotIn(layer, layers)
                 layers.add(layer)
+
+    def test_preview_seeds_keep_their_look_at_half_coverage(self):
+        for seed, pattern, pigment, old_coverage in (
+            (900, "banded", (106, 126, 148), .37),
+            (904, "ridged", (116, 96, 132), .17),
+            (903, "fractured", (130, 91, 78), .27),
+        ):
+            with self.subTest(seed=seed):
+                look = stone_look(seed, "moss")
+                self.assertEqual((look.pattern, look.pigment), (pattern, pigment))
+                self.assertEqual(look.coverage, old_coverage / 2)
+                before = stone_layers(60, 96, seed, replace(look, coverage=old_coverage))
+                after = stone_layers(60, 96, seed, look)
+                self.assertTrue(all(not right or left for brow, arow in zip(before, after)
+                                    for left, right in zip(brow, arow)))
+                count = lambda field: sum(v > 0 for row in field for v in row)
+                self.assertAlmostEqual(count(after) / count(before), .5, delta=.001)
 
     def test_default_renderer_enables_stone_only_for_ore_siege_and_can_disable_it(self):
         for mode, options, expected in (
