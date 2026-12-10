@@ -5,12 +5,12 @@ import pygame as pg
 
 from reel_flash_flood import WARNING, FRONT_TICKS, HOLD, DRAIN
 
-WATER = (31, 120, 154)
+WATER = (35, 135, 174)
 DEEP = (17, 74, 102)
-FOAM = (159, 228, 224)
+FOAM = (188, 246, 241)
 
 
-@lru_cache(maxsize=192)
+@lru_cache(maxsize=512)
 def water_tile(size, alpha, phase, crest, flow):
     layer = pg.Surface((size,size),pg.SRCALPHA)
     layer.fill((*WATER,alpha))
@@ -56,7 +56,7 @@ def draw_flash_flood(s,event,visual_tick,cell,cave,visible=None):
 
     wave = age-WARNING
     drain = max(0.,(wave-event.crest-HOLD)/DRAIN)
-    alpha = max(0,round(209*(1-drain)**1.35/16)*16)
+    alpha = max(0,round(221*(1-drain)**1.35/16)*16)
     if not alpha:
         return
     for depth,row in enumerate(event.lane.layers):
@@ -67,4 +67,4 @@ def draw_flash_flood(s,event,visual_tick,cell,cave,visible=None):
             if open_tile(x,y):
                 phase = (int(wave)//3+x*5+y*3)%cell
                 foam = incoming < FRONT_TICKS+2 and wave<=event.crest+4
-                s.blit(water_tile(cell,alpha,phase,foam,event.lane.flow),(x*cell,y*cell))
+                s.blit(water_tile(cell,alpha,phase,foam,event.current[x,y]),(x*cell,y*cell))

@@ -3,6 +3,7 @@
 from collections import Counter
 from dataclasses import dataclass, field
 from math import hypot
+from functools import cached_property
 
 from reel_timing import FPS
 
@@ -13,9 +14,12 @@ LAST_TICK = 57 * FPS
 POLL_TICKS = FPS // 2
 WARNING = 26
 FRONT_TICKS = 4
-HOLD = 35
-DRAIN = 41
-PUSH_TICKS = 11
+HOLD = 52
+DRAIN = 57
+PUSH_TICKS = 14
+MIN_FOOTPRINT = 55
+MAX_FOOTPRINT = 160
+MAX_REACH = 18
 
 
 def cell(x, y):
@@ -28,11 +32,14 @@ class Spillway:
     flow: tuple[int, int]
     layers: tuple[tuple[tuple[int, int], ...], ...]
 
-    @property
+    @cached_property
+    def cells(self):
+        return frozenset(tile for layer in self.layers for tile in layer)
+
+    @cached_property
     def center(self):
-        x, y = self.source
-        dx, dy = self.flow
-        return x + .5 + dx*len(self.layers)/2, y + .5 + dy*len(self.layers)/2
+        xs, ys = zip(self.source, *self.cells)
+        return (min(xs)+max(xs)+1)/2, (min(ys)+max(ys)+1)/2
 
 
 @dataclass
@@ -40,6 +47,7 @@ class FlashFlood:
     lane: Spillway
     warned_at: int
     arrivals: dict = field(init=False)
+    current: dict = field(init=False)
     carried: dict = field(default_factory=dict)
     displacement: dict = field(default_factory=dict)
     crossed: dict = field(default_factory=dict)
@@ -47,6 +55,14 @@ class FlashFlood:
 
     def __post_init__(self):
         self.arrivals = {p: d for d, row in enumerate(self.lane.layers) for p in row}
+        self.current = {}
+        dx,dy = self.lane.flow
+        previous = {self.lane.source}
+        for row in self.lane.layers:
+            for x,y in row:
+                parents = [(u,v) for u,v in CARDINAL if (x-u,y-v) in previous]
+                self.current[x,y] = max(parents,key=lambda p:p[0]*dx+p[1]*dy,default=(dx,dy))
+            previous = set(row)
 
     @property
     def crest(self):
@@ -58,30 +74,41 @@ class FlashFlood:
 
 
 def spillways(world, ponds):
-    """Connected, one-to-three-tile runs outward from actual pond edges."""
+    """Fan out across connected cave floor from a single pond outlet."""
     wet = frozenset(p for pond in ponds for p in pond.cells)
-    for x, y in sorted(wet):
-        for dx, dy in CARDINAL:
-            sx, sy = -dy, dx
+    dry = set()
+    # Cache the geometry once per match; many neighboring pond outlets overlap.
+    for x,y in wet:
+        for dx,dy in CARDINAL:
+            p = x+dx,y+dy
+            if p not in wet and world.open(p[0]+.5,p[1]+.5):
+                dry.add(p)
+    for x,y in sorted(wet):
+        for dx,dy in CARDINAL:
+            mouth = x+dx,y+dy
+            if mouth not in dry:
+                continue
+            seen,front = set(),(mouth,)
             layers = []
-            prev = {0}
-            for run in range(1, 10):
-                def at(side):
-                    return x+run*dx+side*sx, y+run*dy+side*sy
-
-                # Make each row feed from its upstream neighbor. Do not jump
-                # a wall or paint across a diagonal-only connection.
-                allowed = {side for side in (-1, 0, 1) if at(side) not in wet
-                           and world.open(at(side)[0]+.5,at(side)[1]+.5)}
-                if not layers:
-                    allowed &= {0}
-                fed = allowed & prev
-                if not fed:
+            for _ in range(MAX_REACH):
+                if not front:
                     break
-                grown = fed | {side for side in allowed if any(abs(side-p)==1 for p in fed)}
-                layers.append(tuple(at(side) for side in sorted(grown)))
-                prev = grown
-            if len(layers) >= 5:
+                front = front[:MAX_FOOTPRINT-len(seen)]
+                layers.append(front)
+                seen.update(front)
+                if len(seen) >= MAX_FOOTPRINT:
+                    break
+                following = set()
+                for u,v in front:
+                    for du,dv in CARDINAL:
+                        p = u+du,v+dv
+                        along = (p[0]-x)*dx+(p[1]-y)*dy
+                        side = abs(-(p[0]-x)*dy+(p[1]-y)*dx)
+                        if (1 <= along <= 16 and side <= min(7,2+along//2)
+                                and p not in seen and p not in wet and world.open(p[0]+.5,p[1]+.5)):
+                            following.add(p)
+                front = tuple(sorted(following,key=lambda p:(abs(-(p[0]-x)*dy+(p[1]-y)*dx),p)))
+            if len(seen) >= MIN_FOOTPRINT:
                 yield Spillway((x,y),(dx,dy),tuple(layers))
 
 
@@ -99,7 +126,7 @@ def choose_spill(match):
     best_score = -1
     teams = match.leaders()
     for lane in match._spillways:
-        cells = frozenset(p for row in lane.layers for p in row)
+        cells = lane.cells
         if forbidden & cells or any(not match.map.open(x+.5,y+.5) for x,y in cells):
             continue
         count = [sum(at[p,team] for p in cells) for team in teams]
@@ -108,7 +135,7 @@ def choose_spill(match):
             continue
         # Prefer fights to a column of ants from just one team.
         score = min(sum(count),28) + 2.1*min(sum(fighters),18)
-        score += 4*min(sum(fighters)-max(fighters),7)
+        score += 4*min(sum(fighters)-max(fighters),7) + .16*len(cells)
         if score > best_score:
             best, best_score = lane, score
     return best
@@ -127,22 +154,23 @@ def flood_step(match):
         return
     if event.burst_at is None:
         event.burst_at = match.tick
-    dx,dy = event.lane.flow
-    sx,sy = -dy,dx
     bx,by = event.lane.source
     for ant in match.ants:
         point = cell(ant.x,ant.y)
         front = event.arrivals.get(point)
         if (front is not None and 0 <= age-front*FRONT_TICKS <= 8
                 and ant not in event.crossed):
+            dx,dy = event.current[point]
+            sx,sy = -dy,dx
             lateral = (ant.x-bx-.5)*sx+(ant.y-by-.5)*sy
             turn = 1 if lateral >= 0 else -1
             event.crossed[ant] = (ant.colony["id"], not ant.worker)
-            event.carried[ant] = (PUSH_TICKS, turn)
+            event.carried[ant] = (PUSH_TICKS, turn, dx, dy)
         motion = event.carried.get(ant)
         if motion is None:
             continue
-        left,turn = motion
+        left,turn,dx,dy = motion
+        sx,sy = -dy,dx
         # Apply the current in small steps over several frames so it reads
         # as a shove, and walls still stop it as with ordinary movement.
         speed = .12 + .32*left/PUSH_TICKS
@@ -153,4 +181,4 @@ def flood_step(match):
         if left == 1:
             del event.carried[ant]
         else:
-            event.carried[ant] = (left-1,turn)
+            event.carried[ant] = (left-1,turn,dx,dy)

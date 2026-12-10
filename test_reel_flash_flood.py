@@ -1,7 +1,8 @@
 from types import SimpleNamespace
 import unittest
 
-from reel_flash_flood import FlashFlood, Spillway, WARNING, flood_step, spillways
+from reel_flash_flood import (MAX_FOOTPRINT, MIN_FOOTPRINT, FlashFlood, Spillway,
+                              WARNING, flood_step, spillways)
 from reel_hybrid import OreSiege
 from reel_pool import PoolSite
 from reel_war import WarAnt
@@ -24,9 +25,22 @@ class FlashFloodTests(unittest.TestCase):
                 for x,y in row:
                     self.assertLess(x,28)
                     self.assertNotIn((x,y),pond.cells)
-                    self.assertTrue(any(abs(x-a)+abs(y-b)<=2 for a,b in prior))
+                    self.assertTrue(any(abs(x-a)+abs(y-b)==1 for a,b in prior))
                 self.assertTrue(set(row).isdisjoint(prior))
                 prior = row
+
+    def test_open_chamber_gets_a_wide_connected_surge(self):
+        world = SimpleNamespace(open=lambda x,y: 2 < x < 57 and 16 < y < 94)
+        pond = PoolSite(25,50,3,3)
+        lanes = tuple(spillways(world,(pond,)))
+        self.assertTrue(lanes)
+        lane = max(lanes,key=lambda option:len(option.cells))
+        self.assertTrue(MIN_FOOTPRINT <= len(lane.cells) <= MAX_FOOTPRINT)
+        self.assertGreaterEqual(len(lane.cells),100)
+        self.assertGreater(len({x for x,y in lane.cells}), 9)
+        self.assertGreater(len({y for x,y in lane.cells}), 9)
+        self.assertEqual(len(lane.cells),sum(map(len,lane.layers)))
+        self.assertTrue(lane.cells.isdisjoint(pond.cells))
 
     def test_crest_pushes_both_sides_once_without_damage_or_wall_crossing(self):
         cave = [[0]*60 for _ in range(100)]
