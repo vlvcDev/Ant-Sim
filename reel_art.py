@@ -24,7 +24,8 @@ from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
 from reel_siege_fx import (DEFEAT_X_FRAMES, ORE_FLASH_FRAMES, fort_ripple,
-                            ground_splats, ore_flash, recent_transfers,
+                            ground_splats, handoff_floor, handoff_ring, ore_flash,
+                            recent_stolen_forts, recent_transfers,
                             truce_forts, truce_rim_pulse)
 from reel_timing import FPS
 from reel_palette import PALETTES
@@ -171,15 +172,20 @@ def heal_spark(surface, ant, heal_age):
     pg.draw.line(surface, mint, (cx, cy-2), (cx, cy+2), 2)
 
 
-def fort_mark(surface, fort, teams, tick):
+def fort_mark(surface, fort, teams, tick, *, handoff=None):
     cx, cy = (int(n*CELL) for n in fort.center)
     radius = round(fort.radius*CELL)
     circle = pg.Rect(cx-radius, cy-radius, radius*2, radius*2)
     neutral = (158, 174, 192)
     color = teams[fort.owner].color if fort.owner is not None else neutral
-    pg.draw.circle(surface, mix(INK, color, .21), (cx, cy), radius-2)
+    floor_weight = handoff_floor(handoff[1]) if handoff else .21
+    pg.draw.circle(surface, mix(INK, color, floor_weight), (cx, cy), radius-2)
     pg.draw.circle(surface, INK, (cx, cy), radius+2, 6)
-    pg.draw.circle(surface, mix(RIM, color, .65), (cx, cy), radius, 2)
+    if handoff:
+        former, age = handoff
+        handoff_ring(surface, circle, teams[former].color, color, RIM, age)
+    else:
+        pg.draw.circle(surface, mix(RIM, color, .65), (cx, cy), radius, 2)
     if fort.owner is None:
         text(surface, "+4", cx, cy-9, 18, neutral, "mono", "center")
     elif fort.home:
@@ -191,7 +197,7 @@ def fort_mark(surface, fort, teams, tick):
         pg.draw.polygon(surface, color, ((cx-5,cy-9), (cx+9,cy-9),
                                         (cx+4,cy-4), (cx+9,cy+1), (cx-5,cy+1)))
     age = tick - fort.spawned_at
-    if 0 <= age < SPAWN_FLASH:
+    if handoff is None and 0 <= age < SPAWN_FLASH:
         pg.draw.circle(surface, mix(INK, color, 1-age/SPAWN_FLASH),
                        (cx, cy), 14 + age, 3 if fort.spawned_count > 1 else 2)
     saved = tick - fort.saved_at
@@ -432,7 +438,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False, fort_handoff=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.flood_painter = FloodPainter()
@@ -449,6 +455,7 @@ class Art:
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
         self.rubble = ()
         self.atmosphere = getattr(race, "ore_siege", False)
+        self.fort_handoff = self.atmosphere and fort_handoff
         self.cave_depth = self.atmosphere and cave_depth
         self.contact_mask = pg.Surface(FIELD.size).convert() if self.cave_depth else None
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
@@ -553,7 +560,7 @@ class Art:
         return pg.Rect(round(x-width*.50+dx), round(y-height*.57+dy),
                        width, height).clamp(FIELD)
 
-    def _siege_effects(self, s, race, collapse, fog):
+    def _siege_effects(self, s, race, collapse, fog, handoffs):
         deaths = [(mark.tick, *mark.victim, mark.victim_team) for mark in race.capture_marks]
         deaths.extend(race.noncombat_defeats)
         if collapse and collapse.fell_at is not None and race.tick-collapse.fell_at < FPS:
@@ -561,7 +568,7 @@ class Art:
         ground_splats(s, deaths, race.tick, race.teams, CELL)
         for index, (when, team) in recent_transfers(race.taken, race.recruited, race.tick).items():
             fort = race.forts[index]
-            if fog is None or fog.fort_visible(fort, race.tick):
+            if index not in handoffs and (fog is None or fog.fort_visible(fort, race.tick)):
                 fort_ripple(s, fort, race.tick-when, race.teams[team].color, CELL)
         for fort, ally in truce_forts(race.forts, race.truce, race.truce_ended, race.tick,
                                      presentation=self.truce_presentation):
@@ -653,10 +660,15 @@ class Art:
                       glint_age=age if position == glint else None)
 
         war = race.layout == "war"
+        handoffs = (recent_stolen_forts(race.taken, race.tick)
+                    if self.fort_handoff and show_deliveries else {})
         if war:
-            for fort in race.forts:
+            for index, fort in enumerate(race.forts):
                 if fog is None or fog.fort_visible(fort, race.tick):
-                    fort_mark(s, fort, race.teams, race.tick)
+                    change = handoffs.get(index)
+                    handoff = ((change[2], max(0, art_tick-change[0]))
+                               if change and change[1] == fort.owner else None)
+                    fort_mark(s, fort, race.teams, race.tick, handoff=handoff)
             for tick, index, team, _, _ in getattr(race, "stand_waves", ()):
                 stand_ring(s, race.forts[index], race.cave, max(0, art_tick-tick),
                            race.teams[team].color, visible=terrain_visible)
@@ -702,7 +714,7 @@ class Art:
         # Ground effects and defeat marks belong beneath every living unit.
         if show_deliveries:
             if siege:
-                self._siege_effects(s, race, collapse, fog)
+                self._siege_effects(s, race, collapse, fog, handoffs)
             marker_frames = DEFEAT_X_FRAMES if siege else CAPTURE_FLASH
             for mark in race.capture_marks:
                 capture_flash(s, mark, race.tick - mark.tick, race.teams,

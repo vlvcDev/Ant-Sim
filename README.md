@@ -293,6 +293,11 @@ Use `--cave-depth` to preview hard-edged wall shadows and narrow rock
 highlights. Ant contact shadows show only in close-ups. This is visual only
 and off by default.
 
+Use `--fort-handoff` to preview the stolen-fort color wipe instead of the
+capture ripple. The new owner's color sweeps around the ring and briefly
+colors the inside of the fort. Neutral camps claimed for the first time keep
+the usual ripple. This changes only the visuals and is off by default.
+
 Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is
 visual only and off by default, including for automated renders.
