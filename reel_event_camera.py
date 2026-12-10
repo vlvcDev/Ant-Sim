@@ -1,4 +1,4 @@
-"""Pick a few readable close-ups without changing a match's state."""
+"""Edit a few readable close-ups from a completed match."""
 
 from dataclasses import dataclass
 from math import hypot
@@ -10,6 +10,7 @@ MAX_SHOTS = 2
 SHOT_DURATION = 9*FPS//2
 RAMP_IN = 2*FPS//5
 RAMP_OUT = 4*FPS//5
+LEAD = 3*FPS//4
 CAVE_RELEASE = 5*FPS//2
 
 
@@ -26,13 +27,15 @@ class Closeup:
     zoom: float
     priority: int
     intensity: int = 0
+    beat: int | None = None
+    payoff: int | None = None
 
     def zoom_at(self, tick):
         age = tick-self.tick
         if not 0 <= age < self.duration:
             return None
         if age < RAMP_IN:
-            amount = .15 + .85*smoothstep(age/RAMP_IN)
+            amount = smoothstep(age/RAMP_IN)
         elif age >= self.duration-RAMP_OUT:
             amount = 1-smoothstep((age-self.duration+RAMP_OUT)/(RAMP_OUT-1))
         else:
@@ -49,44 +52,65 @@ def follow_center(previous, target):
 
 
 def event_closeups(match):
-    """Spend the two-shot budget on the cave-in, Hero arrival, or a Last Stand."""
+    """Use actual outcomes to frame the setup, action and aftermath."""
     candidates = []
 
-    def add(kind, tick, site, zoom, priority, intensity=0):
-        # Keep the full hold, including the pullback, before the winner reveal.
-        if tick+SHOT_DURATION <= match.tick:
-            candidates.append(Closeup(kind, tick, match.forts[site].center,
-                                      SHOT_DURATION, zoom, priority, intensity))
+    def add(kind, start, center, duration, zoom, priority, intensity=0,
+            *, beat=None, payoff=None):
+        if start+duration <= match.tick:
+            candidates.append(Closeup(kind, start, center, duration, zoom,
+                                      priority, intensity, beat, payoff))
+
+    def at_site(kind, tick, site, zoom, priority, intensity=0, *, payoff=None):
+        start = max(1, tick-LEAD)
+        # Keep the complete original post-event hold, plus the new anticipation.
+        end = max(tick+SHOT_DURATION, (payoff or tick)+FPS+RAMP_OUT)
+        add(kind, start, match.forts[site].center, end-start, zoom, priority,
+            intensity, beat=tick, payoff=payoff)
 
     collapse = getattr(match, "cave_in", None)
-    if collapse is not None:
-        # Reserve the complete existing cave-in shot; its custom camera stays intact.
-        end = (collapse.fell_at if collapse.fell_at is not None else match.tick)+CAVE_RELEASE
-        candidates.append(Closeup("cave-in", collapse.warned_at, (0, 0),
-                                  end-collapse.warned_at, 1, 3))
+    if collapse is not None and collapse.fell_at is not None:
+        start = max(1, collapse.warned_at-FPS//2)
+        xs, ys = zip(*collapse.cells)
+        center = ((min(xs)+max(xs)+1)/2, (min(ys)+max(ys)+1)/2)
+        end = collapse.fell_at+CAVE_RELEASE+RAMP_OUT
+        add("cave-in", start, center, end-start, 2.7, 3,
+            len(collapse.losses), beat=collapse.warned_at, payoff=collapse.fell_at)
+
     flood = getattr(match, "flash_flood", None)
     if flood and flood.burst_at is not None:
         start = max(1, flood.warned_at-FPS//4)
         duration = min(9*FPS, match.tick-start)
         if duration >= SHOT_DURATION:
-            candidates.append(Closeup("flash-flood", start, flood.lane.center,
-                                      duration, 1.80, 2, 15))
+            add("flash-flood", start, flood.lane.center, duration,
+                1.80, 2, 15, beat=flood.warned_at, payoff=flood.burst_at)
+
     bridge = getattr(match, "living_bridge", None)
     if bridge and bridge.opened_at is not None:
         start = max(bridge.called_at, bridge.opened_at-FPS//2)
         duration = min(6*FPS, match.tick-start)
         if duration >= SHOT_DURATION:
-            candidates.append(Closeup("living-bridge", start, bridge.gap.center,
-                                      duration, 2.65, 1, 12))
+            add("living-bridge", start, bridge.gap.center, duration,
+                2.65, 1, 12, beat=bridge.called_at, payoff=bridge.opened_at)
+
     arrival = getattr(match, "hero_arrival", None)
     if arrival is not None:
         tick, _, site, _, _ = arrival
-        add("hero-rises", tick, site, 2.4, 2)
-    pushed = {(tick, site): count for tick, site, _, count, _ in getattr(match, "stand_waves", ())}
+        defeats = sorted({t for t, _, _ in getattr(match, "hero_defeats", ())
+                          if tick <= t <= tick+4*FPS})
+        at_site("hero-rises", tick, site, 2.35, 2, len(defeats),
+                payoff=defeats[0] if defeats else tick)
+
+    pushed = {(tick, site): (count, cleared)
+              for tick, site, _, count, cleared in getattr(match, "stand_waves", ())}
     for tick, _, site, count in getattr(match, "last_stands", ()):
-        add("last-stand", tick, site, 2.15, 1, pushed.get((tick, site), count))
+        moved, cleared = pushed.get((tick, site), (count, 0))
+        # Extra room around the ring shows where the displaced ants land.
+        at_site("last-stand", tick, site, 1.90, 2 if cleared >= 6 else 1,
+                moved+2*cleared, payoff=tick)
     for rally in match.rallies:
-        add("last-stand", rally.tick, rally.fort, 2.15, 1)
+        add("last-stand", rally.tick, match.forts[rally.fort].center,
+            SHOT_DURATION, 2.15, 1, beat=rally.tick, payoff=rally.tick)
 
     selected, kinds = [], set()
     for shot in sorted(candidates, key=lambda s: (-s.priority, -s.intensity, s.tick)):

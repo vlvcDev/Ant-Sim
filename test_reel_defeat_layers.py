@@ -59,7 +59,7 @@ class DefeatLayerTests(unittest.TestCase):
 
     def test_cave_in_x_is_also_below_a_survivor(self):
         # Isolate the death marker from the separately drawn flying rubble.
-        with patch("reel_art.cave_in_mark"), patch("reel_art.cave_in_view", return_value=None):
+        with patch("reel_art.cave_in_mark"):
             no_mark = self.render_pixel()
             self.match.cave_in = CaveIn(((24, 51),), 60, fell_at=80,
                                         losses=((self.ant.x, self.ant.y, 1, True),))

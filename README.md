@@ -266,7 +266,7 @@ a truce that ends before there is room to show it is not announced late.
 Add `--cave-in-event` to try a cave-in in Ore Siege. From 16 seconds in,
 a narrow tunnel with at least six ants in the collapse zone can crack.
 After two-thirds of a second, falling rock crushes any ants still inside
-and permanently blocks the shortcut. The camera zooms in on the warning and impact; falling rubble and
+and permanently blocks the shortcut. A selected close-up starts before the warning and holds through impact; falling rubble and
 colony-colored fragments show the losses without changing the simulation.
 The event picks by traffic, not the score, and only closes a route if
 all remaining walkable tiles can still reach each other. Forts and ore
@@ -322,10 +322,12 @@ Use `--no-flash-flood` to disable it, or `--flash-flood` to bypass the
 seed roll without bypassing the pond and fight requirements.
 
 Reels use at most two close-ups, with at least three seconds of wide view
-between them. The cave-in keeps its existing shot. A Hero arrival or
-Last Stand gets a four-and-a-half-second shot when it fits; other events
-stay wide. The camera can follow a moving Hero after the arrival, while
-the scoreboard stays fixed. In Ore Siege, workers and warriors keep their
+between them. Once the match has played out, the editor looks for meaningful
+events and starts the shot early enough to see the setup. A Last Stand shot
+stays wide enough for the fort and the displaced ants, and slows briefly at the
+push rather than at the start of the zoom. The Hero can be followed through
+its first knockout and briefly recoils in its close-up sprite. Unselected
+events stay wide and the scoreboard stays fixed. In Ore Siege, workers and warriors keep their
 simple silhouettes in wide shots and switch to segmented, six-legged sprites
 once the camera reaches 1.8× magnification. In close-up, three pairs of short,
 jointed legs attach to the thorax and alternate as the ant walks. Ore markers and the Hero's gold

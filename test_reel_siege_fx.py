@@ -4,6 +4,9 @@ from unittest.mock import patch
 
 import pygame as pg
 
+from reel_art import CELL, FIELD, cave_in_mark, stand_ring
+from reel_cave_in import CaveIn
+from reel_palette import PALETTES
 from reel_hybrid import ORE_FLASH_SPACING, OreSiege, Truce
 from reel_siege_fx import (DEFEAT_BURST_FRAMES, FORT_RIPPLE_FRAMES, ORE_FLASH_FRAMES, SPLAT_FRAMES, TRUCE_PULSE_FRAMES,
                            fort_ripple, ground_splats, ore_flash, recent_transfers,
@@ -11,6 +14,39 @@ from reel_siege_fx import (DEFEAT_BURST_FRAMES, FORT_RIPPLE_FRAMES, ORE_FLASH_FR
 
 
 class SiegeEffectTests(unittest.TestCase):
+    def test_stand_ring_draws_on_floor_but_not_on_wall_or_hiding_fog(self):
+        s = pg.Surface(FIELD.size)
+        cave = [[0]*(FIELD.width//CELL) for _ in range(FIELD.height//CELL)]
+        fort = SimpleNamespace(center=(10.5, 10.5), radius=3)
+        y = int(10.5*CELL)
+        west, east = (int(7.5*CELL), y), (int(13.5*CELL)-1, y)
+        stand_ring(s, fort, cave, 0, (240, 140, 90))
+        self.assertNotEqual(s.get_at(west)[:3], (0,0,0))
+        self.assertNotEqual(s.get_at(east)[:3], (0,0,0))
+        s.fill((0,0,0))
+        cave[10][7] = 1
+        stand_ring(s, fort, cave, 0, (240, 140, 90),
+                   visible=lambda x, y: x != 13)
+        self.assertEqual(s.get_at(west)[:3], (0,0,0))
+        self.assertEqual(s.get_at(east)[:3], (0,0,0))
+        s.fill((0,0,0))
+        stand_ring(s, fort, cave, 18, (240, 140, 90))
+        self.assertEqual(s.get_at(east)[:3], (0,0,0))
+
+    def test_ceiling_shakes_off_staggered_chips_before_the_actual_drop(self):
+        s = pg.Surface(FIELD.size)
+        event = CaveIn(((4, 4), (5, 4), (6, 4)), 100)
+        with patch("reel_art.rock_chunk") as chip:
+            cave_in_mark(s, event, 101, PALETTES["moss"])
+            chip.assert_not_called()
+            cave_in_mark(s, event, 105, PALETTES["moss"])
+            self.assertEqual(chip.call_count, 2)
+            early = chip.call_args_list[0].args[2]
+            chip.reset_mock()
+            cave_in_mark(s, event, 112, PALETTES["moss"])
+            self.assertGreater(chip.call_count, 2)
+            self.assertGreater(chip.call_args_list[0].args[2], early)
+
     def test_splats_fade_and_overlapping_marks_never_stack(self):
         teams = [SimpleNamespace(color=(220, 120, 80))]
         s = pg.Surface((40, 40))

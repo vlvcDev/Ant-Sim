@@ -1,9 +1,9 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pygame as pg
 
-from reel_ant_sprites import (HERO_GOLD, INK, blend, hero_legs, hero_orient, hero_sprite,
+from reel_ant_sprites import (HERO_GOLD, INK, blend, draw_hero_ant, hero_legs, hero_orient, hero_sprite,
                               orient, segmented_sprite, thorax_legs)
 from reel_art import Art, CELL, FIELD, ORE_LIGHT, SIZE
 from reel_cave_in import CaveIn
@@ -32,6 +32,20 @@ class ZoomSpriteTests(unittest.TestCase):
             (art or self.art).cave(self.canvas, match or self.match, **kwargs)
         return [call.args[3] for call in draw.call_args_list]
 
+    def test_hero_plants_and_recoils_only_on_the_impact_pose(self):
+        sprite = pg.Surface((1,1))
+        target = Mock()
+        hero = self.match.ants[0]
+        hero.angle = 0
+        with patch("reel_ant_sprites.hero_sprite", return_value=sprite):
+            draw_hero_ant(target, 100, 100, hero, 100)
+            rest = target.blit.call_args.args[1]
+            draw_hero_ant(target, 100, 100, hero, 100, strike=100)
+            self.assertEqual(target.blit.call_args.args[1], (rest[0]-4, rest[1]))
+            draw_hero_ant(target, 100, 100, hero, 110, strike=100)
+            self.assertEqual(target.blit.call_args.args[1], rest)
+        self.assertEqual(hero.angle, 0)
+
     def test_uses_originals_before_and_after_zoom_and_on_result_screen(self):
         shot = Closeup("last-stand", 100, self.match.centers[0], 135, 2.15, 1)
         for tick in (99, 100, 234, 235):
@@ -43,21 +57,22 @@ class ZoomSpriteTests(unittest.TestCase):
 
     def test_hero_switches_from_diamond_to_ant_and_back_with_other_ants(self):
         self.match.cave_in = CaveIn(((24, 51), (25, 51)), 100)
+        shot = Closeup("cave-in", 100, (25, 51.5), 120, 2.7, 3, payoff=120)
         hero = self.match.ants[0]
         hero.hero_until = 200
         with patch("reel_art.draw_hero_ant") as draw:
             x, y = FIELD.x + int(hero.x*CELL), FIELD.y + int(hero.y*CELL)
             self.match.tick = 99
-            self.assertEqual(self.renders_segmented(), [])
+            self.assertEqual(self.renders_segmented(closeup=shot), [])
             self.assertEqual(self.canvas.get_at((x+9, y))[:3], ORE_LIGHT)
             self.match.tick = 100
-            self.assertEqual(self.renders_segmented(), [])
+            self.assertEqual(self.renders_segmented(closeup=shot), [])
             self.match.tick = 117
-            self.assertEqual(self.renders_segmented(), self.match.ants[1:])
-            self.assertEqual(self.renders_segmented(show_deliveries=False), [])
+            self.assertEqual(self.renders_segmented(closeup=shot), self.match.ants[1:])
+            self.assertEqual(self.renders_segmented(closeup=shot, show_deliveries=False), [])
             self.assertEqual(self.canvas.get_at((x+9, y))[:3], ORE_LIGHT)
             hero.hero_until = 0
-            self.assertEqual(self.renders_segmented(), self.match.ants)
+            self.assertEqual(self.renders_segmented(closeup=shot), self.match.ants)
         self.assertEqual([call.args[3:] for call in draw.call_args_list],
                          [(hero, 117)])
 

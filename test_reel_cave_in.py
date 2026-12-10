@@ -2,7 +2,8 @@ import unittest
 from math import floor
 from types import SimpleNamespace
 
-from reel_art import FIELD, cave_in_bounds, cave_in_view
+from reel_art import Art, FIELD, cave_in_bounds
+from reel_event_camera import event_closeups
 from reel_cave_in import (CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, MIN_TRAFFIC,
                           OPENING, WARNING, busy_span, junctions, safe_to_close)
 from reel_timing import FPS
@@ -104,20 +105,27 @@ class CaveInTests(unittest.TestCase):
     def test_closeup_centers_middle_tunnel_and_keeps_edge_tunnels_in_frame(self):
         for cells in (((1, 20), (2, 21)), ((50, 90), (51, 91)), ((24, 67), (25, 68)),
                       tuple((x, y) for x in range(24, 29) for y in range(67, 70))):
-            event = CaveIn(cells, OPENING)
+            event = CaveIn(cells, OPENING, fell_at=OPENING+WARNING)
             box = cave_in_bounds(event)
-            self.assertIsNone(cave_in_view(event, OPENING-1))
-            start = cave_in_view(event, OPENING)
-            zoom = cave_in_view(event, OPENING+WARNING-1)
+            match = SimpleNamespace(cave_in=event, tick=OPENING+8*FPS, rallies=[])
+            shot, = event_closeups(match)
+            art = Art.__new__(Art)
+            art.camera_shot = None
+
+            def crop(tick):
+                return art._camera_view(SimpleNamespace(tick=tick), shot, True)
+
+            self.assertIsNone(crop(shot.tick-1))
+            self.assertLess(crop(OPENING-1).width, FIELD.width)
+            zoom = crop(OPENING)
             self.assertLessEqual(zoom.width, FIELD.width / 2.6)
-            self.assertLess(zoom.width, start.width)
-            event.fell_at = OPENING+WARNING
             for tick in range(OPENING, event.fell_at+5*FPS//2):
-                view = cave_in_view(event, tick)
+                view = crop(tick)
                 self.assertTrue(FIELD.contains(view))
                 self.assertTrue(view.contains(box))
-            self.assertGreater(cave_in_view(event, event.fell_at+2*FPS).width, zoom.width)
-            self.assertIsNone(cave_in_view(event, event.fell_at+5*FPS//2))
+            self.assertGreater(crop(shot.tick+shot.duration-5).width, zoom.width)
+            self.assertIsNone(crop(shot.tick+shot.duration))
+            self.assertIsNone(art._camera_view(match, None, True))
 
     def test_collapse_stays_off_unless_enabled(self):
         match = OreSiege(41)

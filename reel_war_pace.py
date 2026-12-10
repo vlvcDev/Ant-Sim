@@ -74,7 +74,12 @@ def closeup_slow_windows(shots, collapse, finish_tick):
     """Just the payoff of each chosen close-up, before its camera pulls back."""
     windows = []
     for shot in shots:
-        if shot.kind == "cave-in":
+        if shot.payoff is not None:
+            # Last Stand's push is instantaneous: keep only a short beat around it.
+            span = FPS if shot.kind == "last-stand" else SLOW_LENGTH
+            start = max(shot.tick, shot.payoff-SLOW_RAMP)
+            stop = min(shot.tick+shot.duration-RAMP_OUT, start+span)
+        elif shot.kind == "cave-in":
             if collapse is None or collapse.fell_at is None:
                 continue
             start = max(shot.tick, collapse.fell_at-SLOW_RAMP)

@@ -54,6 +54,15 @@ class WarPaceTests(unittest.TestCase):
         self.assertEqual(ticks[ticks.index(hit)], hit)
         self.assertEqual(ticks[-1], 450)
 
+    def test_last_stand_slowmo_brackets_the_push_not_the_zoom_in(self):
+        shot = Closeup("last-stand", 100, (1, 1), 155, 1.9, 2,
+                       beat=122, payoff=122)
+        (start, stop), = closeup_slow_windows([shot], None, 420)
+        self.assertLess(start, 122)
+        self.assertGreater(stop, 122)
+        self.assertEqual(stop-start, FPS)
+        self.assertGreater(start, shot.tick+12)
+
     def test_probe_preserves_events_and_tunnel_warning_through_dust(self):
         w = SimpleNamespace(tick=120, hit_marks=[], capture_marks=[], taken=[], recruited=[],
                             rallies=[], siege_cues=[], forts=[], tunnel=None)

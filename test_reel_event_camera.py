@@ -50,6 +50,25 @@ class EventCameraTests(unittest.TestCase):
                                      hero_arrival=(900-SHOT_DURATION+1, 0, 0, 3, 16)))
         self.assertEqual([(shot.kind, shot.tick) for shot in shots], [("last-stand", 100)])
 
+    def test_last_stand_prefers_a_real_clear_and_leads_into_the_push(self):
+        shots = event_closeups(match(
+            last_stands=[(100, 0, 0, 20), (420, 1, 1, 8)],
+            stand_waves=[(100, 0, 0, 12, 0), (420, 1, 1, 8, 7)],
+        ))
+        shot, = shots
+        self.assertLess(shot.tick, 420-RAMP_IN)
+        self.assertEqual(shot.payoff, 420)
+        self.assertEqual(shot.zoom_at(420), shot.zoom)
+        self.assertEqual(shot.zoom_at(420+2*FPS), shot.zoom)
+        self.assertLess(shot.zoom, 2.15)
+
+    def test_hero_shot_includes_first_knockout_before_release(self):
+        shot, = event_closeups(match(hero_arrival=(180, 0, 0, 3, 16),
+                                     hero_defeats=[(290, 2, True), (500, 1, True)]))
+        self.assertLess(shot.tick+RAMP_IN, 180)
+        self.assertEqual(shot.payoff, 290)
+        self.assertEqual(shot.zoom_at(290+FPS-1), shot.zoom)
+
     def test_follow_smooths_small_motions_and_caps_large_ones(self):
         self.assertEqual(follow_center((2, 3), (2, 3)), (2, 3))
         self.assertEqual(follow_center((0, 0), (1, 0)), (.16, 0))

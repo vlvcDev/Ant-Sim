@@ -12,7 +12,7 @@ from ant import SoldierAnt, WorkerAnt
 from reel_ant_sprites import RADIUS, draw_hero_ant, draw_segmented_ant, segmented_sprite
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
-from reel_event_camera import follow_center
+from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
@@ -261,31 +261,44 @@ def cave_in_bounds(event):
                    (max(y for _, y in event.cells)-min(y for _, y in event.cells)+1)*CELL)
 
 
-def cave_in_view(event, tick):
-    """Source crop for the collapse shot. The scoreboard is drawn separately."""
-    age = tick-event.warned_at
-    if age < 0:
-        return None
-    after = tick-event.fell_at if event.fell_at is not None else -1
-    if after >= 5*FPS//2:
-        return None
-    if after < 0:
-        zoom = 1.45 + 1.25*min(1, age/max(1, CAVE_WARNING*.65))
-    else:
-        release = min(1, max(0, (after-FPS)/(1.5*FPS)))
-        zoom = 1 + 1.70*(1-release*release*(3-2*release))
-    cx, cy = cave_in_bounds(event).center
-    width, height = (round(n/zoom) for n in FIELD.size)
-    # Keep the target below the fixed top score strip, including in edge tunnels.
-    x, y = cx-width*.50, cy-height*.57
-    if 0 <= after < 9:
-        step = int(after)
-        f = after-step
-        def shake(i, axis):
-            return (9-i)*.45 * (1 if i % axis else -1)
-        x += shake(step, 2)*(1-f) + shake(step+1, 2)*f
-        y += shake(step, 3)*(1-f) + shake(step+1, 3)*f
-    return pg.Rect(round(x), round(y), width, height).clamp(FIELD)
+def cave_shake(payoff, tick):
+    """A short, decaying impact shake; never shake during the warning."""
+    age = tick-payoff
+    if not 0 <= age < 9:
+        return 0, 0
+    step = int(age)
+    f = age-step
+
+    def shake(i, axis):
+        return (9-i)*.45 * (1 if i % axis else -1)
+
+    return tuple(shake(step, axis)*(1-f) + shake(step+1, axis)*f
+                 for axis in (2, 3))
+
+
+def stand_ring(surface, fort, cave, age, team_color, *, visible=None):
+    """One expanding ground ring conformed to the cave floor, behind the ants."""
+    if not 0 <= age < STAND_WAVE_FLASH:
+        return
+    cx, cy = (round(v*CELL) for v in fort.center)
+    progress = age/STAND_WAVE_FLASH
+    # Start at the fort's edge, coincident with the actual displacement.
+    radius = round((fort.radius+(STAND_WAVE_FRINGE+2.2) *
+                    (1-(1-progress)**2))*CELL)
+    color = mix(ORE_LIGHT, team_color, .45)
+    edge = pg.Surface((2*radius+1, 2*radius+1), pg.SRCALPHA)
+    pg.draw.circle(edge, (*color, round(235*(1-smoothstep(progress)))),
+                   (radius, radius), radius, max(1, round(4-3*progress)))
+    x, y = cx-radius, cy-radius
+    bounds = edge.get_rect(topleft=(x, y)).clip(FIELD)
+    if not bounds:
+        return
+    for ty in range(bounds.top//CELL, (bounds.bottom-1)//CELL+1):
+        for tx in range(bounds.left//CELL, (bounds.right-1)//CELL+1):
+            if cave[ty][tx] or (visible is not None and not visible(tx, ty)):
+                continue
+            cell = pg.Rect(tx*CELL, ty*CELL, CELL, CELL).clip(bounds)
+            surface.blit(edge, cell, cell.move(-x, -y))
 
 
 def rock_chunk(surface, x, y, r, light, dark):
@@ -320,10 +333,17 @@ def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_vi
                  for i in range(7)]
         pg.draw.lines(surface, INK, False, crack, 4)
         pg.draw.lines(surface, chalk, False, crack, 2)
-        for i in range(15):
-            x = box.left + (i*11+3) % box.w
-            y = box.top-11 + (age*(1+i % 3)+i*5) % (box.h+11)
-            pg.draw.rect(surface, glow, (x, y, 2+i % 2, 3+i % 3))
+        # A few angular chips break off the ceiling and accelerate downward.
+        # Each has one staggered fall, rather than looping sparkle streaks.
+        for i in range(min(6, len(event.cells)+2)):
+            delay = 2 + i*2
+            t = (age-delay) / max(1, CAVE_WARNING-delay)
+            if not 0 <= t <= 1:
+                continue
+            x = round(box.left + box.w*(i+1)/(min(6, len(event.cells)+2)+1)
+                      + (i%3-1)*4*t)
+            y = round(box.top-12 + (box.h*.80+12)*t*t)
+            rock_chunk(surface, x, y, 2+i%3, glow, palette.shadow)
         return
 
     age = max(0, tick-event.fell_at)
@@ -497,7 +517,8 @@ class Art:
             self.camera_center = shot.center
             self.previous_camera_center = shot.center
             self.camera_tick = None
-        if (shot.kind == "hero-rises" and race.tick-shot.tick >= 2*FPS//3
+        arrival = shot.beat if shot.beat is not None else shot.tick
+        if (shot.kind == "hero-rises" and race.tick-arrival >= FPS//3
                 and race.tick != self.camera_tick):
             if race.hero_exit is not None:
                 target = race.hero_exit[2]
@@ -513,19 +534,19 @@ class Art:
             return tuple(a+(b-a)*f for a,b in zip(self.previous_camera_center, self.camera_center))
         return self.camera_center
 
-    def _camera_view(self, race, collapse, closeup, show_deliveries, motion_tick=None):
-        view = None
-        if show_deliveries:
-            if collapse:
-                event_start = collapse.fell_at if collapse.fell_at is not None else collapse.warned_at
-                view = cave_in_view(collapse, race.tick if motion_tick is None else max(event_start, motion_tick))
-            if view is None and closeup and closeup.kind != "cave-in":
-                zoom = closeup.zoom_at(race.tick if motion_tick is None else max(closeup.tick, motion_tick))
-                if zoom is not None and zoom > 1:
-                    x, y = (coord*CELL for coord in self._closeup_center(race, closeup, motion_tick))
-                    width, height = (round(n/zoom) for n in FIELD.size)
-                    view = pg.Rect(round(x-width*.50), round(y-height*.57), width, height).clamp(FIELD)
-        return view
+    def _camera_view(self, race, closeup, show_deliveries, motion_tick=None):
+        if not show_deliveries or closeup is None:
+            return None
+        tick = race.tick if motion_tick is None else max(closeup.tick, motion_tick)
+        zoom = closeup.zoom_at(tick)
+        if zoom is None or zoom <= 1:
+            return None
+        x, y = (coord*CELL for coord in self._closeup_center(race, closeup, motion_tick))
+        width, height = (round(n/zoom) for n in FIELD.size)
+        dx, dy = (cave_shake(closeup.payoff, tick)
+                  if closeup.kind == "cave-in" and closeup.payoff is not None else (0, 0))
+        return pg.Rect(round(x-width*.50+dx), round(y-height*.57+dy),
+                       width, height).clamp(FIELD)
 
     def _siege_effects(self, s, race, collapse, fog):
         deaths = [(mark.tick, *mark.victim, mark.victim_team) for mark in race.capture_marks]
@@ -556,7 +577,7 @@ class Art:
             self._repaint_terrain(race, tunnel.rock)
             self.tunnel_painted = True
         collapse = getattr(race, "cave_in", None)
-        view = self._camera_view(race, collapse, closeup, show_deliveries, motion_tick)
+        view = self._camera_view(race, closeup, show_deliveries, motion_tick)
         art_tick = race.tick if motion_tick is None else motion_tick
         siege = getattr(race, "ore_siege", False)
         segmented = (siege and view is not None
@@ -632,16 +653,8 @@ class Art:
                 if fog is None or fog.fort_visible(fort, race.tick):
                     fort_mark(s, fort, race.teams, race.tick)
             for tick, index, team, _, _ in getattr(race, "stand_waves", ()):
-                age = race.tick - tick
-                if 0 <= age < STAND_WAVE_FLASH:
-                    fort = race.forts[index]
-                    center = tuple(int(n*CELL) for n in fort.center)
-                    progress = age / STAND_WAVE_FLASH
-                    radius = round((fort.radius+STAND_WAVE_FRINGE+1.3)*CELL *
-                                   (.19 + .81*(1-(1-progress)**2)))
-                    color = mix(ORE_LIGHT, race.teams[team].color, .45)
-                    color = mix(INK, color, 1-progress)
-                    pg.draw.circle(s, color, center, radius, max(1, 4-age//5))
+                stand_ring(s, race.forts[index], race.cave, max(0, art_tick-tick),
+                           race.teams[team].color, visible=terrain_visible)
             for rally in race.rallies:
                 age = race.tick - rally.tick
                 if 0 <= age < RALLY_FLASH:
@@ -755,7 +768,9 @@ class Art:
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
         for x, y, hero in heroes:
             if segmented:
-                draw_hero_ant(s, x, y, hero, race.tick)
+                impacts = getattr(race, "hero_impacts", ())
+                strike = impacts[-1][0] if impacts else None
+                draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike)
             else:
                 for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
                     pg.draw.polygon(s, color, ((x, y-radius), (x+radius, y),

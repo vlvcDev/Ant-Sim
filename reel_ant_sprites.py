@@ -142,8 +142,22 @@ def hero_sprite(color, facing, stride):
     return tile
 
 
-def draw_hero_ant(surface, x, y, ant, tick):
+def hero_recoil(age):
+    """A planted hit pose: a quick kick back, then settle without overshooting."""
+    if not 0 <= age < 9:
+        return 0.
+    return 4.0*(1-age/9)**2
+
+
+def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None):
     facing = round(4*ant.angle/pi) % 8
     stride = (tick//4 + (ant.ready & 1)) % 2
+    if strike is not None:
+        age = max(0, (tick if pose_tick is None else pose_tick)-strike)
+        recoil = hero_recoil(age)
+        if recoil:
+            stride = (strike//4 + (ant.ready & 1)) % 2
+            x -= round(cos(facing*pi/4)*recoil)
+            y -= round(sin(facing*pi/4)*recoil)
     surface.blit(hero_sprite(ant.colony["color"], facing, stride),
                  (x-HERO_RADIUS, y-HERO_RADIUS))
