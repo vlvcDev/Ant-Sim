@@ -24,6 +24,9 @@ CUE_VOICES = {
     "truce-start": ((0, 523, .24, .18, .13, 5), (.07, 659, .24, .18, .16, -4),
                     (.15, 784, .38, .20, .12, 3), (.15, 523, .38, .14, .12, 0)),
     "truce-end": ((0, 740, .10, .15, .30, -100), (.13, 392, .20, .21, .26, -220)),
+    "flood-warning": ((0, 670, .16, .12, .55, 1800), (.19, 915, .20, .12, .35, -290)),
+    "flash-flood": ((0, 115, .56, .29, .73, -125), (0, 325, .31, .19, .68, -810),
+                    (.07, 780, .29, .14, .76, -2330), (.20, 148, .50, .12, .45, -80)),
     "living-bridge": ((0, 575, .18, .16, .60, 10), (.06, 790, .17, .12, .46, 15),
                       (.14, 1020, .26, .16, .23, -30)),
     "camp-taking": ((0, 1060, .07, .18, .42, -1780), (.07, 1450, .08, .15, .33, -550)),
@@ -43,7 +46,7 @@ CUE_VOICES = {
 }
 FEATURED_CUES = frozenset((
     "hero-rises", "hero-falls", "hero-fades", "last-stand", "truce-start", "truce-end",
-    "collapse", "ceiling-crack", "colony-out", "duel", "overtime", "living-bridge",
+    "collapse", "ceiling-crack", "colony-out", "duel", "overtime", "living-bridge", "flash-flood",
 ))
 ORE_CUE_NAMES = {
     "TAKES THE LEAD": "race-lead", "RIVAL CAPTURED": "race-capture", "RAID": "race-raid",
@@ -71,6 +74,11 @@ def battle_sound_cues(match, *, truce_presentation=None):
     cues.update((tick, "defectors") for tick, *_ in getattr(match, "conversions", ()))
     cues.update((tick, "territory-surge" if damage >= 4 else "territory-hit")
                 for damage, (tick, _) in getattr(match, "first_territory_hits", {}).items())
+    flood = getattr(match, "flash_flood", None)
+    if flood:
+        cues.add((flood.warned_at, "flood-warning"))
+        if flood.burst_at is not None:
+            cues.add((flood.burst_at, "flash-flood"))
     bridge = getattr(match, "living_bridge", None)
     if bridge and bridge.opened_at is not None:
         cues.add((bridge.opened_at, "living-bridge"))

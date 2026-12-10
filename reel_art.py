@@ -13,6 +13,7 @@ from reel_ant_sprites import RADIUS, draw_hero_ant, draw_segmented_ant, segmente
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_event_camera import follow_center
+from reel_flood_art import draw_flash_flood
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
@@ -694,6 +695,10 @@ class Art:
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
                     break
                 hero_impact(s, position, max(0, art_tick-tick), race.teams[owner].color)
+        # The crest can visibly wash over a fort decal; ants still draw above it.
+        flood = getattr(race, "flash_flood", None)
+        if flood is not None and show_deliveries:
+            draw_flash_flood(s, flood, art_tick, CELL, race.cave, terrain_visible)
         # All units use simplified silhouettes in wide shots. Draw the Hero
         # above the crowd in both views so it stays recognizable.
         heroes = []

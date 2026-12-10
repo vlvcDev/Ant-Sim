@@ -1,0 +1,61 @@
+from types import SimpleNamespace
+import unittest
+
+from reel_flash_flood import FlashFlood, Spillway, WARNING, flood_step, spillways
+from reel_hybrid import OreSiege
+from reel_pool import PoolSite
+from reel_war import WarAnt
+from reel_war_map import WarMap
+
+
+class FlashFloodTests(unittest.TestCase):
+    def test_pond_water_only_uses_connected_floor(self):
+        cave = [[0]*60 for _ in range(100)]
+        for y in range(100):
+            cave[y][28] = 1
+        world = SimpleNamespace(open=lambda x,y: not cave[int(y)][int(x)])
+        pond = PoolSite(21,38,2,2)
+        lanes = tuple(spillways(world,(pond,)))
+        self.assertTrue(lanes)
+        for lane in lanes:
+            self.assertIn(lane.source,pond.cells)
+            prior = (lane.source,)
+            for row in lane.layers:
+                for x,y in row:
+                    self.assertLess(x,28)
+                    self.assertNotIn((x,y),pond.cells)
+                    self.assertTrue(any(abs(x-a)+abs(y-b)<=2 for a,b in prior))
+                self.assertTrue(set(row).isdisjoint(prior))
+                prior = row
+
+    def test_crest_pushes_both_sides_once_without_damage_or_wall_crossing(self):
+        cave = [[0]*60 for _ in range(100)]
+        for y in range(100):
+            cave[y][28] = 1
+        world = WarMap.__new__(WarMap)
+        world.tiles = cave
+        r = SimpleNamespace(map=world)
+        a = WarAnt(24.5,40.3,{"id":0},False,0.,.1,0)
+        b = WarAnt(24.5,40.7,{"id":1},False,0.,.1,0)
+        r.ants=[a,b]
+        hp = [a.hp,b.hp]
+        lane = Spillway((23,40),(1,0),tuple(((x,40),) for x in range(24,28)))
+        r.flash_flood = FlashFlood(lane,100)
+        for r.tick in range(100,100+WARNING):
+            flood_step(r)
+        self.assertAlmostEqual(a.x,24.5)
+        self.assertFalse(r.flash_flood.crossed)
+        for r.tick in range(100+WARNING,100+r.flash_flood.duration):
+            flood_step(r)
+        self.assertEqual({team for team,_ in r.flash_flood.crossed.values()},{0,1})
+        self.assertGreater(a.x,26)
+        self.assertLess(max(a.x,b.x),28)
+        self.assertEqual([a.hp,b.hp],hp)
+        self.assertEqual(len(r.ants),2)
+        self.assertEqual(cave[40][28],1)
+
+    def test_dry_map_never_triggers(self):
+        match = OreSiege(900)
+        match.configure_flood(())
+        self.assertEqual(match._spillways,())
+        self.assertIsNone(match.flash_flood)

@@ -313,6 +313,11 @@ over a narrow flooded fissure when they can shorten a carrying route.
 The crew stops gathering for ten simulation seconds, the old route stays
 open, and rivals can also cross. The event is experimental and off by default.
 
+Try `--flash-flood` to let a pond spill once into a contested Ore Siege
+passage. A short warning leads into a rolling front that shoves ants on
+either side without damage or changing the cave layout. A dry seed or
+a quiet shore never triggers it. The event is off by default.
+
 Reels use at most two close-ups, with at least three seconds of wide view
 between them. The cave-in keeps its existing shot. A Hero arrival or
 Last Stand gets a four-and-a-half-second shot when it fits; other events

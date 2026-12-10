@@ -219,6 +219,10 @@ class ReelUI:
             tick, label, tint = max(reversed(events), key=lambda event: event[0])
             if war.tick - tick < 60:
                 title, color = label, tint
+        flood = getattr(war, "flash_flood", None)
+        if flood and 0 <= war.tick-flood.warned_at < 78:
+            title = "FLASH FLOOD" if flood.burst_at is not None else "POND OVERFLOW"
+            color = (149, 223, 230)
         if truce_label is not None:
             title, color = truce_label, PAPER
         if war.rallies and war.tick - war.rallies[-1].tick < 50:

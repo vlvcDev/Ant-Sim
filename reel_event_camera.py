@@ -64,6 +64,13 @@ def event_closeups(match):
         end = (collapse.fell_at if collapse.fell_at is not None else match.tick)+CAVE_RELEASE
         candidates.append(Closeup("cave-in", collapse.warned_at, (0, 0),
                                   end-collapse.warned_at, 1, 3))
+    flood = getattr(match, "flash_flood", None)
+    if flood and flood.burst_at is not None:
+        start = max(1, flood.warned_at-FPS//4)
+        duration = min(6*FPS, match.tick-start)
+        if duration >= SHOT_DURATION:
+            candidates.append(Closeup("flash-flood", start, flood.lane.center,
+                                      duration, 2.35, 2, 15))
     bridge = getattr(match, "living_bridge", None)
     if bridge and bridge.opened_at is not None:
         start = max(bridge.called_at, bridge.opened_at-FPS//2)

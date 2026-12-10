@@ -12,6 +12,7 @@ from reel_war_map import BOTTOM, CAMP_CLEAR, FORTRESS_CLEAR, LEFT, RIGHT, TOP, _
 from reel_cave_in import (CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, OPENING, POLL,
                           WARNING, busy_span, junctions, large_roll, spans)
 from reel_layout import HEIGHT, WIDTH
+from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
@@ -127,6 +128,8 @@ class OreSiege(War):
         self.economy_rng = Random(f"ant-arena/ore-siege/v1/{seed}")
         self.food = self._place_veins()
         self.cave_in = None
+        self.flash_flood = None
+        self._spillways = ()
         self.living_bridge = None
         self.bridge_gaps = tuple(bridge_gaps(self.map,self.forts)) if living_bridge else ()
         self._cave_in_spans = spans(self.map, self.forts, self.food) if cave_in_event else ()
@@ -534,7 +537,12 @@ class OreSiege(War):
         self.truce = Truce(self.tick, (a, b), leader, (counts[a], counts[b], counts[leader]))
         self._choose_targets()
 
+    def configure_flood(self, ponds):
+        self._spillways = tuple(spillways(self.map,ponds))
+
     def _breach_step(self):
+        if self._spillways:
+            flood_step(self)
         if self.bridge_gaps:
             bridge_step(self)
         if not (self._cave_in_spans or self._cave_in_junctions) or self.tick < OPENING:
