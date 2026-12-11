@@ -18,7 +18,7 @@ from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
-from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SPAWN_FLASH, War, WarAnt
+from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 MIN_ROLLED_WORKERS = 16
@@ -365,6 +365,8 @@ class OreSiege(War):
         return True
 
     def _resolve_fallen_ants(self, remaining, captors):
+        if self._kernels is not None:
+            self._kernels.invalidate_economy()
         if not self.convert_survivors:
             return self._remove_fallen_ants(remaining, captors)
         counts = {}
@@ -413,6 +415,31 @@ class OreSiege(War):
         for vein in self.food:
             if vein["restocks_at"] is not None and self.tick >= vein["restocks_at"]:
                 vein["value"], vein["restocks_at"] = vein["initial"], None
+        if self._kernels is None or not self._kernels.settle_economy(self, MINE_TICKS):
+            self._mine_workers()
+        if self.tick % WORKER_RESPAWN_TICKS != 0:
+            return
+        if self.fort_workers:
+            # Resolve captures before spawning. Each held fort pays its
+            # worker to whoever owns it on this four-second tick.
+            for i, fort in enumerate(self.forts):
+                if fort.owner is not None:
+                    self._spawn_worker(fort.owner, i, phase=self.economy_rng.random()*2*pi)
+            return
+        # One worker per surviving colony. Owning extra sites doesn't
+        # multiply passive production; capture bonuses are separate.
+        for team in self.leaders():
+            fort = next(i for i, site in enumerate(self.forts) if site.owner == team)
+            self._spawn_worker(team, fort, phase=self.economy_rng.random()*2*pi)
+
+    def _extract_ore(self, ant, vein):
+        vein["value"] -= 1
+        ant.cargo, ant.dig_ticks = True, 0
+        ant.scent_steps, ant.scent_cell = 0, None
+        if not vein["value"]:
+            vein["restocks_at"] = self.tick+VEIN_REST
+
+    def _mine_workers(self):
         workers = [a for a in self.ants if a.worker and (a.cargo or a.site is not None)]
         homes = {}
         owners = tuple((fort.owner, fort.center) for fort in self.forts)
@@ -453,27 +480,9 @@ class OreSiege(War):
                 if vein["value"] and hypot(ant.x-x, ant.y-y) <= .65:
                     ant.dig_ticks += 1
                     if ant.dig_ticks >= MINE_TICKS:
-                        vein["value"] -= 1
-                        ant.cargo, ant.dig_ticks = True, 0
-                        ant.scent_steps, ant.scent_cell = 0, None
-                        if not vein["value"]:
-                            vein["restocks_at"] = self.tick+VEIN_REST
+                        self._extract_ore(ant, vein)
                 else:
                     ant.dig_ticks = 0
-        if self.tick % WORKER_RESPAWN_TICKS != 0:
-            return
-        if self.fort_workers:
-            # Resolve captures before spawning. Each held fort pays its
-            # worker to whoever owns it on this four-second tick.
-            for i, fort in enumerate(self.forts):
-                if fort.owner is not None:
-                    self._spawn_worker(fort.owner, i, phase=self.economy_rng.random()*2*pi)
-            return
-        # One worker per surviving colony. Owning extra sites doesn't
-        # multiply passive production; capture bonuses are separate.
-        for team in self.leaders():
-            fort = next(i for i, site in enumerate(self.forts) if site.owner == team)
-            self._spawn_worker(team, fort, phase=self.economy_rng.random()*2*pi)
 
     def _strike_damage(self, ant):
         if ant.hero_until:
@@ -656,25 +665,37 @@ class OreSiege(War):
 
     def _advance_units(self, duel):
         if (not self._accelerate or self.living_bridge is not None
-                or "_movement" in self.__dict__ or "_fight" in self.__dict__
-                or any(a.garrison is not None or a.opening or a.rally_target is not None for a in self.ants)):
+                or "_movement" in self.__dict__ or "_fight" in self.__dict__):
+            if self._kernels is not None:
+                self._kernels.invalidate_economy()
             return super()._advance_units(duel)
         if self._kernels is None:
             from reel_siege_accel import SiegeKernels
             self._kernels = SiegeKernels(self)
+        if not self._kernels.native_tick and any(
+                a.garrison is not None or a.opening or a.rally_target is not None for a in self.ants):
+            return super()._advance_units(duel)
         strikes = self._kernels.advance(self, duel)
-        self._resolve_strikes(strikes)
+        if strikes is None:
+            return super()._advance_units(duel)
+        if self._kernels.native_tick and "_resolve_strikes" not in self.__dict__:
+            self._kernels.resolve_combat(self, strikes)
+        else:
+            self._resolve_strikes(strikes)
         self._kernels.update_fort_masks()
 
     def _capture_forts(self):
         try:
-            super()._capture_forts()
+            if self._kernels is None or not self._kernels.quiet_captures(self, FPS, SIEGE_WARNING):
+                super()._capture_forts()
         finally:
             if self._kernels is not None:
                 self._kernels.fort_masks = None
 
     def _stand_shockwave(self, index):
         """Send nearby enemies outward along walkable ground, without damage."""
+        if self._kernels is not None:
+            self._kernels.invalidate_economy()
         fort = self.forts[index]
         x, y = fort.center
         pushed = cleared = 0

@@ -1,6 +1,7 @@
 """Strict float64 Ore Siege kernels; Python still owns the match and its RNGs."""
 
-from math import atan2, ceil, cos, pi, sin, sqrt
+from math import atan2, ceil, cos, hypot, pi, sin, sqrt
+from os import environ
 
 import numpy as np
 from numba import njit
@@ -175,8 +176,12 @@ def _scent_read(tiles, grid, x, y, angle):
     total = 0.
     for reach in (1., 1.8, 2.8):
         tx, ty = x+reach*dx, y+reach*dy
-        if _open(tiles, tx, ty) and _clear(tiles, x, y, tx, ty):
-            total += np.float64(grid[int(ty), int(tx)])
+        if _open(tiles, tx, ty):
+            strength = np.float64(grid[int(ty), int(tx)])
+            # A dry sample contributes zero with or without a clear ray.
+            # Test it first; most of the cave has no scent, especially at launch.
+            if strength != 0. and _clear(tiles, x, y, tx, ty):
+                total += strength
     return total
 
 
@@ -417,6 +422,58 @@ def _fort_masks(units, result, count, forts, radii, dead):
     return masks
 
 
+@njit(cache=True, nogil=True)
+def _economy_actions(tiles, units, result, economy, count, dead, forts, veins,
+                     paths, depths, valid, queue, ore, mine_ticks, actions):
+    """Run ordered dig/depletion and find ordered deliveries on post-combat positions."""
+    emitted = 0
+    for i in range(count):
+        if not units[i, WORKER] or dead[i]:
+            continue
+        x, y = result[i, SX], result[i, SY]
+        if units[i, CARGO]:
+            team = int(units[i, TEAM])
+            near = False
+            for j in range(len(forts)):
+                if (forts[j, 2] == team and abs(x-forts[j, 0]) <= 1.25
+                        and abs(y-forts[j, 1]) <= 1.25):
+                    near = True
+                    break
+            if not near:
+                continue
+            home, nearest = -1, WIDTH*HEIGHT+1
+            start = int(y)*WIDTH+int(x)
+            # Identical first-on-tie blocking route selection, not nearest in pixels.
+            for j in range(len(forts)):
+                if forts[j, 2] != team:
+                    continue
+                goal = forts[j, 1]*WIDTH+forts[j, 0]
+                _route(tiles, goal, paths, depths, valid, queue)
+                distance = depths[goal, start] if paths[goal, start] >= 0 else WIDTH*HEIGHT
+                if distance < nearest:
+                    nearest, home = distance, j
+            if _norm(x-forts[home, 0], y-forts[home, 1]) <= 1.25:
+                actions[emitted, 0], actions[emitted, 1], actions[emitted, 2] = i, 3, home
+                emitted += 1
+            continue
+        site = int(result[i, SSITE])
+        if site < 0:
+            continue
+        previous = economy[i, 1] if economy[i, 0] == site else 0
+        progress = 0
+        if ore[site] and _norm(x-veins[site, 0], y-veins[site, 1]) <= .65:
+            progress = previous + 1
+            if progress >= mine_ticks:
+                ore[site] -= 1
+                actions[emitted, 0], actions[emitted, 1], actions[emitted, 2] = i, 2, site
+                emitted += 1
+                continue
+        if progress != previous:
+            actions[emitted, 0], actions[emitted, 1], actions[emitted, 2] = i, 1, progress
+            emitted += 1
+    return emitted
+
+
 class SiegeKernels:
     """Renderer and game objects stay at the Python boundary once per tick."""
 
@@ -439,6 +496,13 @@ class SiegeKernels:
         self.targets = np.empty(len(race.teams), np.int64)
         self.allies = np.empty_like(self.targets)
         self.capacity = 0
+        self.native_tick = (getattr(bridge, "TICK_API", 0) == 1
+                            and environ.get("ANT_SIM_TICK") == "1")
+        self.economy_refs = None
+        self.economy_tick = -1
+
+    def invalidate_economy(self):
+        self.economy_tick = -1
 
     def advance(self, race, duel):
         if self.revision != self.world.revision:
@@ -455,12 +519,21 @@ class SiegeKernels:
             self.scouts = np.empty(self.capacity, np.int64)
             self.hits = np.empty((self.capacity, 3), np.int64)
             self.dead = np.empty(self.capacity, np.bool_)
+            if self.native_tick:
+                self.economy = np.empty((self.capacity, 2), np.int64)
+                self.actions = np.empty((self.capacity, 3), np.int64)
+                self.ore = np.empty(len(self.veins), np.int64)
             words = (self.capacity+63)//64
             self.buckets = np.empty((ROWS, COLS, words), np.uint64)
             self.query_cache = np.empty((QUERY_SLOTS, words), np.uint64)
             self.query_valid = np.empty(QUERY_SLOTS, np.bool_)
             self.team_words = np.empty((len(race.teams), words), np.uint64)
         self.moved_count = count
+        self.economy_tick = -1
+        if self.native_tick:
+            self.economy_refs = ants.copy()
+            if count:
+                self.economy_tick = race.tick
         self.victim_indices = {}
         if not count:
             self.fort_masks = None
@@ -474,7 +547,12 @@ class SiegeKernels:
             self.forts[i, 2] = -1 if fort.owner is None else fort.owner
         for i, vein in enumerate(race.food):
             self.veins[i, 2] = vein["value"]
-        if bridge is not None:
+        if self.native_tick:
+            if not bridge.pack(ants, self.units, WIDTH, self.economy):
+                self.invalidate_economy()
+                self.fort_masks = None
+                return None
+        elif bridge is not None:
             bridge.pack(ants, self.units, WIDTH)
         else:
             rows = []
@@ -522,6 +600,9 @@ class SiegeKernels:
                         site = None if site < 0 else int(site)
                         if site != ant.site:
                             ant.site, ant.dig_ticks = site, 0
+        if self.native_tick:
+            strikes, self.victim_indices = bridge.collect_strikes(ants, self.hits, race.rng.randrange, race.tick)
+            return strikes
         strikes = {}
         hitters = np.flatnonzero(self.hits[:count, 0] >= 0)
         for i in hitters:
@@ -548,3 +629,28 @@ class SiegeKernels:
                 self.result[i, SX] = victim.x
                 self.result[i, SY] = victim.y
         self.fort_masks = _fort_masks(self.units, self.result, count, self.forts, self.radii, self.dead)
+
+    def resolve_combat(self, race, strikes):
+        if not strikes:
+            return
+        from reel_war import Capture, Hit
+        bridge.resolve_combat(race, strikes, Capture, Hit, hypot, cos, sin)
+
+    def quiet_captures(self, race, knockback_hold, warning):
+        return (self.native_tick and self.fort_masks is not None
+                and (race.truce is None or race.truce_ended is not None)
+                and "_siege_occupants" not in race.__dict__
+                and bridge.quiet_sieges(race.forts, self.fort_masks, knockback_hold, warning))
+
+    def settle_economy(self, race, mine_ticks):
+        if (self.economy_tick != race.tick or race.living_bridge is not None
+                or "_home" in race.__dict__ or len(race.food) != len(self.veins)):
+            return False
+        self.economy_tick = -1
+        for i, vein in enumerate(race.food):
+            self.ore[i] = vein["value"]
+        count = _economy_actions(self.tiles, self.units, self.result, self.economy, self.moved_count,
+                                 self.dead, self.forts, self.veins, self.paths, self.depths, self.valid,
+                                 self.queue, self.ore, mine_ticks, self.actions)
+        bridge.apply_economy(race, self.economy_refs, self.actions, count)
+        return True

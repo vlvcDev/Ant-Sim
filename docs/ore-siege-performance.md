@@ -114,3 +114,60 @@ each call to `SiegeKernels.advance` and
 measurement of the entire `war_match_length` call in each repetition,
 then take the median of those remainders. The two methods are serial
 and non-nested. That measurement includes no drawing or encoding.
+
+## Follow-up: native match bookkeeping
+
+The next pass keeps the Python reference and adds a second opt-in layer:
+`ANT_SIM_ACCEL=1 ANT_SIM_TICK=1`. Rebuild the optional Cython bridge
+for this layer; without the matching bridge the flag falls back to the
+existing accelerated path.
+
+- Ordered strike collection and simultaneous damage/knockback are handled
+  by the compiled bridge, still using the same Python combat/healing RNGs.
+- Worker mining, sequential depletion, and delivery decisions are evaluated
+  in the numeric kernel. Ordered deliveries and ore extractions are committed
+  through the same Python event/spawn handlers. A fort transfer or a Last
+  Stand shockwave invalidates the numeric snapshot and uses the reference
+  worker loop for that tick.
+- Quiet siege progress is compiled. Warnings, saves, ownership transfers,
+  and active truces still run the reference path. No event is emitted by
+  both paths.
+- Scent samples with a value of zero skip the visibility test, which cannot
+  change their contribution.
+
+Ten warm samples per checkout, alternated in batches on one CPU, compared
+to the previous spatial-kernel checkpoint:
+
+| Seed | Prior optimized | Native tick | Less time |
+| --- | ---: | ---: | ---: |
+| 1820 | 0.445 s | 0.369 s | 17% |
+| 1830 | 0.549 s | 0.412 s | 25% |
+| 1952 | 0.573 s | 0.480 s | 16% |
+| 901 | 0.996 s | 0.833 s | 16% |
+
+For seed 1820 the experimental layer processed the economy on 1,513 of
+1,532 ticks and the quiet siege step on 1,497. This confirms the fast
+path was actually exercised. All four original match/cue fingerprints
+matched again. In a fresh Glacier encode, all 2,160 frames supplied to
+FFmpeg, the WAV, and the resulting MP4 were byte-identical to the original
+comparison (`87099e271779226e46ec0df104029b0a2a3386fd81eec75a03659b089587807e`
+for the MP4).
+
+```sh
+CC=gcc python build_siege_bridge.py build_ext --inplace
+ANT_SIM_ACCEL=1 ANT_SIM_TICK=1 python benchmark_ore_siege.py \
+  --seeds 1820 1830 1952 901 --repeat 3 --check-state
+```
+
+Fresh original-versus-latest runs on the same respective pinned cores
+(three warmed matches per side) were **9.540 → 0.335 s (28.5×)** on
+Amethyst and **32.276 → 0.920 s (35.1×)** on the long battle. The
+Amethyst time outside the two previously profiled movement/mask methods
+fell to about **0.160 CPU-seconds** in a separate instrumented run.
+The earlier 0.223 s conditional boundary no longer applies to the
+current architecture, but the actual match still exceeds its ~0.19 s
+50× budget. No absolute floor was established.
+
+These measurements are for the cloud CPU, not for a Raspberry Pi.
+The same reference checkpoints still guard gameplay and visual parity.
+The 50× target remains open.
