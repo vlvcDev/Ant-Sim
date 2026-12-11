@@ -171,3 +171,59 @@ current architecture, but the actual match still exceeds its ~0.19 s
 These measurements are for the cloud CPU, not for a Raspberry Pi.
 The same reference checkpoints still guard gameplay and visual parity.
 The 50× target remains open.
+
+## Follow-up: authoritative ant storage
+
+The optional state layer gives each spawned worker or warrior a stable
+native slot. Poses, target inputs, and digging progress stay in those
+rows across ticks. Python's actor objects view those same values, so
+event and rendering code can still read and update them. Rows are not
+reused while an old actor might still be referenced by a flood or hero
+record. Iteration order still comes from the original live ant list,
+not from slot numbers.
+
+Numbers computed during movement are published while the combat grid
+is built. There is no longer a separate per-ant Python packing or pose
+assignment loop on this path. Combat retains frozen contact positions
+and ordered RNG calls. A conservative stencil omits impossible siege
+and delivery sites, and the exact checks still run at the boundaries.
+No renderer or encoder settings were changed.
+
+Enable all three previews after rebuilding the Cython bridge:
+
+```sh
+CC=gcc python build_siege_bridge.py build_ext --inplace
+ANT_SIM_ACCEL=1 ANT_SIM_TICK=1 ANT_SIM_STATE=1 python benchmark_ore_siege.py \
+  --seeds 1820 1830 1952 901 --repeat 3 --check-state
+```
+
+If this bridge is unavailable, the previous engine remains usable.
+The default path remains unchanged. The parity checker snapshots the
+same reference fields and order from either actor representation.
+
+Ten warmed headless matches per checkout, alternated in batches on
+the same pinned cloud core, measured the following:
+
+| Seed | Prior native tick | Authoritative storage |
+| --- | ---: | ---: |
+| 1820 | 0.370 s | 0.308 s |
+| 1830 | 0.414 s | 0.319 s |
+| 1952 | 0.431 s | 0.344 s |
+| 901 | 0.794 s | 0.614 s |
+
+Direct original-versus-current runs on the same respective cores:
+
+- Amethyst (1820): 9.946 s original median vs 0.259 s current median, **38.4×**.
+- Long battle (901): 29.984 s original median vs 0.581 s current median,
+  **51.6×** in the first series. A repeat with one warmed original sample
+  (29.467 s) and five warmed optimized samples (0.613 s median) gave
+  **48.1×**. This crosses 50× in one benchmark series, not consistently
+  and not on all maps. Setup is included; first-use compilation and
+  video export are not part of these warmed simulation times.
+
+All four main seed state and cue hashes matched. The Glacier export
+matched all 2,160 source frames, source audio, and the encoded MP4
+byte for byte against the original. Its MP4 SHA-256 was
+`87099e271779226e46ec0df104029b0a2a3386fd81eec75a03659b089587807e`.
+235 default tests and 57 accelerator-enabled tests passed. None of
+these measurements establish a global performance floor.

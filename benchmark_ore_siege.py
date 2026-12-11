@@ -42,6 +42,9 @@ def canonical(value):
         return tuple(sorted(map(canonical, value), key=lambda x: marshal.dumps(x, 2)))
     if hasattr(value, "dtype") and hasattr(value, "tobytes"):
         return value.dtype.str, value.shape, value.tobytes()
+    if hasattr(value, "reel_state_snapshot"):
+        name, state = value.reel_state_snapshot()
+        return name, canonical(state)
     if hasattr(value, "__dict__"):
         return type(value).__name__, canonical(vars(value))
     return value

@@ -139,6 +139,10 @@ class OreSiege(War):
         self.teams = siege_names(seed, self.teams)
         # Reuse the cave and neutral camps, but open with no free warriors.
         self.ants.clear()
+        self._native_state = None
+        if self._accelerate and environ.get("ANT_SIM_TICK") == "1" and environ.get("ANT_SIM_STATE") == "1":
+            from reel_siege_accel import make_native_state
+            self._native_state = make_native_state()
         self.economy_rng = Random(f"ant-arena/ore-siege/v1/{seed}")
         self.food = self._place_veins()
         self.cave_in = None
@@ -215,9 +219,13 @@ class OreSiege(War):
         x, y = vein["position"]
         return x+.5, y+.5
 
+    def _keep_ant(self, ant):
+        state = self._native_state
+        self.ants.append(state.add(ant) if state is not None else ant)
+
     def _spawn_worker(self, team, fort, *, phase, radius=1.2):
         x, y = self.forts[fort].center
-        self.ants.append(Forager(x+radius*cos(phase), y+radius*sin(phase), self.nests[team],
+        self._keep_ant(Forager(x+radius*cos(phase), y+radius*sin(phase), self.nests[team],
                                 False, phase, self.economy_rng.uniform(.135, .18) * self.movement_scale,
                                 0,
                                 hp=3))

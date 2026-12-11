@@ -1,5 +1,6 @@
 """Ant Arena's seeded, resource-free Last Colony Standing mode."""
 
+from abc import ABCMeta
 from collections import Counter, deque
 from dataclasses import dataclass, field
 from math import cos, hypot, pi, sin
@@ -59,7 +60,7 @@ def _large_formation(raiders):
 
 
 @dataclass(eq=False)
-class WarAnt:
+class WarAnt(metaclass=ABCMeta):
     x: float
     y: float
     colony: dict
@@ -499,13 +500,16 @@ class War:
         for j in range(REINFORCEMENTS):
             self._spawn(index, guard=j < 2)
 
+    def _keep_ant(self, ant):
+        self.ants.append(ant)
+
     def _spawn(self, index, *, guard, rally_target=None, angle=None):
         fort = self.forts[index]
         x, y = fort.center
         if angle is None:
             angle = self.rng.random() * 2*pi
         radius = 1.35 if guard else fort.radius * .72
-        self.ants.append(WarAnt(x + radius*cos(angle), y + radius*sin(angle),
+        self._keep_ant(WarAnt(x + radius*cos(angle), y + radius*sin(angle),
                                 self.nests[fort.owner], guard, angle,
                                 self.rng.uniform(.14, .215) * self.movement_scale, self.tick + 10,
                                 garrison=index if guard else None, rally_target=rally_target))

@@ -34,7 +34,7 @@ class NativeTickTests(unittest.TestCase):
         queue = np.empty(cells, dtype=np.int16)
         ore = np.array([1], dtype=np.int64)
         moves = np.empty((3, 3), dtype=np.int64)
-        count = _economy_actions(tiles, units, poses, work, 3, dead, forts,
+        count = _economy_actions(tiles, units, np.arange(len(units), dtype=np.int64), poses, work, 3, dead, forts,
                                  np.array([[21.5, 40.5, 1.]]), parent, dist, valid,
                                  queue, ore, 30, moves)
         self.assertEqual(count, 3)

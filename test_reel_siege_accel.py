@@ -43,11 +43,13 @@ class SiegeAccelerationTests(unittest.TestCase):
                 np.testing.assert_array_equal(cache[key], expected)
 
     def test_accelerated_moves_match_public_reference(self):
-        before = OreSiege(1820, hero_event=True, cave_in_event=True)
-        after = OreSiege(1820, hero_event=True, cave_in_event=True)
-        before._accelerate = False
-        after._accelerate = True
+        # Construct both matches with no bridge as well as stepping them
+        # without it, even when the test process opts into native state.
         with patch("reel_siege_accel.bridge", None):
+            before = OreSiege(1820, hero_event=True, cave_in_event=True)
+            after = OreSiege(1820, hero_event=True, cave_in_event=True)
+            before._accelerate = False
+            after._accelerate = True
             for tick in range(245):
                 before.step()
                 after.step()
