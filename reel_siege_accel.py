@@ -129,6 +129,61 @@ def _fill_route(tiles, goal, path, depth, queue):
                     queue[count] = there
                     count += 1
                     path[there], depth[there] = here, depth[here]+1
+    return count
+
+
+class _IndexedRoute:
+    def __init__(self, path, depth, cells):
+        self.path = path
+        self.depth = depth
+        self.cells = cells
+
+    def distance(self, start):
+        sx, sy = start
+        if not _grid_cell(sx, sy):
+            return float("inf")
+        pos = int(sy)*WIDTH + int(sx)
+        return int(self.depth[pos]) if self.path[pos] >= 0 else float("inf")
+
+    def as_dicts(self):
+        # The queue is in the original breadth-first insertion order.
+        parent, distance = {}, {}
+        for pos in self.cells.tolist():
+            prev = int(self.path[pos])
+            cell = pos % WIDTH, pos // WIDTH
+            parent[cell] = prev % WIDTH, prev // WIDTH
+            distance[cell] = int(self.depth[pos])
+        return parent, distance
+
+
+def _grid_cell(x, y):
+    return (0 <= x < WIDTH and 0 <= y < HEIGHT and
+            int(x) == x and int(y) == y)
+
+
+class SetupRouteIndex:
+    """Compact distance fields for Python-side cave setup and event planning."""
+    def __init__(self, world):
+        self.world = world
+        self.revision = None
+        self.fields = {}
+        self.queue = np.empty(WIDTH*HEIGHT, np.int16)
+
+    def for_goal(self, goal):
+        gx, gy = goal
+        if not _grid_cell(gx, gy):
+            return None
+        if self.revision != self.world.revision:
+            self.fields.clear()
+            self.tiles = np.array(self.world.tiles, dtype=np.uint8)
+            self.revision = self.world.revision
+        field = self.fields.get(goal)
+        if field is None:
+            path = np.empty(WIDTH*HEIGHT, np.int16)
+            depth = np.empty_like(path)
+            count = _fill_route(self.tiles, int(gy)*WIDTH + int(gx), path, depth, self.queue)
+            field = self.fields[goal] = _IndexedRoute(path, depth, self.queue[:count].copy())
+        return field
 
 
 @njit(inline="always")

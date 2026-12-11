@@ -7,8 +7,9 @@ import numpy as np
 
 from benchmark_ore_siege import canonical
 from reel_hybrid import Forager, OreSiege
-from reel_siege_accel import X, bridge, make_native_state
+from reel_siege_accel import X, SetupRouteIndex, bridge, make_native_state
 from reel_war import WarAnt
+from reel_war_map import WarMap
 
 
 @unittest.skipUnless(getattr(bridge, "STATE_API", 0) == 2, "optional native actor store")
@@ -41,6 +42,36 @@ class NativeStoreTests(unittest.TestCase):
         self.assertTrue(store.order([ant], order))
         ant.garrison = 0
         self.assertFalse(store.order([ant], order))
+
+    @unittest.skipUnless(hasattr(bridge.NativeState, "warrior_population") if bridge else False,
+                         "rebuild optional bridge for native population counts")
+    def test_population_reads_live_order_and_follows_conversion(self):
+        store = make_native_state()
+        worker = Forager(14.2, 35.8, {"id": 0}, False, 0.0, .2, 0)
+        legacy = WarAnt(14.2, 35.8, {"id": 1}, False, 1.0, .2, 0)
+        ant = store.add(legacy)
+        self.assertEqual(store.warrior_population([store.add(worker), ant]), (0,1,0,0))
+        ant.colony = {"id": 2}
+        self.assertEqual(store.warrior_population([ant]), (0,0,1,0))
+        self.assertEqual(store.warrior_population([]), (0,0,0,0))
+        self.assertIsNone(store.warrior_population([legacy]))
+
+    def test_route_index_preserves_ties_and_invalidates_after_terrain_changes(self):
+        reference, indexed = WarMap(1820), WarMap(1820)
+        indexed.route_index = SetupRouteIndex(indexed)
+        late_goal = reference.camp_centers[0]
+        tile = reference.starts[0]
+        for change in (None, "close_tunnel", "open_tunnel"):
+            for world in (reference, indexed):
+                if change is not None:
+                    getattr(world, change)([tile])
+            self.assertEqual(indexed.path_length(tile, late_goal),
+                             reference.path_length(tile, late_goal))
+            self.assertEqual(list(indexed._routes_to(late_goal).items()),
+                             list(reference._routes_to(late_goal).items()))
+            self.assertEqual(indexed.distances, reference.distances)
+            self.assertEqual(indexed.path(reference.starts[1], late_goal),
+                             reference.path(reference.starts[1], late_goal))
 
     def test_native_and_previous_ticks_keep_the_same_actor_records(self):
         with patch.dict(environ, {"ANT_SIM_ACCEL":"1", "ANT_SIM_TICK":"1", "ANT_SIM_STATE":"0"}):

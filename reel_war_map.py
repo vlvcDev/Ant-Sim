@@ -65,6 +65,7 @@ class WarMap:
         self.revision = 0
         self.routes = {}
         self.distances = {}
+        self.route_index = None
         anchor_sets = (_fortress_anchors(rng, fortress_layout), _camp_anchors(rng))
         tries = 0
         while True:
@@ -190,6 +191,10 @@ class WarMap:
         return x, y
 
     def _routes_to(self, goal):
+        if goal not in self.routes and self.route_index is not None:
+            route = self.route_index.for_goal(goal)
+            if route is not None:
+                self.routes[goal], self.distances[goal] = route.as_dicts()
         if goal not in self.routes:
             next_cell = {goal: goal}
             distance = {goal: 0}
@@ -233,6 +238,10 @@ class WarMap:
         return tuple(route)
 
     def path_length(self, start, goal):
+        if self.route_index is not None:
+            route = self.route_index.for_goal(goal)
+            if route is not None:
+                return route.distance(start)
         if goal not in self.routes:
             self._routes_to(goal)
         return self.distances[goal].get(start, INFINITY)

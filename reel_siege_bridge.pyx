@@ -431,6 +431,25 @@ cdef class NativeState:
             setattr(ant, name, value)
         return ant
 
+    def warrior_population(self, list ants):
+        cdef Py_ssize_t i
+        cdef NativeAnt ant
+        cdef int team
+        cdef int counts[4]
+        counts[0] = counts[1] = counts[2] = counts[3] = 0
+        for i in range(len(ants)):
+            if type(ants[i]) is not NativeAnt:
+                return None
+            ant = <NativeAnt>ants[i]
+            if ant.store is not self:
+                return None
+            if not self.unit_view[ant.slot,<int>WORKER]:
+                team = <int>self.unit_view[ant.slot,<int>TEAM]
+                if not 0 <= team < 4:
+                    return None
+                counts[team] += 1
+        return counts[0], counts[1], counts[2], counts[3]
+
     def order(self, list ants, int64_t[::1] indices):
         cdef Py_ssize_t i
         cdef NativeAnt ant

@@ -141,8 +141,10 @@ class OreSiege(War):
         self.ants.clear()
         self._native_state = None
         if self._accelerate and environ.get("ANT_SIM_TICK") == "1" and environ.get("ANT_SIM_STATE") == "1":
-            from reel_siege_accel import make_native_state
+            from reel_siege_accel import make_native_state, SetupRouteIndex
             self._native_state = make_native_state()
+            if self._native_state is not None:
+                self.map.route_index = SetupRouteIndex(self.map)
         self.economy_rng = Random(f"ant-arena/ore-siege/v1/{seed}")
         self.food = self._place_veins()
         self.cave_in = None
@@ -509,6 +511,14 @@ class OreSiege(War):
             self.hero_defeats.append((self.tick, victim.colony["id"], not victim.worker))
             self.hero_impacts.append((self.tick, attacker.colony["id"], (victim.x, victim.y)))
 
+    def _warrior_population(self):
+        count = getattr(self._native_state, "warrior_population", None)
+        if count is not None:
+            result = count(self.ants)
+            if result is not None:
+                return result
+        return Counter(a.colony["id"] for a in self.ants if not a.worker)
+
     def _maybe_spawn_hero(self):
         if not self.hero_event or self.hero_arrival is not None or self.tick < HERO_OPENING_DELAY:
             return
@@ -517,7 +527,7 @@ class OreSiege(War):
                       and f.siege.ticks >= RALLY_HOLD and self.fort_count(f.owner) == 1]
         if not contenders:
             return
-        counts = Counter(a.colony["id"] for a in self.ants if not a.worker)
+        counts = self._warrior_population()
         eligible = [(i, f) for i, f in contenders
                     if counts[f.siege.owner] >= max(HERO_RIVAL_MIN, 2*counts[f.owner])]
         if not eligible:
@@ -592,7 +602,7 @@ class OreSiege(War):
         live = self.leaders()
         if len(live) < 3:
             return
-        counts = Counter(a.colony["id"] for a in self.ants if not a.worker)
+        counts = self._warrior_population()
         ranked = sorted(live, key=lambda team: (-counts[team], team))
         leader = ranked[0]
         smaller = [team for team in ranked[1:] if 3 <= counts[team] and 2*counts[team] <= counts[leader]]

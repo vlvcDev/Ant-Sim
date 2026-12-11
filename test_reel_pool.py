@@ -9,11 +9,21 @@ import pygame as pg
 from reel_palette import PALETTES
 from render_reel import render
 from reel_pool import (MAX_RIPPLES, POOL_TILE_TARGET, MineralPool, PoolSite,
-                       basin_cells, choose_pool, choose_random_pools, dry_bank,
+                       _traffic_interest, basin_cells, choose_pool, choose_random_pools, dry_bank,
                        expand_basin, roll_pool_sizes, wide_pool)
 
 
 class PoolTests(unittest.TestCase):
+    def test_traffic_box_sums_match_direct_counts_at_both_edges(self):
+        cave = [[0]*12 for _ in range(21)]
+        traffic = {(-2, -2): 64, (0, 0): 4, (11, 20): 9, (13, 22): 7,
+                   (2, 16): 2, (7, 11): 33, (99, 20): 71}
+        actual = _traffic_interest(cave, traffic)
+        for y, row in enumerate(actual):
+            for x, value in enumerate(row):
+                self.assertEqual(value, sum(traffic.get((x+dx,y+dy), 0)
+                                            for dx in range(-2, 3) for dy in range(-2, 3)))
+
     def test_default_renderer_rolls_pools_only_for_ore_siege_and_can_skip_or_override(self):
         sample = PoolSite(4, 20, 3, 3)
         for mode, options, rolls, size in (

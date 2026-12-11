@@ -227,3 +227,43 @@ byte for byte against the original. Its MP4 SHA-256 was
 `87099e271779226e46ec0df104029b0a2a3386fd81eec75a03659b089587807e`.
 235 default tests and 57 accelerator-enabled tests passed. None of
 these measurements establish a global performance floor.
+
+## Follow-up: cave setup and event population counts
+
+A warmed Amethyst profile put repeated Python route searches and the
+per-tile pond traffic sum among the largest costs outside the update
+loop. The native-state preview now uses compact breadth-first distance
+fields for the map-planning calls. The original neighbor and tie order
+is unchanged; the map's existing terrain revision invalidates fields.
+Parent dictionaries are materialized only when an operation needs them.
+For the seeded random ponds, one exact integer 5×5 traffic sum per tile
+is reused for each pond, keeping the original component traversal and
+placement ties. Hero and truce checks count currently live warriors
+directly in the optional native store. The reference route and count
+paths remain available without the native preview.
+
+Eight warmed matches per checkout per seed, alternating batches on
+cloud CPU 6 (previous commit `7d448e7` vs. this pass):
+
+| Seed | Prior native state | This pass | Runtime reduction |
+| --- | ---: | ---: | ---: |
+| 1820 (Amethyst) | 0.266 s | 0.213 s | 20% |
+| 1830 | 0.354 s | 0.239 s | 32% |
+| 1952 (Glacier) | 0.327 s | 0.283 s | 13% |
+| 901 (long battle) | 0.623 s | 0.532 s | 15% |
+
+No matches, maps or paths were cached across runs. Each warmed
+measurement includes map setup and pool placement, but excludes
+imports, JIT compilation and video export. The earlier Glacier reel
+remains a valid comparison: all 2,160 source frames, audio and the
+encoded MP4 matched the original byte for byte again. 238 default
+tests and 69 focused tests with acceleration enabled passed.
+
+A separate direct comparison on the same pinned core against the original
+engine (`75b0ea8`) used two original and eight updated warmed runs per seed:
+- Amethyst (1820): 9.993 s → 0.241 s, **41.4×**.
+- Long battle (901): 31.410 s → 0.537 s, **58.5×**.
+
+The four full state/RNG/cue fingerprints matched over 8,038 simulation
+ticks. The benchmark shows workload-dependent gains, not a global floor
+or a repeatable 50× on all maps.

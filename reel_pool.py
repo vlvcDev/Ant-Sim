@@ -132,7 +132,30 @@ def available_floor(cave, forts, food):
             if allowed_water(cave,x,y,forts,food)}
 
 
-def wide_pool(cave, forts, food, traffic, limit, *, floor=None, require_fit=False):
+def _traffic_interest(cave, traffic):
+    """Exact 5×5 traffic totals, reused across every pond in this cave."""
+    h, w = len(cave), len(cave[0])
+    padded = [[0]*(w+5) for _ in range(h+5)]
+    for (x, y), value in traffic.items():
+        if -2 <= x < w+2 and -2 <= y < h+2:
+            padded[y+2][x+2] = value
+    # Write the box sums in two passes. Traffic consists of integer counts.
+    horizontal = []
+    for row in padded:
+        total = sum(row[:5])
+        line = [total]
+        for x in range(1, w):
+            total += row[x+4] - row[x-1]
+            line.append(total)
+        horizontal.append(line)
+    totals = [list(map(sum, zip(*horizontal[:5])))]
+    for y in range(1, h):
+        totals.append([v+a-b for v, a, b in zip(totals[-1], horizontal[y+4], horizontal[y-1])])
+    return totals
+
+
+def wide_pool(cave, forts, food, traffic, limit, *, floor=None, require_fit=False,
+              interest_grid=None):
     """Pick a connected chamber, preferring one that fits the whole pond."""
     free = available_floor(cave,forts,food) if floor is None else set(floor)
     regions = []
@@ -156,6 +179,8 @@ def wide_pool(cave, forts, food, traffic, limit, *, floor=None, require_fit=Fals
                                            sum(traffic.get(p,0) for p in cells)))
     def interest(p):
         x,y = p
+        if interest_grid is not None:
+            return interest_grid[y][x]
         return sum(traffic.get((x+dx,y+dy),0) for dx in range(-2,3) for dy in range(-2,3))
     x,y = max(region,key=interest)
     return expand_basin(cave,PoolSite(x,y,1,1),forts,food,limit,floor=set(region))
@@ -174,8 +199,13 @@ def choose_random_pools(cave, forts, food, traffic, seed):
         return ()
     floor = available_floor(cave,forts,food)
     pools = []
+    # Retain the direct summation for callers using non-integer weights.
+    grid = (_traffic_interest(cave, traffic)
+            if floor and all(type(x) is int and type(y) is int and type(value) is int
+                             for (x,y), value in traffic.items()) else None)
     for limit in sorted(sizes,reverse=True):
-        site = wide_pool(cave,forts,food,traffic,limit,floor=floor,require_fit=True)
+        site = wide_pool(cave,forts,food,traffic,limit,floor=floor,require_fit=True,
+                         interest_grid=grid)
         if site is None:
             continue
         pools.append(site)
