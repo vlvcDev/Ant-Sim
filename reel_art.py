@@ -15,6 +15,7 @@ from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
 from reel_cave_depth import paint_contacts, paint_depth_tile
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
+from reel_fort_art import draw_carved_site
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
@@ -172,7 +173,7 @@ def heal_spark(surface, ant, heal_age):
     pg.draw.line(surface, mint, (cx, cy-2), (cx, cy+2), 2)
 
 
-def fort_mark(surface, fort, teams, tick, *, capture_style=False, lock_age=None):
+def fort_mark(surface, fort, teams, tick, *, capture_style=False, lock_age=None, carved_palette=None):
     cx, cy = (int(n*CELL) for n in fort.center)
     radius = round(fort.radius*CELL)
     circle = pg.Rect(cx-radius, cy-radius, radius*2, radius*2)
@@ -187,7 +188,16 @@ def fort_mark(surface, fort, teams, tick, *, capture_style=False, lock_age=None)
         capture_lock(surface, circle, color, RIM, lock_age)
     else:
         pg.draw.circle(surface, mix(RIM, color, .65), (cx, cy), radius, 2)
-    if fort.owner is None:
+    if carved_palette is not None:
+        claimant = fort.siege.owner if not fort.siege.contested else None
+        progress = fort.siege.ticks / fort.hold if claimant is not None else 0
+        band_color = color if fort.owner is not None else mix(carved_palette.rock, neutral, .55)
+        draw_carved_site(surface, (cx, cy), fort.home, carved_palette, CELL, band_color,
+                         attacker=teams[claimant].color if claimant is not None else None,
+                         progress=progress)
+        if fort.owner is None:
+            text(surface, "+4", cx, cy-7, 14, neutral, "mono", "center")
+    elif fort.owner is None:
         text(surface, "+4", cx, cy-9, 18, neutral, "mono", "center")
     elif fort.home:
         pg.draw.rect(surface, mix(INK, color, .34), (cx-12, cy-12, 24, 24))
@@ -429,7 +439,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False, fort_handoff=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False, fort_handoff=False, carved_forts=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.flood_painter = FloodPainter()
@@ -447,7 +457,8 @@ class Art:
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
         self.rubble = ()
         self.atmosphere = getattr(race, "ore_siege", False)
-        self.fort_handoff = self.atmosphere and fort_handoff
+        self.carved_forts = self.atmosphere and carved_forts
+        self.fort_handoff = self.atmosphere and (fort_handoff or carved_forts)
         self.cave_depth = self.atmosphere and cave_depth
         self.contact_mask = pg.Surface(FIELD.size).convert() if self.cave_depth else None
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
@@ -673,7 +684,8 @@ class Art:
                                 if change and change[1] == fort.owner else None)
                     fort_mark(s, fort, race.teams, race.tick,
                               capture_style=self.fort_handoff and show_deliveries,
-                              lock_age=lock_age)
+                              lock_age=lock_age,
+                              carved_palette=self.palette if self.carved_forts else None)
             for tick, index, team, _, _ in getattr(race, "stand_waves", ()):
                 stand_ring(s, race.forts[index], race.cave, max(0, art_tick-tick),
                            race.teams[team].color, visible=terrain_visible)

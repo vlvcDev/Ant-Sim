@@ -304,6 +304,11 @@ siege progress. On capture, the completed ring briefly brightens the fort;
 there is no second sweep or ripple. First-time neutral claims keep their
 usual look. This is visual only and off by default.
 
+Use `--carved-forts` to preview stepped stone strongholds and smaller
+low-wall camps, centered on their capture zones. Inlaid stone bands fill with
+the attacking colony's color alongside the siege meter. This includes the
+owned-site handoff preview, leaves gameplay unchanged, and is off by default.
+
 Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is
 visual only and off by default, including for automated renders.
