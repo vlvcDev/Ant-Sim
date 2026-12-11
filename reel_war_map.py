@@ -1,6 +1,7 @@
 """Seeded cave geometry and wall-aware motion for Ant War."""
 
 from collections import deque
+from functools import lru_cache
 from math import ceil, hypot
 from random import Random
 
@@ -10,6 +11,7 @@ from reel_layout import HEIGHT, WIDTH
 LEFT, RIGHT, TOP, BOTTOM = 1, WIDTH - 2, 20, HEIGHT - 4
 FORTRESS_CLEAR = 5.05
 CAMP_CLEAR = 3.6
+INFINITY = float("inf")
 FORTRESS_LAYOUTS = ("compact", "wide", "staggered")
 
 
@@ -40,12 +42,16 @@ def _camp_anchors(rng):
                                (23, 31, 44, 55))]
 
 
-def _disk(x, y, radius):
+@lru_cache(maxsize=16)
+def _disk_offsets(radius):
     n = ceil(radius)
-    for row in range(y-n, y+n):
-        for col in range(x-n, x+n):
-            if (col+.5-x)**2 + (row+.5-y)**2 <= radius**2:
-                yield col, row
+    return tuple((col, row) for row in range(-n, n) for col in range(-n, n)
+                 if (col+.5)**2 + (row+.5)**2 <= radius**2)
+
+
+def _disk(x, y, radius):
+    for col, row in _disk_offsets(radius):
+        yield x+col, y+row
 
 
 class WarMap:
@@ -56,7 +62,9 @@ class WarMap:
             raise ValueError(f"Unknown fortress layout: {fortress_layout!r}")
         self.fortress_layout = fortress_layout
         rng = Random(f"ant-arena/war-cave/v3/{seed}")
+        self.revision = 0
         self.routes = {}
+        self.distances = {}
         anchor_sets = (_fortress_anchors(rng, fortress_layout), _camp_anchors(rng))
         tries = 0
         while True:
@@ -116,13 +124,19 @@ class WarMap:
             # Favor usable floor near the anchor over cutting geometric rooms
             # into rock; keep enough room that neighboring captures don't overlap.
             scored = []
+            offsets = _disk_offsets(radius)
             for x, y in sites:
                 if any(hypot(x-u, y-v) < (17 if is_fortress else 8.6 if home else 7.8)
                        for u, v, home in chosen):
                     continue
-                cells = list(_disk(x, y, radius))
-                missing = sum(cell not in floor for cell in cells)
-                if missing <= len(cells) * .30:
+                limit = int(len(offsets) * .30)
+                missing = 0
+                for dx, dy in offsets:
+                    if (x+dx, y+dy) not in floor:
+                        missing += 1
+                        if missing > limit:
+                            break
+                if missing <= limit:
                     scored.append(((x-ax)**2 + (y-ay)**2 + missing * 2, y, x))
             if not scored:
                 return False
@@ -152,7 +166,11 @@ class WarMap:
     def clear(self, x, y, tx, ty):
         steps = max(1, ceil(hypot(tx-x, ty-y)*3))
         dx, dy = (tx-x)/steps, (ty-y)/steps
-        return all(self.open(x+dx*i, y+dy*i) for i in range(1, steps+1))
+        opened = self.open
+        for i in range(1, steps+1):
+            if not opened(x+dx*i, y+dy*i):
+                return False
+        return True
 
     def slide(self, x, y, tx, ty):
         if self.clear(x, y, tx, ty):
@@ -174,26 +192,35 @@ class WarMap:
     def _routes_to(self, goal):
         if goal not in self.routes:
             next_cell = {goal: goal}
+            distance = {goal: 0}
             pending = deque([goal])
             while pending:
                 x, y = pending.popleft()
+                depth = distance[x, y] + 1
                 for nx, ny in ((x+1,y), (x,y+1), (x-1,y), (x,y-1)):
                     if (nx, ny) not in next_cell and self.open(nx+.5, ny+.5):
                         next_cell[nx, ny] = (x, y)
+                        distance[nx, ny] = depth
                         pending.append((nx, ny))
             self.routes[goal] = next_cell
+            self.distances[goal] = distance
         return self.routes[goal]
 
     def open_tunnel(self, rock):
         for x, y in rock:
             self.tiles[y][x] = 0
         # Every old distance field may include the sealed wall.
-        self.routes.clear()
+        self.clear_routes()
 
     def close_tunnel(self, floor):
         for x, y in floor:
             self.tiles[y][x] = 1
+        self.clear_routes()
+
+    def clear_routes(self):
+        self.revision += 1
         self.routes.clear()
+        self.distances.clear()
 
     def path(self, start, goal):
         """Return the walkable route between two fortress centers."""
@@ -206,8 +233,9 @@ class WarMap:
         return tuple(route)
 
     def path_length(self, start, goal):
-        route = self.path(start, goal)
-        return len(route) - 1 if route else float("inf")
+        if goal not in self.routes:
+            self._routes_to(goal)
+        return self.distances[goal].get(start, INFINITY)
 
     def waypoint(self, x, y, tx, ty):
         if self.clear(x, y, tx, ty):

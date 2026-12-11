@@ -288,20 +288,24 @@ class War:
         goal = self.forts[target].center
         hx, hy = home.center if defending else goal
         patrol = home.radius + .55 if defending else 0
-        enemies = [(hypot(x-ex, y-ey), enemy)
-                   for enemy, (ex, ey) in positions.items()
-                   if enemy.colony is not ant.colony and enemy.colony["id"] != ally
-                   and (not defending or hypot(ex-hx, ey-hy) <= patrol)]
         pursuit = 4.4
         if (duel or rally or opening) and not defending:
             gx, gy = goal
             # Squads on an opening order or rally stay focused like duel raiders.
             # They still fight at contact and clear defenders at the ring.
             pursuit = 3.3 if hypot(x-gx, y-gy) <= RING_RADIUS + 1 else 1.05
-        visible = [(dist, enemy) for dist, enemy in enemies
-                   if dist < pursuit and self.map.clear(x, y, *positions[enemy])]
-        if visible:
-            _, rival = min(visible, key=lambda e: e[0])
+        best, rival = pursuit, None
+        for enemy, (ex, ey) in positions.items():
+            dx, dy = x-ex, y-ey
+            if abs(dx) >= best or abs(dy) >= best:
+                continue
+            if enemy.colony is ant.colony or enemy.colony["id"] == ally:
+                continue
+            dist = hypot(dx, dy)
+            if (dist < best and (not defending or hypot(ex-hx, ey-hy) <= patrol)
+                    and self.map.clear(x, y, ex, ey)):
+                best, rival = dist, enemy
+        if rival is not None:
             tx, ty = positions[rival]
         elif defending:
             tx, ty = hx + 1.35*cos(ant.angle), hy + 1.35*sin(ant.angle)
@@ -321,7 +325,10 @@ class War:
         for ally, (ox, oy) in positions.items():
             if ally is ant or ally.colony is not ant.colony:
                 continue
-            d = hypot(x-ox, y-oy)
+            dx, dy = x-ox, y-oy
+            if abs(dx) >= .95 or abs(dy) >= .95:
+                continue
+            d = hypot(dx, dy)
             if 0 < d < .95:
                 vx += (x-ox) / d * (.95-d)
                 vy += (y-oy) / d * (.95-d)
@@ -337,18 +344,22 @@ class War:
     def _record_defeat(self, attacker, victim):
         pass
 
-    def _fight(self):
+    def _select_strikes(self):
         strikes = {}
         for ant in self.ants:
             if ant.worker or self.tick < ant.ready:
                 continue
             ally = self._ally(ant.colony["id"])
-            reach = [(hypot(ant.x-enemy.x, ant.y-enemy.y), enemy)
-                     for enemy in self.ants if ant.colony is not enemy.colony
-                     and enemy.colony["id"] != ally]
             attack_radius = 1.4 if ant.hero_until else .9
-            visible = [(dist, enemy) for dist, enemy in reach
-                       if dist <= attack_radius and self.map.clear(ant.x, ant.y, enemy.x, enemy.y)]
+            visible = []
+            for enemy in self.ants:
+                dx, dy = ant.x-enemy.x, ant.y-enemy.y
+                if (abs(dx) > attack_radius or abs(dy) > attack_radius
+                        or ant.colony is enemy.colony or enemy.colony["id"] == ally):
+                    continue
+                dist = hypot(dx, dy)
+                if dist <= attack_radius and self.map.clear(ant.x, ant.y, enemy.x, enemy.y):
+                    visible.append((dist, enemy))
             if visible:
                 if ant.hero_until:
                     for _, rival in sorted(visible, key=lambda hit: hit[0])[:3]:
@@ -358,14 +369,26 @@ class War:
                     _, rival = min(visible, key=lambda hit: hit[0])
                     strikes.setdefault(rival, []).append(ant)
                     ant.ready = self.tick + self.rng.randrange(10, 17)
-        if strikes and self.first_hit is None:
+        return strikes
+
+    def _fight(self):
+        self._resolve_strikes(self._select_strikes())
+
+    def _resolve_strikes(self, strikes):
+        if not strikes:
+            return
+        if self.first_hit is None:
             self.first_hit = self.tick
         dead = set()
         damage = {victim: sum(self._strike_damage(ant) for ant in attackers)
                   for victim, attackers in strikes.items()}
         # Resolve simultaneous hits from the contact positions, not from
         # iteratively displaced positions.
-        positions = {ant: (ant.x, ant.y) for ant in self.ants}
+        positions = {ant: (ant.x, ant.y) for ant in strikes}
+        for attackers in strikes.values():
+            ant = attackers[-1]
+            if ant not in positions:
+                positions[ant] = ant.x, ant.y
         for victim, attackers in strikes.items():
             victim.hp -= damage[victim]
             victim.hit_at = self.tick
@@ -392,12 +415,15 @@ class War:
                     if 0 < ant.hp < ant.max_hp and self.heal_rng.random() < self.lifesteal:
                         ant.hp += 1
                         ant.healed_at = self.tick
-        self.ants[:] = [ant for ant in self.ants if ant not in dead]
+        if dead:
+            self.ants[:] = [ant for ant in self.ants if ant not in dead]
 
     def _siege_occupants(self, fort):
         x, y = fort.center
+        radius = fort.radius
         return {a.colony["id"] for a in self.ants
-                if not a.worker and hypot(a.x-x, a.y-y) <= fort.radius}
+                if not a.worker and abs(a.x-x) <= radius and abs(a.y-y) <= radius
+                and hypot(a.x-x, a.y-y) <= radius}
 
     def _capture_forts(self):
         transfers = []
@@ -557,12 +583,14 @@ class War:
         if self.finished:
             return
         self._breach_step()
-        positions = {a: (a.x, a.y) for a in self.ants}
-        duel = len(self.leaders()) == 2
-        for ant in self.ants:
-            ant.x, ant.y = self._movement(ant, positions, duel)
-        self._fight()
+        self._advance_units(len(self.leaders()) == 2)
         self._capture_forts()
         if not self.finished:
             self._last_stands()
             self._spawn_reinforcements()
+
+    def _advance_units(self, duel):
+        positions = {a: (a.x, a.y) for a in self.ants}
+        for ant in self.ants:
+            ant.x, ant.y = self._movement(ant, positions, duel)
+        self._fight()

@@ -379,3 +379,31 @@ for a reel without music or event sounds.
 The [Buffer publisher setup](docs/buffer-publishing.md) explains how to scout
 and render Ore Siege clips, run an offline dry run, and opt in to automatic
 Instagram Reels and YouTube Shorts twice daily on an Ubuntu/Linux host.
+
+### Experimental Ore Siege acceleration
+
+The default engine still uses the portable Python path. On CPython 3.12
+with NumPy 2, set `ANT_SIM_ACCEL=1` to try the native Ore Siege movement,
+line-of-sight, routing, strike selection, and capture-occupant kernels.
+The existing Python engine still owns the rules, event decisions, and RNG
+streams. The Living Bridge experiment stays on the reference path. First
+use compiles the native kernels; later runs can reuse Numba's disk cache.
+
+For an optional faster object-to-kernel bridge on Linux with a C compiler
+and Python development headers:
+
+```bash
+python -m pip install setuptools Cython
+CC=gcc python build_siege_bridge.py build_ext --inplace
+```
+
+Measure one complete uncached match per run (including cave and pool setup),
+separately from video encoding. Run the same command on the base checkout
+without the environment flag and compare the JSON results. State checking
+is a separate untimed replay.
+
+```bash
+ANT_SIM_ACCEL=1 python benchmark_ore_siege.py --seeds 1820 1830 1952 --repeat 3 --check-state
+```
+
+See [the measured checkpoint and bound](docs/ore-siege-performance.md) for results.

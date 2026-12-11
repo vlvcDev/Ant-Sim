@@ -5,3 +5,6 @@ __pycache__
 .env.*
 buffer.key
 buffer.conf
+# Optional native bridge build output
+reel_siege_bridge*.so
+build/

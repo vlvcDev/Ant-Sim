@@ -107,6 +107,6 @@ def add_shelf_chamber(world, seed, bounds, protected):
             world.tiles[y][x] = 0
         for x,y in shot.banks:
             world.tiles[y][x] = 1
-        world.routes.clear()
+        world.clear_routes()
         return shot
     return None

@@ -4,6 +4,8 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from math import atan2, cos, hypot, pi, sin
 from random import Random
+from os import environ
+from sys import implementation, version_info
 
 import numpy as np
 
@@ -52,6 +54,8 @@ SENSOR_TURN = pi / 3.6
 SCENT_FADE = .989
 SCENT_DEPOSIT = 25
 SCENT_MAX = 155
+_TEAM_SETS = tuple(frozenset(i for i in range(4) if mask & (1 << i))
+                   for mask in range(16))
 
 
 def starting_worker_count(seed, fixed=None):
@@ -90,6 +94,15 @@ class OreSiege(War):
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                  shelf_chambers=False, living_bridge=False):
+        # Keep the fast path opt-in and preserve the reference behavior on
+        # unvalidated float/runtime combinations (including NumPy 1.x).
+        self._accelerate = (environ.get("ANT_SIM_ACCEL") == "1"
+                            and implementation.name == "cpython" and version_info[:2] == (3, 12)
+                            and int(np.__version__.split(".", 1)[0]) == 2 and not living_bridge)
+        self._kernels = None
+        self._delivery_owner_key = None
+        self._delivery_regions = ()
+        self._delivery_sites = ()
         self.starting_workers = starting_worker_count(seed, starting_workers)
         # Separate from the world and combat RNG so skipped truces leave the match unchanged.
         self.truce_event = (Random(f"ant-arena/ore-siege/truce/v1/{seed}").random() < TRUCE_ROLL_CHANCE
@@ -160,38 +173,40 @@ class OreSiege(War):
     def _place_veins(self):
         cells = [p for p in sorted(self.map._routes_to(self.centers[0]))
                  if LEFT+3 <= p[0] <= RIGHT-3 and TOP+2 <= p[1] <= BOTTOM-3]
-        def dist_to_camp(p, camp):
-            x, y = camp.center
-            return hypot(p[0]+.5-x, p[1]+.5-y)
+        coords = np.asarray(cells, dtype=np.int64)
+        x, y = coords.T
+        available = np.ones(len(cells), dtype=bool)
 
-        # Keep ore away from both the starting forts and the camp markers.
-        usable = [p for p in cells if all(
-            hypot(p[0]+.5-x, p[1]+.5-y) >= MIN_FORT_ORE_DISTANCE
-            for x, y in self.centers) and all(
-            dist_to_camp(p, camp) >= camp.radius + 1
-            for camp in self.forts[len(self.teams):])]
+        # Squared distances are exact on this integer/half-integer grid.
+        # Keep source order so equal-distance ties use the old ordering.
+        for fx, fy in self.centers:
+            available &= (x+.5-fx)**2 + (y+.5-fy)**2 >= MIN_FORT_ORE_DISTANCE**2
+        for camp in self.forts[len(self.teams):]:
+            cx, cy = camp.center
+            available &= (x+.5-cx)**2 + (y+.5-cy)**2 >= (camp.radius+1)**2
         chosen = []
+        nearest = np.full(len(cells), WIDTH**2+HEIGHT**2+1, dtype=np.int64)
 
-        def spaced(p):
-            return all(hypot(p[0]-x, p[1]-y) >= VEIN_SPACING for x, y in chosen)
+        def take(options):
+            pick = self.economy_rng.choice(options)
+            px, py = cells[pick]
+            chosen.append((px, py))
+            np.minimum(nearest, (x-px)**2 + (y-py)**2, out=nearest)
+            available[:] &= nearest >= VEIN_SPACING**2
 
-        # Keep a discoverable local vein for each colony, then scatter the
-        # rest in unoccupied pockets; nobody gets route coordinates.
         for home in self.centers:
-            available = [p for p in usable if spaced(p)]
-            nearby = [p for p in available if hypot(p[0]+.5-home[0], p[1]+.5-home[1]) <= LOCAL_VEIN_RADIUS]
-            options = sorted(nearby or available, key=lambda p: self.map.path_length(p, home))
-            chosen.append(self.economy_rng.choice(options[:8]))
+            local = available & ((x+.5-home[0])**2 + (y+.5-home[1])**2 <= LOCAL_VEIN_RADIUS**2)
+            options = np.flatnonzero(local if local.any() else available).tolist()
+            options.sort(key=lambda i: self.map.path_length(cells[i], home))
+            take(options[:8])
 
-        center = (WIDTH/2, (TOP+BOTTOM)/2)
-        interior = sorted((p for p in usable if spaced(p)),
-                          key=lambda p: hypot(p[0]-center[0], p[1]-center[1]))
-        chosen.append(self.economy_rng.choice(interior[:12]))
+        cx, cy = WIDTH/2, (TOP+BOTTOM)/2
+        options = np.flatnonzero(available)
+        center_distances = (x[options]-cx)**2 + (y[options]-cy)**2
+        take(options[np.argsort(center_distances, kind="stable")[:12]].tolist())
         while len(chosen) < VEINS:
-            # Prefer different regions over several deposits in one pocket.
-            spread = sorted((p for p in usable if spaced(p)), key=lambda p: -min(
-                hypot(p[0]-x, p[1]-y) for x, y in chosen))
-            chosen.append(self.economy_rng.choice(spread[:18]))
+            options = np.flatnonzero(available)
+            take(options[np.argsort(-nearest[options], kind="stable")[:18]].tolist())
         return [{"position": p, "size": 1, "value": ORE_PER_VEIN, "initial": ORE_PER_VEIN,
                  "restocks_at": None} for p in chosen]
 
@@ -207,13 +222,16 @@ class OreSiege(War):
                                 0,
                                 hp=3))
 
-    def _home(self, ant):
+    def _home(self, ant, forts=None):
         x, y = ant.x, ant.y
         team = ant.colony["id"]
-        forts = [i for i, f in enumerate(self.forts) if f.owner == team]
+        if forts is None:
+            forts = [i for i, f in enumerate(self.forts) if f.owner == team]
         if len(forts) == 1:
             return forts[0]
-        return min(forts, key=lambda i: self.map.path_length((int(x), int(y)), self.forts[i].center))
+        cell = int(x), int(y)
+        path_length = self.map.path_length
+        return min(forts, key=lambda i: path_length(cell, self.forts[i].center))
 
     def _visible_vein(self, x, y):
         """Workers can only detect ore within a short, unobstructed reach."""
@@ -387,18 +405,45 @@ class OreSiege(War):
 
     def _spawn_reinforcements(self):
         """Process mining and periodic worker spawns; delivery funds every warrior."""
-        for grid in self.maps:
-            grid *= SCENT_FADE
+        if self._kernels is not None:
+            self._kernels.grids *= SCENT_FADE
+        else:
+            for grid in self.maps:
+                grid *= SCENT_FADE
         for vein in self.food:
             if vein["restocks_at"] is not None and self.tick >= vein["restocks_at"]:
                 vein["value"], vein["restocks_at"] = vein["initial"], None
-        workers = [a for a in self.ants if a.worker]
+        workers = [a for a in self.ants if a.worker and (a.cargo or a.site is not None)]
+        homes = {}
+        owners = tuple((fort.owner, fort.center) for fort in self.forts)
+        if owners != self._delivery_owner_key:
+            self._delivery_owner_key = owners
+            held = [[] for _ in self.teams]
+            for i, fort in enumerate(self.forts):
+                if fort.owner is not None:
+                    held[fort.owner].append(i)
+            self._delivery_sites = held
+            self._delivery_regions = tuple(
+                {(x, y) for i in sites for cx, cy in (self.forts[i].center,)
+                 for x in range(cx-2, cx+2) for y in range(cy-2, cy+2)}
+                for sites in held)
         for ant in workers:
             if (self.living_bridge and self.living_bridge.closed_at is None
                     and ant in self.living_bridge.crew):
                 continue
             if ant.cargo:
-                index = self._home(ant)
+                team = ant.colony["id"]
+                cell = int(ant.x), int(ant.y)
+                if cell not in self._delivery_regions[team]:
+                    continue
+                options = self._delivery_sites[team]
+                if len(options) == 1:
+                    index = options[0]
+                else:
+                    key = (team, *cell)
+                    index = homes.get(key)
+                    if index is None:
+                        index = homes[key] = self._home(ant, options)
                 hx, hy = self.forts[index].center
                 if hypot(ant.x-hx, ant.y-hy) <= 1.25:
                     self._deliver(ant, index)
@@ -494,7 +539,12 @@ class OreSiege(War):
                 self.map.path_length(origin, self.forts[i].center) for origin in held))
 
     def _siege_occupants(self, fort):
-        occupants = super()._siege_occupants(fort)
+        k = self._kernels
+        if k is not None and k.fort_masks is not None and id(fort) in k.fort_indices:
+            mask = int(k.fort_masks[k.fort_indices[id(fort)]])
+            occupants = _TEAM_SETS[mask]
+        else:
+            occupants = super()._siege_occupants(fort)
         if self.truce is None or self.truce_ended is not None:
             return occupants
         a, b = self.truce.allies
@@ -603,6 +653,25 @@ class OreSiege(War):
         if not self.finished:
             self._maybe_start_truce()
             self._maybe_spawn_hero()
+
+    def _advance_units(self, duel):
+        if (not self._accelerate or self.living_bridge is not None
+                or "_movement" in self.__dict__ or "_fight" in self.__dict__
+                or any(a.garrison is not None or a.opening or a.rally_target is not None for a in self.ants)):
+            return super()._advance_units(duel)
+        if self._kernels is None:
+            from reel_siege_accel import SiegeKernels
+            self._kernels = SiegeKernels(self)
+        strikes = self._kernels.advance(self, duel)
+        self._resolve_strikes(strikes)
+        self._kernels.update_fort_masks()
+
+    def _capture_forts(self):
+        try:
+            super()._capture_forts()
+        finally:
+            if self._kernels is not None:
+                self._kernels.fort_masks = None
 
     def _stand_shockwave(self, index):
         """Send nearby enemies outward along walkable ground, without damage."""
