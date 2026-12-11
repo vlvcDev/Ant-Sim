@@ -70,3 +70,47 @@ take more time than the arithmetic kernels. An additional compiled worker
 economy experiment did not meaningfully lower total runtime. To go further,
 keep state in native arrays across ticks rather than optimizing individual
 distance calculations again. The **50× simulation target is unmet**.
+
+## Follow-up: smaller kernel pass
+
+The follow-up reuses neighborhood bitsets within each movement or attack
+pass, intersects them with faction masks, and avoids the norm/divide
+path for rays that are provably one or two samples long. The bitsets
+still enumerate ant indices in the original order; rays close to any
+sample-count boundary still use the exact reference rounding.
+
+In ten matched, interleaved warmed runs per seed on one pinned cloud
+CPU, this took **6.1%, 6.3%, 8.0%, and 11.9% less time** on seeds
+1820, 1830, 1952, and 901 respectively, using the median paired ratio.
+For example, the long match's separate medians were 1.230 s and 1.083 s.
+This compares to the **first native checkpoint**, not the original
+Python baseline. All four state and cue fingerprints matched again, and all 2,160 raw RGB frames plus the source WAV matched the original
+Glacier render before encoding. The ordered frame-hash list SHA-256 is
+`67602660f79e7e2ff03a5609ec6388b9d418fb78546008b8b5a5f34b8aff47a8`.
+The source WAV SHA-256 is
+`39d6b8f372d75d49176f0e1ef3059cec197d8af69344844e2c5ad3d8a63399cc`.
+All 229 tests passed.
+
+A persistent-array mirror reduced complete ant-object packs from 1,532
+to 622 on seed 1820, but reduced median runtime by only about 4%.
+It was not retained: making every event explicitly invalidate the mirror
+is not worth that improvement. The separate worker-action queue also
+did not improve all seeds.
+
+A second conditional bound explains why: timing the first native
+checkpoint with disjoint CPU-time counters yielded a 0.462 s median
+for seed 1820. After excluding the *entire* native advance boundary
+(including object marshalling) and the post-move fort-mask call, the
+median remainder was 0.223 s. The 50× budget on that seed is
+9.482 / 50 = 0.190 s. At those measured costs, making those two calls
+instant still would not meet the target unless the remaining setup and
+match bookkeeping also changed. This is not a hardware or algorithmic
+floor for another implementation.
+
+To reproduce that measurement on the first native checkpoint, set
+`ANT_SIM_ACCEL=1`, warm the process, and measure `process_time()` around
+each call to `SiegeKernels.advance` and
+`SiegeKernels.update_fort_masks`. Subtract their sums from the CPU-time
+measurement of the entire `war_match_length` call in each repetition,
+then take the median of those remainders. The two methods are serial
+and non-nested. That measurement includes no drawing or encoding.

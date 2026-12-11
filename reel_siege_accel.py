@@ -64,7 +64,17 @@ def _open(tiles, x, y):
 @njit(cache=True, nogil=True)
 def _clear(tiles, x, y, tx, ty):
     ddx, ddy = tx-x, ty-y
-    distance = sqrt(ddx*ddx+ddy*ddy)*3.
+    square = ddx*ddx+ddy*ddy
+    # The normal and exact formulations agree away from a sample-count
+    # boundary. Resolve one and two-sample rays before the sqrt/divide path,
+    # but defer ties to the reference round-off behavior.
+    if square < 1./9.-1e-12:
+        return _open(tiles, x+ddx, y+ddy)
+    if 1./9.+1e-12 < square < 4./9.-1e-12:
+        if not _open(tiles, x+ddx*.5, y+ddy*.5):
+            return False
+        return _open(tiles, x+ddx, y+ddy)
+    distance = sqrt(square)*3.
     upper = ceil(distance)
     # Map-scale differences are bounded well below 128 tiles. IEEE
     # square/add/sqrt rounding is under 1e-10 here; use the exact CPython
@@ -216,24 +226,43 @@ def _mark_unit(index, x, y, bits):
     bits[gy, gx, index//64] |= np.uint64(1) << np.uint64(index%64)
 
 
+# Each query is at most four buckets across at this bucket size.
+QUERY_SLOTS = ROWS * COLS * 16
+
+
 @njit(inline="always")
-def _candidate_word(bits, x, y, radius, word):
-    x0, x1 = max(0, int((x-radius-1e-10)/BUCKET)), min(COLS-1, int((x+radius+1e-10)/BUCKET))
-    y0, y1 = max(0, int((y-radius-1e-10)/BUCKET)), min(ROWS-1, int((y+radius+1e-10)/BUCKET))
-    combined = np.uint64(0)
-    for gy in range(y0, y1+1):
-        for gx in range(x0, x1+1):
-            combined |= bits[gy, gx, word]
-    return combined
+def _bucket_rectangle(x, y, radius):
+    return (max(0, int((x-radius-1e-10)/BUCKET)),
+            min(COLS-1, int((x+radius+1e-10)/BUCKET)),
+            max(0, int((y-radius-1e-10)/BUCKET)),
+            min(ROWS-1, int((y+radius+1e-10)/BUCKET)))
+
+
+@njit(inline="always")
+def _candidate_key(bits, x, y, radius, cache, valid_masks, words):
+    x0, x1, y0, y1 = _bucket_rectangle(x, y, radius)
+    index = ((y0*COLS+x0)*16 + (y1-y0)*4 + x1-x0)
+    if not valid_masks[index]:
+        valid_masks[index] = True
+        for w in range(words):
+            mask = np.uint64(0)
+            for gy in range(y0, y1+1):
+                for gx in range(x0, x1+1):
+                    mask |= bits[gy, gx, w]
+            cache[index, w] = mask
+    return index
 
 
 @njit(cache=True, nogil=True)
 def _move(tiles, units, count, forts, targets, allies, veins, scouts, rng,
-          grids, paths, depths, valid, queue, duel, result, buckets):
+          grids, paths, depths, valid, queue, duel, result, buckets, cache, valid_masks, team_words):
     words = (count+63)//64
     buckets[:, :, :words] = 0
+    valid_masks[:] = False
+    team_words[:, :words] = 0
     for i in range(count):
         _mark_unit(i, units[i, X], units[i, Y], buckets)
+        team_words[int(units[i, TEAM]), i//64] |= np.uint64(1) << np.uint64(i%64)
     for i in range(count):
         row = units[i]
         x, y, team, speed, angle = row[X], row[Y], int(row[TEAM]), row[SPEED], row[ANGLE]
@@ -280,14 +309,18 @@ def _move(tiles, units, count, forts, targets, allies, veins, scouts, rng,
             gx, gy = float(forts[goal, 0]), float(forts[goal, 1])
             best = (3.3 if _norm(x-gx, y-gy) <= 4.8 else 1.05) if duel else 4.4
             enemy_x, enemy_y, found = 0., 0., False
+            group = _candidate_key(buckets, x, y, best, cache, valid_masks, words)
             for word in range(words):
-                candidates = _candidate_word(buckets, x, y, best, word)
+                friends = team_words[team, word]
+                if ally >= 0:
+                    friends |= team_words[ally, word]
+                candidates = cache[group, word] & ~friends
                 while candidates:
                     j = word*64 + _low_bit(candidates)
                     candidates &= candidates - np.uint64(1)
                     other = units[j]
                     dx, dy = x-other[X], y-other[Y]
-                    if abs(dx) < best and abs(dy) < best and other[TEAM] != team and other[TEAM] != ally:
+                    if abs(dx) < best and abs(dy) < best:
                         dist = _norm(dx, dy)
                         if dist < best and _clear(tiles, x, y, other[X], other[Y]):
                             best, enemy_x, enemy_y, found = dist, other[X], other[Y], True
@@ -303,14 +336,15 @@ def _move(tiles, units, count, forts, targets, allies, veins, scouts, rng,
             dx, dy = tx-x, ty-y
             scale = 1 / max(_norm(dx, dy), .55)
             vx, vy = dx*scale, dy*scale
+            group = _candidate_key(buckets, x, y, .95, cache, valid_masks, words)
             for word in range(words):
-                candidates = _candidate_word(buckets, x, y, .95, word)
+                candidates = cache[group, word] & team_words[team, word]
                 while candidates:
                     j = word*64 + _low_bit(candidates)
                     candidates &= candidates - np.uint64(1)
                     other = units[j]
                     dx, dy = x-other[X], y-other[Y]
-                    if abs(dx) < .95 and abs(dy) < .95 and other[TEAM] == team and j != i:
+                    if abs(dx) < .95 and abs(dy) < .95 and j != i:
                         dist = _norm(dx, dy)
                         if 0. < dist < .95:
                             vx += dx/dist*(.95-dist)
@@ -322,9 +356,10 @@ def _move(tiles, units, count, forts, targets, allies, veins, scouts, rng,
 
 
 @njit(cache=True, nogil=True)
-def _attacks(tiles, units, result, count, allies, tick, hits, buckets):
+def _attacks(tiles, units, result, count, allies, tick, hits, buckets, cache, valid_masks, team_words):
     words = (count+63)//64
     buckets[:, :, :words] = 0
+    valid_masks[:] = False
     for i in range(count):
         _mark_unit(i, result[i, SX], result[i, SY], buckets)
     for i in range(count):
@@ -337,15 +372,19 @@ def _attacks(tiles, units, result, count, allies, tick, hits, buckets):
         one = two = three = np.inf
         ally = allies[int(row[TEAM])]
         x, y = result[i, SX], result[i, SY]
+        group = _candidate_key(buckets, x, y, reach, cache, valid_masks, words)
+        team = int(row[TEAM])
         for word in range(words):
-            candidates = _candidate_word(buckets, x, y, reach, word)
+            friends = team_words[team, word]
+            if ally >= 0:
+                friends |= team_words[ally, word]
+            candidates = cache[group, word] & ~friends
             while candidates:
                 j = word*64 + _low_bit(candidates)
                 candidates &= candidates - np.uint64(1)
-                target = units[j]
                 tx, ty = result[j, SX], result[j, SY]
                 dx, dy = x-tx, y-ty
-                if abs(dx) > reach or abs(dy) > reach or target[TEAM] == row[TEAM] or target[TEAM] == ally:
+                if abs(dx) > reach or abs(dy) > reach:
                     continue
                 dist = _norm(dx, dy)
                 if dist > reach or (dist >= three if hero else dist >= one):
@@ -416,7 +455,11 @@ class SiegeKernels:
             self.scouts = np.empty(self.capacity, np.int64)
             self.hits = np.empty((self.capacity, 3), np.int64)
             self.dead = np.empty(self.capacity, np.bool_)
-            self.buckets = np.empty((ROWS, COLS, (self.capacity+63)//64), np.uint64)
+            words = (self.capacity+63)//64
+            self.buckets = np.empty((ROWS, COLS, words), np.uint64)
+            self.query_cache = np.empty((QUERY_SLOTS, words), np.uint64)
+            self.query_valid = np.empty(QUERY_SLOTS, np.bool_)
+            self.team_words = np.empty((len(race.teams), words), np.uint64)
         self.moved_count = count
         self.victim_indices = {}
         if not count:
@@ -458,8 +501,10 @@ class SiegeKernels:
                 self.rng[explorers] = [(draws() < .84, -.23+.46*draws()) for _ in explorers]
         _move(self.tiles, self.units, count, self.forts, self.targets, self.allies, self.veins,
               self.scouts, self.rng, self.grids, self.paths, self.depths, self.valid,
-              self.queue, duel, self.result, self.buckets)
-        _attacks(self.tiles, self.units, self.result, count, self.allies, race.tick, self.hits, self.buckets)
+              self.queue, duel, self.result, self.buckets,
+              self.query_cache, self.query_valid, self.team_words)
+        _attacks(self.tiles, self.units, self.result, count, self.allies, race.tick, self.hits,
+                 self.buckets, self.query_cache, self.query_valid, self.team_words)
         if bridge is not None:
             bridge.apply(ants, self.units, self.result, WIDTH)
         else:

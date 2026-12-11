@@ -8,7 +8,7 @@ import numpy as np
 
 from benchmark_ore_siege import canonical
 from reel_hybrid import OreSiege
-from reel_siege_accel import _clear, _norm
+from reel_siege_accel import COLS, QUERY_SLOTS, ROWS, _bucket_rectangle, _candidate_key, _clear, _norm
 
 
 class SiegeAccelerationTests(unittest.TestCase):
@@ -23,6 +23,24 @@ class SiegeAccelerationTests(unittest.TestCase):
                 tx, ty = round(x), y + i % 6 / 3
             self.assertEqual(_norm(tx-x, ty-y), hypot(tx-x, ty-y))
             self.assertEqual(_clear(tiles, x, y, tx, ty), race.map.clear(x, y, tx, ty))
+
+    def test_neighbor_cache_matches_the_ordered_bucket_union(self):
+        rng = Random(6082)
+        words = 4
+        cache = np.empty((QUERY_SLOTS, words), dtype=np.uint64)
+        valid = np.zeros(QUERY_SLOTS, dtype=np.bool_)
+        for phase in range(2):
+            valid[:] = False
+            bits = np.random.default_rng(phase).integers(0, 1 << 63, (ROWS, COLS, words), dtype=np.uint64)
+            by_key = {}
+            for i in range(1600):
+                x, y = rng.uniform(1, 52.9999), rng.uniform(20, 92.9999)
+                radius = (.9, .95, 1.05, 1.4, 3.3, 4.4)[i % 6]
+                x0, x1, y0, y1 = rectangle = _bucket_rectangle(x, y, radius)
+                key = _candidate_key(bits, x, y, radius, cache, valid, words)
+                self.assertEqual(by_key.setdefault(key, rectangle), rectangle)
+                expected = np.bitwise_or.reduce(bits[y0:y1+1, x0:x1+1].reshape(-1, words), axis=0)
+                np.testing.assert_array_equal(cache[key], expected)
 
     def test_accelerated_moves_match_public_reference(self):
         before = OreSiege(1820, hero_event=True, cave_in_event=True)
