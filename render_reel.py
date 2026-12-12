@@ -487,7 +487,7 @@ def main():
                         help="Ore Siege: turn off flash floods")
     parser.set_defaults(flash_flood=None)
     parser.add_argument("--invader", choices=INVADER_KINDS,
-                        help="showcase one experimental neutral Ore Siege species")
+                        help="showcase one experimental Ore Siege reinforcement squad")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:

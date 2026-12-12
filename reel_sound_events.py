@@ -5,10 +5,12 @@ from reel_war import OVERTIME_TICK
 # Each voice is (delay, Hz, duration, gain, second harmonic, Hz/sec).
 # Little score cues are short; larger events have a distinctive rhythm/register.
 CUE_VOICES = {
+    "invader-arrival": ((0, 392, .18, .23, .26, 35), (.12, 587, .29, .20, .45, -12)),
     "invader-fire": ((0, 180, .30, .28, .82, -210), (.07, 430, .10, .22, .65, -1500),
                      (.16, 520, .12, .22, .73, -2000), (.25, 640, .17, .19, .55, -2300)),
     "invader-bullet": ((0, 120, .40, .48, .82, -238), (0, 665, .13, .31, .90, -5200),
                        (.10, 245, .24, .16, .70, -670)),
+    "invader-bullet-impact": ((0, 110, .33, .46, .60, -180), (0, 590, .13, .24, .86, -2900)),
     "invader-acid": ((0, 940, .17, .19, .80, -1850), (.13, 710, .22, .24, .66, -1450),
                      (.33, 420, .19, .18, .50, 420), (.46, 530, .16, .15, .50, -490)),
     "warning": ((0, 145, .16, .20, .60, -290),),
@@ -51,7 +53,7 @@ CUE_VOICES = {
     "race-raid": ((0, 1160, .10, .15, .31, -380), (.07, 697, .10, .13, .24, -420)),
 }
 FEATURED_CUES = frozenset((
-    "invader-fire", "invader-bullet", "invader-acid",
+    "invader-arrival", "invader-fire", "invader-bullet", "invader-acid",
     "hero-rises", "hero-falls", "hero-fades", "last-stand", "truce-start", "truce-end",
     "collapse", "ceiling-crack", "colony-out", "duel", "overtime", "living-bridge", "flash-flood",
 ))
@@ -90,8 +92,18 @@ def battle_sound_cues(match, *, truce_presentation=None):
     if bridge and bridge.opened_at is not None:
         cues.add((bridge.opened_at, "living-bridge"))
     invader = getattr(match, "invader", None)
-    if invader is not None and invader.impact <= match.tick:
-        cues.add((invader.impact, "invader-"+match.invader_kind))
+    if invader is not None:
+        cues.add((invader.start, "invader-arrival"))
+        # Short performances often overlap within a group. Keep one sound
+        # per cluster of shots, without accidentally cueing a missed attack.
+        last = -10_000
+        for tick in sorted(set(getattr(invader, "shots", ()))):
+            if tick <= match.tick and tick-last >= 18:
+                cues.add((tick, "invader-"+match.invader_kind))
+                last = tick
+        if (match.invader_kind == "bullet" and invader.shots and invader.hit is not None
+                and invader.impact <= match.tick and invader.impact < invader.end):
+            cues.add((invader.impact, "invader-bullet-impact"))
     arrival = getattr(match, "hero_arrival", None)
     if arrival:
         cues.add((arrival[0], "hero-rises"))

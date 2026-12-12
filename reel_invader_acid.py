@@ -1,7 +1,6 @@
-"""Acid-spitting wood ants: a comic neutral tunnel hazard."""
-from collections import deque
+"""Colony-owned wood ant support: five mobile, non-damaging acid sprayers."""
 from dataclasses import dataclass, field
-from math import atan2, cos, pi, sin
+from math import atan2, cos, hypot, pi, sin
 
 import pygame as pg
 
@@ -9,13 +8,34 @@ from reel_ant_sprites import RADIUS, segmented_sprite
 from reel_timing import FPS
 
 SLOW_FACTOR = .52
-WINDUP = 7 * FPS // 5
-SOAK = 4 * FPS
+WINDUP = FPS
+SOAK = 2 * FPS
+ACTIVE = 9 * FPS
 DRY = FPS
-CARDINAL = ((1, 0), (0, 1), (-1, 0), (0, -1))
-FOAM = (255, 233, 153)
-HIGHLIGHT = (255, 247, 208)
-WOOD = (218, 154, 69)
+SPRAY_RANGE = 4.4
+PACE = .145
+WOOD = (197, 137, 63)
+FOAM = (238, 255, 154)
+HIGHLIGHT = (249, 255, 205)
+
+
+@dataclass
+class SupportAnt:
+    x: float
+    y: float
+    angle: float = 0.
+    ready: int = 0
+    sprayed: int = -999
+
+
+@dataclass(frozen=True)
+class Spray:
+    tick: int
+    x: float
+    y: float
+    dx: float
+    dy: float
+    reach: float
 
 
 @dataclass
@@ -24,137 +44,179 @@ class AcidEvent:
     impact: int
     end: int
     center: tuple[float, float]
-    vent: tuple[int, int]
-    direction: tuple[int, int]
-    cells: tuple[tuple[int, int], ...]
+    team: int
+    units: tuple[SupportAnt, ...]
+    affected: int = 0
     slow_tiles: frozenset = field(default_factory=frozenset)
+    patches: dict = field(default_factory=dict)
+    shots: list = field(default_factory=list)
+    traces: list = field(default_factory=list)
+    exposed: set = field(default_factory=set, repr=False)
 
 
-def _open(match, x, y):
-    return match.map.open(x + .5, y + .5)
+def create(match, center, tick, *, team):
+    """Deploy a tight formation on connected floor near the lead ants."""
+    cx, cy = center
+    spawn = sorted((dx*dx+dy*dy, dy, dx)
+                   for dy in range(-2,3) for dx in range(-2,3)
+                   if match.map.open(cx+dx, cy+dy)
+                   and match.map.clear(cx,cy,cx+dx,cy+dy))
+    sites = [(cx+dx,cy+dy) for _,dy,dx in spawn[:5]]
+    # Even in a one-tile cul-de-sac keep the roster at five; movement fans out.
+    sites += [(cx,cy)]*(5-len(sites))
+    units = tuple(SupportAnt(x,y,angle=i*2*pi/5,
+                             ready=tick+WINDUP+(i%3)*5)
+                  for i,(x,y) in enumerate(sites))
+    return AcidEvent(tick,tick+WINDUP,tick+WINDUP+ACTIVE+SOAK+DRY,center,team,units)
 
 
-def _strip(match, vent, direction):
-    """Keep a cross-tunnel patch connected to its spray source."""
-    vx, vy = vent
-    dx, dy = direction
-    allowed = {(vx + dx*d - dy*w, vy + dy*d + dx*w)
-               for d in range(1, 7) for w in (-1, 0, 1)
-               if _open(match, vx + dx*d - dy*w, vy + dy*d + dx*w)}
-    origin = vx+dx, vy+dy
-    if origin not in allowed:
-        return ()
-    pending, seen = deque((origin,)), {origin}
-    while pending:
-        x, y = pending.popleft()
-        for u, v in CARDINAL:
-            pt = x+u, y+v
-            if pt in allowed and pt not in seen:
-                seen.add(pt)
-                pending.append(pt)
-    return tuple(sorted(seen))
+def _target_tile(match, unit, point):
+    if not match.map.open(*point):
+        return unit.x, unit.y
+    return match.map.waypoint(unit.x,unit.y,*point)
 
 
-def create(match, center, tick):
-    cx, cy = map(int, center)
-    ants = [(int(a.x), int(a.y)) for a in match.ants
-            if abs(a.x-cx) < 10 and abs(a.y-cy) < 10]
-    choices = []
-    for y in range(cy-3, cy+4):
-        for x in range(cx-3, cx+4):
-            if not _open(match, x, y):
-                continue
-            for d in CARDINAL:
-                patch = _strip(match, (x, y), d)
-                if not patch:
-                    continue
-                members = set(patch)
-                downstream = sum(pt in members for pt in ants)
-                hosted = (cx, cy) in members
-                backed = not _open(match, x-d[0], y-d[1])
-                score = (downstream*5 + len(patch)*.7 + hosted*4 + backed*4
-                         - .6*(abs(x-cx)+abs(y-cy)))
-                choices.append((score, (x,y), d, patch))
-    _, vent, direction, cells = max(choices, default=(0,(cx,cy),CARDINAL[0],()))
-    mid = tuple((sum(tile[i] for tile in cells)/len(cells) + vent[i])/2 + .5
-                for i in (0,1)) if cells else center
-    impact = tick+WINDUP
-    return AcidEvent(tick, impact, impact+SOAK+DRY, mid, vent, direction, cells)
+def _paint_patch(match, event, unit, target, index, tick):
+    dx,dy = target.x-unit.x,target.y-unit.y
+    distance = hypot(dx,dy)
+    if distance < .001:
+        dx,dy,distance = cos(unit.angle),sin(unit.angle),1.
+    dx,dy = dx/distance,dy/distance
+    reach = min(SPRAY_RANGE, max(1.65, distance+.7))
+    cells = set()
+    for i in range(1, int(reach*3)+1):
+        d = i/3
+        for side in (0., -.48, .48, -.8, .8):
+            x = unit.x + dx*d - dy*side
+            y = unit.y + dy*d + dx*side
+            tile = int(x),int(y)
+            if match.map.open(x,y) and match.map.clear(unit.x,unit.y,*[k+.5 for k in tile]):
+                cells.add(tile)
+    if not cells:
+        return
+    unit.sprayed = tick
+    unit.ready = tick + 2*FPS + index*3
+    if not event.shots or tick != event.shots[-1]:
+        event.shots.append(tick)
+    event.traces.append(Spray(tick,unit.x,unit.y,dx,dy,reach))
+    for tile in cells:
+        event.patches[tile] = tick+SOAK
 
 
 def step(match, event, sting):
-    """Publish the affected floor to the movement hook; no HP changes."""
-    if event.impact <= match.tick < event.impact+SOAK:
-        event.slow_tiles = frozenset(p for p in event.cells if _open(match, *p))
-    elif event.slow_tiles:
+    """Move five support units and publish wall-limited floor; never do damage."""
+    tick = match.tick
+    if tick >= event.end:
         event.slow_tiles = frozenset()
+        return
+    ally_method = getattr(match, "_ally", None)
+    ally = ally_method(event.team) if ally_method else None
+    enemies = [a for a in match.ants if a.colony["id"] not in (event.team,ally)]
+    own_warriors = [a for a in match.ants if a.colony["id"] == event.team and not a.worker]
+    active = event.impact <= tick < event.impact+ACTIVE
+    hold = event.start + WINDUP//2
+
+    for i, unit in enumerate(event.units):
+        if tick < hold:
+            continue
+        # Different units favor different lanes; ties retain the original live-list order.
+        local = [a for a in enemies if abs(a.x-unit.x) < 12 and abs(a.y-unit.y) < 12]
+        nearest = min(local,key=lambda a: (a.x-unit.x)**2+(a.y-unit.y)**2,default=None)
+        if nearest is not None:
+            aim = nearest.x,nearest.y
+        elif own_warriors:
+            friendly = min(own_warriors,key=lambda a: (a.x-unit.x)**2+(a.y-unit.y)**2)
+            aim = friendly.x,friendly.y
+        else:
+            aim = event.center
+        ux,uy = aim[0]-unit.x,aim[1]-unit.y
+        dist = hypot(ux,uy)
+        if dist > .01:
+            unit.angle = atan2(uy,ux)
+        in_range = nearest is not None and dist <= SPRAY_RANGE and match.map.clear(unit.x,unit.y,*aim)
+        if active and in_range and tick >= unit.ready:
+            _paint_patch(match,event,unit,nearest,i,tick)
+        if tick-unit.sprayed < 8:
+            continue
+        if not in_range or dist > 2.6:
+            tx,ty = _target_tile(match,unit,aim)
+            wx,wy = tx-unit.x,ty-unit.y
+            pace = min(1., PACE/max(.001,hypot(wx,wy)))
+        elif dist < 1.35:
+            wx,wy = -ux,-uy
+            pace = min(1., .09/max(.001,dist))
+        else:
+            # Tiny staggered flank steps so the support ants don't stack.
+            side = -1 if i%2 else 1
+            wx,wy = -uy*side,ux*side
+            pace = min(1., .045/max(.001,dist))
+        unit.x,unit.y = match.map.slide(unit.x,unit.y,unit.x+wx*pace,unit.y+wy*pace)
+
+    event.traces[:] = [shot for shot in event.traces if tick-shot.tick < FPS]
+    for p, until in tuple(event.patches.items()):
+        if tick >= until+DRY or not match.map.open(p[0]+.5,p[1]+.5):
+            del event.patches[p]
+    event.slow_tiles = frozenset(p for p,until in event.patches.items() if tick < until)
+    event.exposed.update(a for a in enemies if (int(a.x),int(a.y)) in event.slow_tiles)
+    event.affected = len(event.exposed)
 
 
 def _pixel(x, y, cell):
-    return round(x*cell), round(y*cell)
+    return round(x*cell),round(y*cell)
 
 
-def _ant(surface, x, y, cell, direction, age, curl, index):
-    # The gaster is behind the head, so the defenders face away from their spray.
-    dx, dy = direction
-    stride = int(age//4+index) % 2
-    facing = round(atan2(-dy,-dx)*4/pi) % 8
-    ant = segmented_sprite(WOOD, False, facing, stride)
-    bx, by = _pixel(x, y, cell)
-    surface.blit(ant, (bx-RADIUS, by-RADIUS))
+def _ant(surface, unit, color, cell, tick, index):
+    phase = int(tick//4+index)%2
+    curl = (0 <= tick-unit.sprayed < 9 or 0 <= unit.ready-tick <= 7)
+    # Wood ants curl the abdomen toward the spray; the head faces away briefly.
+    angle = unit.angle+pi if curl else unit.angle
+    facing = round(angle*4/pi)%8
+    sprite = segmented_sprite(WOOD, False, facing,phase)
+    x,y = _pixel(unit.x,unit.y,cell)
+    # Colony trim remains readable in the overhead view and in smoke.
+    pg.draw.circle(surface,(28,26,25),(x,y),7,1)
+    pg.draw.circle(surface,color,(x,y),6,1)
+    surface.blit(sprite,(x-RADIUS,y-RADIUS))
+    pg.draw.rect(surface,color,(x-1,y-1,3,3))
     if curl:
-        tail = bx+dx*5, by+dy*5
-        # A light band visibly flips up on the abdomen at the wind-up.
-        pg.draw.line(surface, (100, 56, 46), (bx,by), tail, 7)
-        pg.draw.circle(surface, (254, 200, 109), tail, 3)
-        pg.draw.rect(surface, FOAM, (tail[0]-1, tail[1]-2, 3, 2))
+        tail = x+round(cos(unit.angle)*5),y+round(sin(unit.angle)*5)
+        pg.draw.circle(surface,FOAM,tail,3)
+        pg.draw.rect(surface,HIGHLIGHT,(tail[0]-1,tail[1]-2,3,2))
 
 
 def draw(surface, match, event, cell, visual_tick, *, layer="all"):
     if not event.start <= visual_tick < event.end:
         return
-    vx, vy = event.vent
-    dx, dy = event.direction
-    age = visual_tick - event.start
-    since = visual_tick - event.impact
-    ox, oy = vx+.5, vy+.5
-    # The dark gold border and pale pinprick bubbles distinguish this from water.
-    if layer != "actors" and since >= 0:
-        floor = pg.Surface((cell, cell), pg.SRCALPHA)
-        dryness = max(0., (since-SOAK)/DRY)
-        floor.fill((197, 145, 23, round(144*(1-dryness))))
-        for x,y in event.cells:
-            if not _open(match,x,y):
+    if layer in ("all","floor"):
+        floor = pg.Surface((cell,cell),pg.SRCALPHA)
+        for (x,y),until in event.patches.items():
+            if not match.map.open(x+.5,y+.5):
                 continue
-            depth = (x-vx)*dx + (y-vy)*dy
-            if since < depth*2-2:
-                continue
-            left, top = x*cell,y*cell
-            surface.blit(floor, (left, top))
-            phase = (int(since)//3 + x*7 + y*3) % 11
-            if phase < 6 and dryness < .8:
+            dryness = max(0., (visual_tick-until)/DRY)
+            floor.fill((153,203,32,max(0,round(146*(1-dryness)))))
+            left,top = x*cell,y*cell
+            surface.blit(floor,(left,top))
+            phase = (int(visual_tick)//3+x*7+y*3)%11
+            if phase<7 and dryness<.85:
                 px = left+1+(x*11+y*3)%max(1,cell-2)
                 py = top+cell-2-phase//2
-                pg.draw.circle(surface, FOAM if phase > 1 else HIGHLIGHT,
-                               (px,py), 2 if phase > 3 else 1, 1)
-    if layer == "floor":
-        return
-    edge_age = min(age/8,1.)
-    for idx, side in enumerate((-.34, 0., .34)):
-        retreat = max(0., (since-SOAK)/DRY)
-        x, y = ox-dy*side-dx*retreat*.36, oy+dx*side-dy*retreat*.36
-        if _open(match, int(x), int(y)) and edge_age > abs(side):
-            _ant(surface,x,y,cell,event.direction,age,
-                 WINDUP*.38 < age < WINDUP+FPS*.55,idx)
-    if 0 <= since < FPS*.62:
-        live = frozenset(event.cells)
-        for i in range(66):
-            t = (since + (i%11)*1.1)*.43
-            d = (t*.81 + (i*29%15)*.08)
-            if not .25 < d < 6.1:
+                pg.draw.circle(surface,FOAM if phase>1 else HIGHLIGHT,
+                               (px,py),2 if phase>3 else 1,1)
+    if layer in ("all","actors"):
+        color = match.teams[event.team].color
+        for i,unit in enumerate(event.units):
+            _ant(surface,unit,color,cell,visual_tick,i)
+        for shot in event.traces:
+            age = visual_tick-shot.tick
+            if not 0 <= age < FPS*.65:
                 continue
-            side = sin(i*2.4)*min(1.23, d*.27)
-            x, y = ox+dx*d-dy*side, oy+dy*d+dx*side
-            if (int(x),int(y)) in live and _open(match,int(x),int(y)):
-                px,py = _pixel(x,y,cell)
-                pg.draw.rect(surface, HIGHLIGHT if i%3 else FOAM, (px,py,2+i%2,2))
+            for i in range(34):
+                d = (age+(i%9)*1.05)*.48 + (i*29%15)*.045
+                if not .3 < d < shot.reach:
+                    continue
+                w = sin(i*2.4)*min(.86,d*.25)
+                sx,sy = shot.x+shot.dx*d-shot.dy*w,shot.y+shot.dy*d+shot.dx*w
+                if match.map.open(sx,sy) and match.map.clear(shot.x,shot.y,sx,sy):
+                    px,py = _pixel(sx,sy,cell)
+                    pg.draw.rect(surface,HIGHLIGHT if i%3 else FOAM,
+                                 (px,py,2+i%2,2))

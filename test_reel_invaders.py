@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from reel_hybrid import OreSiege
 from render_reel import main
-from reel_invaders import KINDS, species
+from reel_invaders import KINDS, hostile, species, sting
 from reel_sound_events import battle_sound_cues
 from reel_event_camera import event_closeups
 from reel_timing import FPS
@@ -37,28 +37,48 @@ class InvaderTests(TestCase):
                     self.assertLess(event.start, event.impact)
                     self.assertLess(event.impact, event.end)
                     cues = [(t,k) for t,k in battle_sound_cues(race) if k.startswith("invader-")]
-                    self.assertEqual(cues, [(event.impact, "invader-"+kind)])
+                    self.assertIn((event.start, "invader-arrival"), cues)
+                    self.assertIn((event.shots[0], "invader-"+kind), cues)
+                    self.assertTrue(all(name in {"invader-arrival", "invader-"+kind, "invader-"+kind+"-impact"}
+                                        for _,name in cues))
+                    self.assertIn(event.team, range(len(race.teams)))
                     self.assertIn("invader-"+kind, {shot.kind for shot in event_closeups(race)})
                     if kind == "fire":
                         self.assertGreater(len(race.invader_contacts), 1)
+                        self.assertEqual(len(event.units), 3)
                     elif kind == "bullet":
-                        self.assertEqual(len(race.invader_contacts), 1)
+                        self.assertEqual(len(event.shots), 1)
+                        self.assertTrue(1 <= len(race.invader_contacts) <= 4)
                     else:
                         self.assertGreater(race.invader_slowed_ticks, 0)
+                        self.assertEqual(len(event.units), 5)
+                        self.assertFalse(any(e for e in race.invader_contacts))
                         self.assertFalse(event.slow_tiles)
                         self.assertFalse(race.invader_contacts)
                     all_runs.append((race.tick, tuple(race.scores), event.center,
-                                     event.impact, race.invader_contacts, race.invader_slowed_ticks))
+                                     event.team, event.shots, event.impact,
+                                     race.invader_contacts, race.invader_slowed_ticks))
                 self.assertEqual(*all_runs)
 
-    def test_acid_speed_is_only_temporary_during_the_movement_call(self):
+    def test_acid_only_slows_rivals_and_does_not_change_hp(self):
         race = OreSiege(1830, invader_kind="acid")
-        worker = race.ants[0]
-        race.invader = species("acid").create(race, (worker.x, worker.y), race.tick)
+        team = race.ants[0].colony["id"]
+        owner = race.ants[0]
+        rival = next(a for a in race.ants if a.colony["id"] != team)
+        ally = next(a for a in race.ants if a.colony["id"] not in (team,rival.colony["id"]))
+        race.invader = species("acid").create(race, (owner.x, owner.y), race.tick, team=team)
         race.tick = race.invader.impact
-        race.invader.slow_tiles = {(int(worker.x), int(worker.y))}
-        original = worker.speed
-        with patch.object(race, "_advance_siege_units") as advance:
-            advance.side_effect = lambda duel: self.assertAlmostEqual(worker.speed, original*.52)
+        race.invader.slow_tiles = {(int(a.x),int(a.y)) for a in (owner,ally,rival)}
+        original = [(ant.speed,ant.hp) for ant in (owner,ally,rival)]
+        with patch.object(race, "_ally", return_value=ally.colony["id"]), \
+                patch.object(race, "_advance_siege_units") as advance:
+            self.assertFalse(hostile(race, team, ally.colony["id"]))
+            self.assertFalse(sting(race, owner, 1, .5, (owner.x,owner.y)))
+            self.assertFalse(sting(race, ally, 1, .5, (ally.x,ally.y)))
+            def during_movement(duel):
+                self.assertEqual(owner.speed, original[0][0])
+                self.assertEqual(ally.speed, original[1][0])
+                self.assertAlmostEqual(rival.speed, original[2][0]*.52)
+            advance.side_effect = during_movement
             race._advance_units(False)
-        self.assertEqual(worker.speed, original)
+        self.assertEqual([(a.speed,a.hp) for a in (owner,ally,rival)], original)

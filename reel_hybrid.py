@@ -711,7 +711,9 @@ class OreSiege(War):
         if (self.invader_kind == "acid" and event is not None
                 and event.impact <= self.tick < event.end and event.slow_tiles):
             factor = self.invader_rules.SLOW_FACTOR
-            speed = [(a, a.speed) for a in self.ants if (int(a.x), int(a.y)) in event.slow_tiles]
+            from reel_invaders import hostile
+            speed = [(a, a.speed) for a in self.ants
+                     if (int(a.x), int(a.y)) in event.slow_tiles and hostile(self, event.team, a.colony["id"])]
             self.invader_slowed_ticks += len(speed)
             try:
                 for ant, value in speed:

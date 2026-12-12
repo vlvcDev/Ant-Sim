@@ -374,16 +374,18 @@ hits and ore deliveries do not compete with the music. Use `--silent`
 for a reel without music or event sounds.
 
 
-## Experimental Ore Siege invaders
+## Experimental Ore Siege reinforcements
 
-`--invader fire|bullet|acid` showcases one neutral visitor. The flag is
-off by default and is not used in scheduled reels. The encounter tries
-to start near opposing colonies in a well-traveled lane; quiet maps may
-not qualify. Invaders never claim forts, earn ore, or join a team.
+`--invader fire|bullet|acid` showcases one species fighting for a colony.
+The flag is off by default and is not used in scheduled reels. A squad
+can deploy for an outnumbered colony near a contested front. The HUD
+names its owner, and its abilities leave that colony and any active
+truce partner untouched. These temporary reinforcements do not capture
+forts or deliver ore themselves.
 
-- `fire`: a glowing crack releases a brief neutral swarm.
-- `bullet`: a single oversized ant winds up and delivers one heavy sting.
-- `acid`: wood ants spray a temporary strip that slows crossing ants.
+- `fire`: three Fire Ants sweep enemies with short jets of cartoon flame.
+- `bullet`: one big, slow Bullet Ant lobs a heavy arcade shot.
+- `acid`: five Acid Spitters spray a temporary slow without damage.
 
 To review one event without other headline event rolls, use:
 

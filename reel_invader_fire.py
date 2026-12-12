@@ -1,31 +1,38 @@
-"""A short, neutral fire-ant incursion. Its RNG never touches the match."""
+"""Three short-lived colony reinforcements with arcade fire jets."""
 from dataclasses import dataclass, field
-from math import cos, hypot, pi, sin
+from math import atan2, cos, hypot, pi, sin
 
 import pygame as pg
 
 from reel_timing import FPS
 
 WARNING = FPS
-DURATION = 6 * FPS
-SWARM = 22
-STING_RADIUS = .95
-INTERVAL = 5
-MAX_STINGS = 20
-STING_COOLDOWN = 24
+DURATION = 7 * FPS
+RANGE = 4.0
+SPEED = .17
+MAX_HITS = 18
 
-EMBER = (255, 104, 40)
-HOT = (255, 197, 70)
-LIGHT = (255, 235, 156)
-CHAR = (46, 19, 28)
+EMBER = (255, 86, 35)
+HOT = (255, 166, 47)
+LIGHT = (255, 232, 142)
+CHAR = (44, 28, 34)
+
+
+@dataclass
+class FireAnt:
+    x: float
+    y: float
+    heading: float
+    ready: int
 
 
 @dataclass(frozen=True)
-class FireScout:
-    angle: float
+class FlameCast:
+    tick: int
+    x: float
+    y: float
+    heading: float
     reach: float
-    delay: int
-    tempo: int
 
 
 @dataclass
@@ -34,139 +41,154 @@ class FireAnts:
     start: int
     impact: int
     end: int
-    scouts: tuple[FireScout, ...]
+    team: int
+    units: tuple[FireAnt, ...]
     affected: int = 0
+    shots: list[int] = field(default_factory=list)
     hit_ticks: list[int] = field(default_factory=list)
-    last_hit: dict = field(default_factory=dict)
-    sparks: list[tuple[int, float, float]] = field(default_factory=list)
+    flames: list[FlameCast] = field(default_factory=list)
 
 
-def create(match, center, tick):
+def create(match, center, tick, *, team):
     x, y = center
-    scouts = []
-    for i in range(SWARM):
-        angle = i * 2 * pi / SWARM
-        dx, dy = cos(angle), sin(angle)
-        # Distances are clamped against the actual cave; no trajectories
-        # pass straight through a wall to reach a seemingly nearby fight.
-        limit = 2.7 + ((i * 11) % 13) * .16
-        reach = 0.
-        for n in range(1, int(limit * 8) + 1):
-            distance = n / 8
-            if not match.map.clear(x, y, x + dx * distance, y + dy * distance):
+    nearby = [a for a in match.ants if a.colony["id"] != team]
+    nearest = min(nearby, key=lambda a: (a.x-x)**2+(a.y-y)**2, default=None)
+    heading = atan2(nearest.y-y, nearest.x-x) if nearest is not None else -pi/2
+    units = []
+    for i, side in enumerate((-1, 0, 1)):
+        for space in (1.12, .76, .40, 0.):
+            ox, oy = x - sin(heading)*side*space, y + cos(heading)*side*space
+            if match.map.clear(x, y, ox, oy):
                 break
-            reach = distance
-        if reach >= .55:
-            scouts.append(FireScout(angle, reach, (i * 7) % 18, 25 + (i * 11) % 24))
-    return FireAnts(center, tick, tick + WARNING, tick + DURATION, tuple(scouts))
+        units.append(FireAnt(ox, oy, heading, tick + WARNING + i*4))
+    return FireAnts(center, tick, tick+WARNING, tick+DURATION, team, tuple(units))
 
 
-def poses(match, event, tick):
-    """Movement and drawing share the same deterministic trajectories."""
-    cx, cy = event.center
-    for scout in event.scouts:
-        age = tick - event.impact - scout.delay
-        remaining = event.end - tick
-        if age < 0 or remaining <= 0:
-            continue
-        advance = min(1., age / scout.tempo)
-        retreat = min(1., remaining / (FPS + scout.delay))
-        # Slight radial motion while milling around at the front.
-        breathing = .89 + .10 * cos(age * .23 + scout.angle * 2)
-        radius = scout.reach * min(advance, retreat) * breathing
-        dx, dy = cos(scout.angle), sin(scout.angle)
-        x, y = cx + radius * dx, cy + radius * dy
-        # A cave-in during the incursion can close a previously clear path.
-        if match.map.clear(cx, cy, x, y):
-            heading = scout.angle if retreat >= advance else scout.angle + pi
-            yield x, y, heading
+def _move(match, ant, tx, ty):
+    dx, dy = tx-ant.x, ty-ant.y
+    distance = hypot(dx,dy)
+    if distance:
+        ant.heading = atan2(dy,dx)
+        pace = min(SPEED, distance)/distance
+        ant.x, ant.y = match.map.slide(ant.x, ant.y, ant.x+dx*pace, ant.y+dy*pace)
 
 
 def step(match, event, sting):
     tick = match.tick
-    if not event.impact + 8 <= tick < event.end or (tick-event.impact) % INTERVAL:
+    if not event.impact <= tick < event.end:
         return
-    if event.affected >= MAX_STINGS:
+    ally = getattr(match, "_ally", lambda _: None)(event.team)
+    enemies = [a for a in match.ants if a.hp > 0 and a.colony["id"] not in (event.team, ally)]
+    if not enemies:
         return
-    ants = tuple(poses(match, event, tick))
-    x0, y0 = event.center
-    # Event contacts are neutral, with no RNG or priority by colony color.
-    for victim in tuple(match.ants):
-        if victim.hp <= 0 or abs(victim.x-x0) > 6 or abs(victim.y-y0) > 6:
+    for ant in event.units:
+        # Do not aim all three ants at exactly the same location when the
+        # formation is already close. A clear shot takes priority over travel.
+        options = sorted(enemies, key=lambda a: (a.x-ant.x)**2+(a.y-ant.y)**2)
+        shot = None
+        for target in options:
+            distance = hypot(target.x-ant.x,target.y-ant.y)
+            if distance > RANGE:
+                break
+            if target.hp > 0 and match.map.clear(ant.x, ant.y, target.x, target.y):
+                shot = target, distance
+                break
+        if shot is None:
+            target = options[0]
+            nav = getattr(match.map, "waypoint", None)
+            tx,ty = nav(ant.x,ant.y,target.x,target.y) if nav else (target.x,target.y)
+            _move(match,ant,tx,ty)
             continue
-        if tick - event.last_hit.get(victim, tick-STING_COOLDOWN) < STING_COOLDOWN:
+        target, distance = shot
+        theta = atan2(target.y-ant.y,target.x-ant.x)
+        ant.heading = theta
+        if tick < ant.ready or event.affected >= MAX_HITS:
             continue
-        closest = None
-        best = STING_RADIUS
-        for x, y, _ in ants:
-            dist = hypot(victim.x-x, victim.y-y)
-            if dist < best and match.map.clear(x, y, victim.x, victim.y):
-                closest, best = (x, y), dist
-        if closest is None:
-            continue
-        event.last_hit[victim] = tick
-        event.sparks.append((tick, victim.x, victim.y))
-        sting(victim, 1, .52, closest)
-        event.affected += 1
-        if tick not in event.hit_ticks:
+        reach = min(RANGE, distance+.6)
+        event.shots.append(tick)
+        event.flames.append(FlameCast(tick,ant.x,ant.y,theta,reach))
+        ant.ready = tick+22
+        ux,uy = cos(theta), sin(theta)
+        affected = 0
+        # A short cartoon fan can catch the target and one nearby enemy.
+        # Every contact checks current health, team, contact angle and walls.
+        for victim in options:
+            if victim.hp <= 0:
+                continue
+            dx,dy = victim.x-ant.x,victim.y-ant.y
+            ahead, side = dx*ux+dy*uy, abs(ux*dy-uy*dx)
+            if (victim is not target and
+                    (ahead < 0. or ahead > reach or side > .25+.21*ahead)):
+                continue
+            if not match.map.clear(ant.x,ant.y,victim.x,victim.y):
+                continue
+            sting(victim, 1, .55, (ant.x,ant.y))
+            affected += 1
+            event.affected += 1
             event.hit_ticks.append(tick)
-        if event.affected >= MAX_STINGS:
-            return
+            if affected == 2 or event.affected >= MAX_HITS:
+                break
 
 
-def _fire_scout(surface, x, y, angle, cell, phase):
-    # Tiny six-legged silhouettes, each with a hot rim and red abdomen.
-    ux, uy = cos(angle), sin(angle)
+def _paint_ant(surface, ant, color, cell, tick):
+    ux, uy = cos(ant.heading), sin(ant.heading)
     vx, vy = -uy, ux
-    px, py = x*cell, y*cell
-    size = max(1., cell / 8)
+    px, py = ant.x*cell, ant.y*cell
+    size = max(1., cell / 6)
     def at(a, b):
         return round(px + size*(a*ux+b*vx)), round(py + size*(a*uy+b*vy))
     for side in (-1, 1):
         for i in (-1, 0, 1):
-            gait = (i+phase) % 2
-            pg.draw.line(surface, EMBER, at(i, side), at(i + gait - .5, 3*side))
-    wide = max(2, round(size*2))
-    pg.draw.circle(surface, CHAR, at(-2.1, 0), wide + 1)
-    pg.draw.circle(surface, EMBER, at(-2.1, 0), wide)
-    pg.draw.circle(surface, CHAR, at(.12, 0), max(1, wide-1))
-    pg.draw.circle(surface, HOT, at(1.65, 0), max(1, wide-1))
-    pg.draw.line(surface, HOT, at(2.2, 0), at(3.2, 1.6))
-    pg.draw.line(surface, HOT, at(2.2, 0), at(3.2, -1.6))
+            gait = (i+int(tick//4))%2
+            pg.draw.lines(surface, CHAR, False, (at(i,side),at(i,2*side),at(i+gait-.5,3*side)), 2)
+            pg.draw.line(surface, color, at(i,2*side), at(i+gait-.5,3*side))
+    for a,b,rad in ((-2,0,2),(.1,0,1.4),(2,0,1.4)):
+        r=max(1,round(rad*size))
+        pg.draw.circle(surface, CHAR, at(a,b), r+1)
+        pg.draw.circle(surface, color, at(a,b), r)
+    pg.draw.line(surface, HOT, at(-1.2,1.3), at(2.9,1.3), max(2,round(size*1.4)))
+    pg.draw.line(surface, EMBER, at(-1.5,1.4), at(-.6,1.4), max(2,round(size*2)))
+    pg.draw.circle(surface, LIGHT, at(3.2,1.3), max(1,round(size*.6)))
+    for side in (-1,1):
+        pg.draw.line(surface, color, at(2.6,side*.7),at(3.5,side*1.5))
+
+
+def _paint_flame(surface, match, cast, age, cell):
+    dx,dy = cos(cast.heading),sin(cast.heading)
+    travel = min(1., (age+2)/5.)
+    strength = min(1.,(13-age)/7.)
+    for i in range(23):
+        placement = (i+1)/23
+        reach = cast.reach*placement*travel
+        sway = sin(i*5.321+cast.tick*.34+age*.48)*(.10+reach*.16)
+        x,y = cast.x+dx*reach-dy*sway, cast.y+dy*reach+dx*sway
+        if not match.map.open(x,y) or not match.map.clear(cast.x,cast.y,x,y):
+            continue
+        shade = LIGHT if i < 7 else HOT if i < 17 else EMBER
+        dot = max(1,round(cell*(.17+.23*placement)*strength))
+        pg.draw.rect(surface,shade,(round(x*cell)-dot//2,round(y*cell)-dot//2,dot,dot))
+    # A brief safety-orange muzzle flash ties the fan to the weapon.
+    if age < 4:
+        muzzle = round((cast.x+dx*.42)*cell),round((cast.y+dy*.42)*cell)
+        pg.draw.circle(surface,HOT,muzzle,max(1,round(cell*.28)))
+        pg.draw.circle(surface,LIGHT,muzzle,max(1,round(cell*.14)))
 
 
 def draw(surface, match, event, cell, visual_tick):
     if not event.start <= visual_tick < event.end:
         return
-    cx, cy = event.center
-    age = visual_tick-event.start
-    center = round(cx*cell), round(cy*cell)
-    slit = ((-.83, .28), (-.38, -.11), (-.13, .19), (.27, -.24), (.81, -.36))
-    points = [(round((cx+x)*cell), round((cy+y)*cell)) for x,y in slit]
-    strength = min(1., (event.end-visual_tick)/FPS)
-    hot = tuple(round(low+(high-low)*strength) for low,high in zip(CHAR,EMBER))
-    if match.map.open(cx, cy):
-        pg.draw.lines(surface, CHAR, False, points, max(3, cell//2))
-        pg.draw.lines(surface, hot, False, points, max(2, cell//4))
-        for n in range(8):
-            angle = n*pi/4 + age*.12
-            spread = .22 + ((age+n*7) % 22)*.048
-            x, y = cx+cos(angle)*spread, cy+sin(angle)*spread
-            if match.map.open(x, y):
-                pg.draw.rect(surface, HOT if n%3 else LIGHT,
-                             (round(x*cell), round(y*cell), max(1,cell//5), max(1,cell//5)))
-        if abs(visual_tick-event.impact) < 4:
-            pg.draw.circle(surface, LIGHT, center, max(1,cell//3))
-    for x, y, heading in poses(match,event,visual_tick):
-        _fire_scout(surface,x,y,heading,cell,int(visual_tick//3))
-    for tick,x,y in event.sparks:
-        elapsed = visual_tick-tick
-        if not 0 <= elapsed < 9:
-            continue
-        for n in range(6):
-            angle = n*pi/3 + tick*.1
-            pace = .16 + elapsed*.085
-            tip = x+cos(angle)*pace, y+sin(angle)*pace
-            if match.map.open(*tip):
-                px, py = map(round, (tip[0]*cell,tip[1]*cell))
-                pg.draw.rect(surface, HOT if n%2 else LIGHT, (px,py,2,2))
+    color = match.teams[event.team].color
+    if visual_tick < event.impact:
+        # Three orange beacons telegraph the exact reinforcement positions.
+        for ant in event.units:
+            center = round(ant.x*cell),round(ant.y*cell)
+            radius=max(2,round(cell*(.33+.21*(visual_tick-event.start)/WARNING)))
+            pg.draw.circle(surface,EMBER,center,radius,1)
+            pg.draw.circle(surface,LIGHT,center,max(1,cell//6))
+        return
+    for flame in event.flames:
+        age = visual_tick-flame.tick
+        if 0 <= age < 13:
+            _paint_flame(surface,match,flame,age,cell)
+    for ant in event.units:
+        _paint_ant(surface,ant,color,cell,visual_tick)
