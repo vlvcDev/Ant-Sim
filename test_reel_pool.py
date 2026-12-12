@@ -1,0 +1,165 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import pygame as pg
+
+from reel_palette import PALETTES
+from render_reel import render
+from reel_pool import (MAX_RIPPLES, POOL_TILE_TARGET, MineralPool, PoolSite,
+                       _traffic_interest, basin_cells, choose_pool, choose_random_pools, dry_bank,
+                       expand_basin, roll_pool_sizes, wide_pool)
+
+
+class PoolTests(unittest.TestCase):
+    def test_traffic_box_sums_match_direct_counts_at_both_edges(self):
+        cave = [[0]*12 for _ in range(21)]
+        traffic = {(-2, -2): 64, (0, 0): 4, (11, 20): 9, (13, 22): 7,
+                   (2, 16): 2, (7, 11): 33, (99, 20): 71}
+        actual = _traffic_interest(cave, traffic)
+        for y, row in enumerate(actual):
+            for x, value in enumerate(row):
+                self.assertEqual(value, sum(traffic.get((x+dx,y+dy), 0)
+                                            for dx in range(-2, 3) for dy in range(-2, 3)))
+
+    def test_default_renderer_rolls_pools_only_for_ore_siege_and_can_skip_or_override(self):
+        sample = PoolSite(4, 20, 3, 3)
+        for mode, options, rolls, size in (
+            ("ore-siege", {}, True, None),
+            ("ore-siege", {"shallow_pool": False}, False, None),
+            ("ore-siege", {"pool_tiles": 250}, True, 250),
+            ("war", {}, False, None),
+            ("ore", {}, False, None),
+        ):
+            with self.subTest(mode=mode, options=options), TemporaryDirectory() as temp:
+                def preplay(_seed, *, pool_sites, pool_tiles, **_):
+                    self.assertIs(pool_sites is not None, rolls)
+                    self.assertEqual(pool_tiles, size)
+                    if pool_sites is not None:
+                        pool_sites.append(sample)
+                    return 1
+
+                with (patch.dict("os.environ", {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}),
+                      patch("render_reel.shutil.which", return_value="/ffmpeg"),
+                      patch("render_reel.war_match_length", side_effect=preplay),
+                      patch("render_reel.Art", side_effect=RuntimeError("art reached")) as art):
+                    with self.assertRaisesRegex(RuntimeError, "art reached"):
+                        render(Path(temp) / "test.mp4", 901, mode=mode, silent=True, **options)
+                    self.assertEqual(art.call_args.kwargs["pool_sites"], [sample] if rolls else ())
+
+    def test_placement_is_seeded_clear_and_avoids_ore_and_forts(self):
+        cave = [[0]*34 for _ in range(40)]
+        for y in range(20,33):
+            cave[y][17] = 1
+        fort = SimpleNamespace(center=(9,25),radius=2)
+        ore = {"position":(22,24),"size":3}
+        traffic = {(13,33):100}
+        pool = choose_pool(cave,[fort],[ore],traffic,5)
+        self.assertEqual(pool,choose_pool(cave,[fort],[ore],traffic,5))
+        self.assertIn((13,33),pool.cells)
+        self.assertTrue(all(not cave[y][x] and not (22 <= x < 25 and 24 <= y < 27)
+                            for x,y in pool.cells))
+
+    def test_pool_clips_to_connected_cave_floor_and_preserves_tile_grain(self):
+        cave = [[0]*15 for _ in range(15)]
+        cave[5][5] = cave[6][5] = 1
+        cave[5][6] = 1
+        wet = basin_cells(cave,4,5,7,4)
+        self.assertTrue(10 <= len(wet) < 28)
+        self.assertNotIn((5,5),wet)
+        visited = {wet[0]}
+        for _ in wet:
+            visited.update((x,y) for x,y in wet
+                           if any((x+dx,y+dy) in visited for dx,dy in ((0,1),(0,-1),(1,0),(-1,0))))
+        self.assertEqual(visited,set(wet))
+        terrain = pg.Surface((150,150))
+        terrain.fill((40,35,60))
+        gx,gy = max(wet)
+        terrain.set_at((gx*10+5,gy*10+5),(90,80,100))
+        pool = MineralPool(PoolSite(4,5,7,4,wet), PALETTES["amethyst"], 10,
+                           terrain=terrain,cave=cave)
+        self.assertEqual(pool.mask.get_at((15,5)).a,0)
+        px,py = (gx-4)*10+5,(gy-5)*10+5
+        self.assertEqual(pool.mask.get_at((px,py)).a,255)
+        self.assertGreater(pool.base.get_at((px,py)).r,pool.base.get_at((px+1,py)).r)
+        self.assertTrue(all(dry_bank(cave,x,y) for x,y in wet))
+
+    def test_larger_basin_fills_open_contours_but_never_crosses_a_wall(self):
+        cave = [[0]*38 for _ in range(44)]
+        for row in cave:
+            row[18] = 1
+        ore = {"position":(11,27),"size":2}
+        fort = SimpleNamespace(center=(12.5,34.5),radius=2)
+        initial = PoolSite(14,27,3,3)
+        pool = expand_basin(cave,initial,[fort],[ore])
+        self.assertEqual(len(pool.cells),POOL_TILE_TARGET)
+        self.assertTrue(set(initial.cells).issubset(pool.cells))
+        self.assertTrue(any(x==16 for x,_ in pool.cells))
+        self.assertTrue(all(x<17 for x,_ in pool.cells))
+        self.assertFalse(any(10<=x<14 and 26<=y<30 for x,y in pool.cells))
+        self.assertFalse(any((x+.5-12.5)**2+(y+.5-34.5)**2 < 9 for x,y in pool.cells))
+
+    def test_full_250_tile_pond_keeps_cardinal_and_diagonal_clearance(self):
+        cave = [[0]*46 for _ in range(52)]
+        for y in range(20,48):
+            cave[y][21]=1
+        pond = wide_pool(cave,[],[],{(26,31):40},250)
+        self.assertEqual(len(pond.cells),250)
+        self.assertIn((26,31),pond.cells)
+        self.assertTrue(all(dry_bank(cave,x,y) for x,y in pond.cells))
+        self.assertFalse(dry_bank(cave,20,19))
+
+    def test_seeded_roll_covers_every_count_and_both_inclusive_size_limits(self):
+        rolls = [roll_pool_sizes(seed) for seed in range(2000)]
+        self.assertEqual({len(r) for r in rolls},set(range(5)))
+        sizes = {n for r in rolls for n in r}
+        self.assertEqual((min(sizes),max(sizes)),(50,264))
+        self.assertEqual(roll_pool_sizes(901),rolls[901])
+
+    def test_multiple_pools_keep_dry_space_and_use_exact_rolled_sizes(self):
+        cave = [[0]*54 for _ in range(96)]
+        pools = choose_random_pools(cave,[],[],{(20,25):10},901)
+        self.assertEqual([len(p.cells) for p in pools],sorted(roll_pool_sizes(901),reverse=True))
+        self.assertEqual(pools,choose_random_pools(cave,[],[],{(20,25):10},901))
+        seen = set()
+        for pool in pools:
+            for x,y in pool.cells:
+                self.assertTrue(dry_bank(cave,x,y))
+                self.assertFalse(any((x+dx,y+dy) in seen for dx in (-1,0,1) for dy in (-1,0,1)))
+            seen.update(pool.cells)
+        zero = next(i for i in range(20) if not roll_pool_sizes(i))
+        self.assertEqual(choose_random_pools(cave,[],[],{},zero),())
+        self.assertEqual(choose_random_pools([[0]*8 for _ in range(24)],[],[],{},901),())
+
+    def test_crossing_creates_ripples_without_moving_ants(self):
+        ant = type("Ant", (), {})()
+        ant.x, ant.y = 5.5, 5.5
+        pool = MineralPool(PoolSite(3,4,5,3),PALETTES["amethyst"],10)
+        race = SimpleNamespace(tick=0,ants=[ant],cave=[[0]*12 for _ in range(12)])
+        pool.observe(race)
+        pool.observe(race)
+        self.assertEqual(len(pool.ripples),1)
+        self.assertEqual((ant.x,ant.y),(5.5,5.5))
+        for t in range(1,121):
+            race.tick=t
+            ant.x = 5.5 if t % 2 == 0 else 2.
+            pool.observe(race)
+        self.assertLessEqual(len(pool.ripples),MAX_RIPPLES)
+
+    def test_hidden_pool_and_buried_pool_do_not_draw(self):
+        pool = MineralPool(PoolSite(3,4,5,3),PALETTES["amethyst"],10)
+        race = SimpleNamespace(tick=0,ants=[],cave=[[0]*12 for _ in range(12)])
+        canvas = pg.Surface((120,120))
+        canvas.fill((1,2,3))
+        pool.draw(canvas,race,0,visible=lambda x,y:False)
+        self.assertEqual(canvas.get_at((55,55))[:3],(1,2,3))
+        pool.draw(canvas,race,0)
+        self.assertNotEqual(canvas.get_at((55,55))[:3],(1,2,3))
+        canvas.fill((1,2,3))
+        race.cave[5][5] = 1
+        pool.draw(canvas,race,0)
+        self.assertEqual(canvas.get_at((55,55))[:3],(1,2,3))
+        self.assertEqual(canvas.get_at((45,55))[:3],(1,2,3))
+        self.assertNotEqual(canvas.get_at((35,55))[:3],(1,2,3))

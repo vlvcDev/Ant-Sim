@@ -1,0 +1,519 @@
+"""Export a variable-length Ant Arena episode without a desktop window.
+
+Example: python render_reel.py --seed 30 --output ant-arena-v1.mp4
+"""
+
+import argparse
+from dataclasses import replace
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import wave
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+
+import numpy as np
+import pygame as pg
+
+from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
+from reel_event_camera import GAP as CLOSEUP_GAP, active_closeup, event_closeups
+from reel_event_cues import TRUCE_LABEL_FRAMES, schedule_truce
+from reel_layout import LAYOUTS
+from reel_invaders import KINDS as INVADER_KINDS
+from reel_flash_flood import OPENING_TRAFFIC_SECONDS, flood_roll
+from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, starting_worker_count
+from reel_palette import PALETTES, apply_colony_palette, select_palette
+from reel_race import Race
+from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
+from reel_ui import ReelUI
+from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
+from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
+from reel_war_map import FORTRESS_LAYOUTS
+from collections import Counter
+from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_pool_sizes
+from reel_motion import capture_positions, midpoint_positions
+from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
+
+RATE = 44_100
+
+
+def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(), event_ticks=()):
+    """A simple original arcade pulse; no samples or licensed tracks."""
+    match = duration - INTRO - REVEAL
+    finish = INTRO + match
+    mix = np.zeros(duration * RATE, dtype=np.float32)
+
+    def note(at, pitch, seconds, volume, harmonic=0.0, slide=0, *, bus=mix):
+        start = round(at * RATE)
+        count = min(int(RATE * seconds), len(bus) - start)
+        if count <= 0:
+            return
+        t = np.arange(count, dtype=np.float32) / RATE
+        phase = 2 * np.pi * (pitch * t + slide * t * t / 2)
+        amp = np.minimum(t / .009, 1) * np.exp(-4.5 * t / seconds)
+        bus[start:start + count] += volume * amp * (np.sin(phase) + harmonic * np.sin(2 * phase))
+
+    for at, freq in [(0.12, 440), (1.04, 523.25), (2.04, 659.25)]:
+        note(at, freq, .19, .13, .25)
+    note(3, 880, .26, .19, .15)
+    bass = [55, 55, 65.41, 55, 73.42, 65.41, 49, 49]
+    arpeggio = [220, 329.63, 261.63, 392, 246.94, 293.66, 261.63, 329.63]
+    for step in range(match * 4):
+        at = INTRO + step * .25
+        note(at, bass[step // 4 % len(bass)], .21, .092 if step % 2 == 0 else .056, .32)
+        if step % 8 in (1, 3, 6):
+            note(at + .018, arpeggio[(step // 2) % len(arpeggio)], .16, .034, .38)
+        if step % 4 == 0 or (at >= finish - 5 and step % 2 == 0):
+            note(at, 122, .10, .107, slide=-650)
+        if step % 4 == 2:
+            note(at, 3200, .028, .025, .1, slide=-6500)
+    for i, p in enumerate([440, 554.37, 659.25, 880]):
+        note(finish + i * .12, p, .7, .115, .22)
+        note(finish + .7 + i * .12, p, .47, .034, .13)
+    # Tick 1 is the first frame after the opener. Keep music and impacts
+    # separate so simultaneous events remain audible without hard clipping.
+    cues = {(cue.tick, cue.kind) for cue in siege_cues} | set(tunnel_ticks) | set(event_ticks)
+    if cues:
+        effects = np.zeros_like(mix)
+        duck = np.ones_like(mix)
+        for tick, kind in sorted(cues):
+            voices = CUE_VOICES.get(kind)
+            if not voices or not 1 <= tick <= match*FPS:
+                continue
+            at = INTRO + (tick-1)/FPS
+            for delay, pitch, seconds, volume, harmonic, slide in voices:
+                note(at+delay, pitch, seconds, volume, harmonic, slide, bus=effects)
+            if kind in FEATURED_CUES:
+                start = round(at*RATE)
+                size = min(round(.48*RATE), len(mix)-start)
+                t = np.arange(size, dtype=np.float32) / RATE
+                dip = .36*np.minimum(t/.015, 1)*np.maximum(0, 1-t/.48)
+                window = duck[start:start+size]
+                np.minimum(window, 1-dip, out=window)
+        mix *= duck
+        mix += .78*np.tanh(effects/.78)
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(RATE)
+        wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def war_match_length(seed, *, starting_ants=None, siege_cues=None,
+                     tunnel_ticks=None, event_ticks=None, playback=None, closeups=None, truce_cues=None,
+                     playback_rates=None, pool_sites=None, pool_tiles=None,
+                     fortress_layout="auto", hybrid=False,
+                     fort_workers=False, convert_survivors=False,
+                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
+                     shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None):
+    """Preplay until one colony wins, leaving a second to see the final capture."""
+    trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
+                      convert_survivors=convert_survivors, last_stand=last_stand,
+                      territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                      shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind) if hybrid else
+             War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
+    probe = PaceProbe() if playback is not None else None
+    needs_pool_sites = pool_sites is not None and (pool_tiles is not None or roll_pool_sizes(seed))
+    traffic = Counter() if needs_pool_sites else None
+    opening_cave = tuple(map(tuple,trial.cave)) if traffic is not None else None
+    traffic_end = OPENING_TRAFFIC_SECONDS * FPS
+
+    def place_pools():
+        if pool_tiles is None:
+            pool_sites.extend(choose_random_pools(opening_cave,trial.forts,trial.food,traffic,seed))
+        else:
+            hero = trial.forts[trial.hero_arrival[2]].center if trial.hero_arrival else None
+            site = choose_pool(opening_cave,trial.forts,trial.food,traffic,seed,hero,limit=pool_tiles)
+            if site is not None:
+                pool_sites.append(site)
+
+    pools_placed = False
+    while not trial.finished:
+        if hybrid and trial.tick >= 150 * FPS:
+            raise ValueError("Ore Siege did not finish in 150 simulation seconds; try another seed.")
+        trial.step()
+        if traffic is not None and trial.tick <= traffic_end and trial.tick % 4 == 0:
+            traffic.update((int(ant.x),int(ant.y)) for ant in trial.ants)
+        if flash_flood and needs_pool_sites and trial.tick == traffic_end:
+            place_pools()
+            pools_placed = True
+            trial.configure_flood(pool_sites)
+        if probe is not None:
+            probe.observe(trial)
+    if siege_cues is not None:
+        siege_cues.extend(trial.siege_cues)
+    if tunnel_ticks is not None and trial.tunnel:
+        tunnel_ticks.append((trial.tunnel.warned_at, "crack"))
+        if trial.tunnel.opened_at is not None:
+            tunnel_ticks.append((trial.tunnel.opened_at, "breach"))
+    collapse = getattr(trial, "cave_in", None)
+    if tunnel_ticks is not None and collapse:
+        tunnel_ticks.append((collapse.warned_at, "ceiling-crack"))
+        if collapse.fell_at is not None:
+            tunnel_ticks.append((collapse.fell_at, "collapse"))
+    total_frames = full_match_frames(trial.tick)
+    shots = event_closeups(trial) if closeups is not None or truce_cues is not None else ()
+    if closeups is not None:
+        closeups.extend(shots)
+    presentation = schedule_truce(trial, shots) if truce_cues is not None else None
+    if truce_cues is not None:
+        truce_cues.append(presentation)
+    if event_ticks is not None:
+        event_ticks.extend(battle_sound_cues(trial, truce_presentation=presentation))
+    if playback is not None:
+        if presentation is not None:
+            for tick in (presentation.start, presentation.end):
+                if tick is not None:
+                    probe.protected.update(range(tick, tick+TRUCE_LABEL_FRAMES))
+        probe.protected.update(tick for tick, _ in event_ticks or ())
+        for shot in closeups or ():
+            probe.protected.update(range(shot.tick, shot.tick+shot.duration))
+        # Keep the wide breather in the edit, not just in simulation time.
+        for shot in (closeups or ())[:-1]:
+            end = shot.tick+shot.duration
+            probe.protected.update(range(end, end+CLOSEUP_GAP))
+        slow = closeup_slow_windows(shots, collapse, trial.tick)
+        playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
+                                       slow_windows=slow, rates=playback_rates))
+    if needs_pool_sites and not pools_placed:
+        place_pools()
+    return total_frames // FPS
+
+
+def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
+           mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
+           fort_workers=False, convert_survivors=False,
+           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
+           event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
+           shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
+           fort_handoff=False, carved_forts=False, invader_kind=None):
+    cave = select_palette(seed, theme)
+    if mode not in ("ore", "war", "ore-siege"):
+        raise ValueError(f"Unknown mode: {mode!r}")
+    hybrid = mode == "ore-siege"
+    war = mode != "ore"
+    if truce_event is not None and not hybrid:
+        raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
+    if invader_kind is not None and (not hybrid or invader_kind not in INVADER_KINDS):
+        raise ValueError("--invader selects one Ore Siege species: fire, bullet, or acid.")
+    if carved_forts and not hybrid:
+        raise ValueError("--carved-forts only applies to Ore Siege.")
+    if fort_handoff and not hybrid:
+        raise ValueError("--fort-handoff only applies to Ore Siege.")
+    if cave_depth and not hybrid:
+        raise ValueError("--cave-depth only applies to Ore Siege.")
+    if stone_veins is None:
+        stone_veins = hybrid
+    if stone_veins and not hybrid:
+        raise ValueError("--stone-veins only applies to Ore Siege.")
+    if flash_flood is None:
+        flash_flood = hybrid and flood_roll(seed)
+    if flash_flood and not hybrid:
+        raise ValueError("--flash-flood only applies to Ore Siege.")
+    if living_bridge and not hybrid:
+        raise ValueError("--living-bridge only applies to Ore Siege.")
+    if shelf_chambers and not hybrid:
+        raise ValueError("--shelf-chambers only applies to Ore Siege.")
+    if settling_rubble and not hybrid:
+        raise ValueError("--settling-rubble only applies to Ore Siege.")
+    if pool_tiles is not None and not 1 <= pool_tiles <= MAX_POOL_TILES:
+        raise ValueError(f"--pool-tiles must be between 1 and {MAX_POOL_TILES}.")
+    if shallow_pool is None:
+        shallow_pool = hybrid
+    shallow_pool = shallow_pool or pool_tiles is not None
+    if shallow_pool and not hybrid:
+        raise ValueError("--shallow-pool only applies to Ore Siege.")
+    if discovery_fog is None:
+        discovery_fog = hybrid
+    if discovery_fog and not hybrid:
+        raise ValueError("--fog only applies to Ore Siege.")
+    if event_lighting is None:
+        event_lighting = hybrid
+    if event_lighting and not hybrid:
+        raise ValueError("--event-lighting only applies to Ore Siege.")
+    if cave_in_event and not hybrid:
+        raise ValueError("--cave-in-event only applies to Ore Siege.")
+    if hero_event and not hybrid:
+        raise ValueError("--hero-event only applies to Ore Siege.")
+    if starting_workers is not None and not hybrid:
+        raise ValueError("--starting-workers only applies to Ore Siege.")
+    if hybrid:
+        starting_workers = starting_worker_count(seed, starting_workers)
+    if not territory_damage and not hybrid:
+        raise ValueError("--no-territory-bonus only applies to Ore Siege.")
+    if not last_stand and not hybrid:
+        raise ValueError("--no-last-stand only applies to Ore Siege.")
+    if convert_survivors and not hybrid:
+        raise ValueError("--convert-survivors only applies to Ore Siege.")
+    if fort_workers and not hybrid:
+        raise ValueError("--fort-workers only applies to Ore Siege.")
+    if war and layout != "auto":
+        raise ValueError("Siege modes use their own arena; omit --layout.")
+    if mode != "war" and starting_ants is not None:
+        raise ValueError("--starting-ants only applies to Ant War.")
+    if not war and realtime:
+        raise ValueError("--real-time only applies to Ant War or Ore Siege.")
+    if not war and fortress_layout is not None:
+        raise ValueError("--fortresses only applies to Ant War or Ore Siege.")
+    if fortress_layout is None:
+        fortress_layout = "auto"
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError("FFmpeg must be installed and on PATH.")
+    if output.suffix.lower() != ".mp4":
+        raise ValueError("Choose an output filename ending in .mp4.")
+    if output.exists():
+        raise FileExistsError(f"Output already exists: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    siege_cues, tunnel_ticks, event_ticks, closeups = [], [], [], []
+    playback = [] if war and not realtime else None
+    playback_rates = [] if playback is not None else None
+    pool_sites = [] if shallow_pool else None
+    truce_cues = [] if hybrid else None
+    if war:
+        match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
+                                 tunnel_ticks=tunnel_ticks, event_ticks=event_ticks,
+                                 playback=playback, closeups=closeups, truce_cues=truce_cues,
+                                 playback_rates=playback_rates, pool_sites=pool_sites,
+                                 pool_tiles=pool_tiles,
+                                 fortress_layout=fortress_layout,
+                                 hybrid=hybrid, fort_workers=fort_workers,
+                                 convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
+                                 starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                                 shelf_chambers=shelf_chambers, living_bridge=living_bridge, flash_flood=flash_flood,
+                                 invader_kind=invader_kind)
+        if playback is not None:
+            # Protected cues are present exactly once in the edit. Translate
+            # their source ticks to the equivalent one-based playback frames.
+            retime = {}
+            for i, tick in enumerate(playback, 1):
+                retime.setdefault(tick, i)
+            siege_cues = [replace(cue, tick=retime[cue.tick]) for cue in siege_cues]
+            tunnel_ticks = [(retime[tick], kind) for tick, kind in tunnel_ticks]
+            event_ticks = [(retime[tick], kind) for tick, kind in event_ticks]
+            match = len(playback) // FPS
+        duration = INTRO + match + REVEAL
+    else:
+        match = match_seconds(duration)
+        if not silent:
+            event_ticks = ore_sound_cues(Race(seed, layout), match*FPS)
+    pg.init()
+    pg.display.set_mode((1, 1))
+    try:
+        if hybrid:
+            race = OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
+                            convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
+                            starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                            shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind)
+        elif war:
+            race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
+        else:
+            race = Race(seed, layout)
+        apply_colony_palette(race, seed, cave)
+        truce_presentation = truce_cues[0] if truce_cues else None
+        art = Art(race, seed, cave, truce_presentation=truce_presentation,
+                  event_lighting=event_lighting, settling_rubble=settling_rubble,
+                  discovery_fog=discovery_fog, pool_sites=pool_sites or (), stone_veins=stone_veins,
+                  cave_depth=cave_depth, fort_handoff=fort_handoff, carved_forts=carved_forts)
+        canvas = pg.Surface(SIZE).convert()
+        ui = ReelUI()
+        # Same-filesystem temp output avoids leaving a partial MP4 on failure.
+        with tempfile.TemporaryDirectory(prefix=".ant-render-", dir=output.parent) as scratch:
+            temp_video = Path(scratch, "reel.mp4")
+            cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                   "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size",
+                   f"{SIZE[0]}x{SIZE[1]}", "-framerate", str(FPS), "-i", "pipe:0"]
+            if not silent:
+                audio = Path(scratch, "score.wav")
+                soundtrack(audio, duration, siege_cues=siege_cues, tunnel_ticks=tunnel_ticks,
+                           event_ticks=event_ticks)
+                cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "128k"]
+            cmd += ["-vf", "scale=1080:1920:flags=neighbor", "-c:v", "libx264",
+                    "-threads", "3", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart", str(temp_video)]
+            with subprocess.Popen(cmd, stdin=subprocess.PIPE) as ffmpeg:
+                assert ffmpeg.stdin is not None
+                try:
+                    focus_team, focus_frame = None, -FPS
+                    for frame in range(duration * FPS):
+                        elapsed = (frame - INTRO * FPS) / FPS
+                        live = 0 <= elapsed < match
+                        battle_elapsed, speed = elapsed, 1.
+                        ant_poses, motion_tick = None, None
+                        if live and war:
+                            index = frame - INTRO*FPS
+                            tick = index + 1 if playback is None else playback[index]
+                            if playback_rates is not None:
+                                speed = playback_rates[index]
+                            extra_picture = (
+                                playback is not None and speed < 1 and
+                                index+1 < len(playback) and playback[index+1] == tick and
+                                race.tick == tick-1)
+                            previous = capture_positions(race.ants) if extra_picture else None
+                            while race.tick < tick:
+                                race.step()
+                                if hybrid and flash_flood and race.tick == OPENING_TRAFFIC_SECONDS*FPS:
+                                    race.configure_flood(pool_sites or ())
+                                for pool in art.pools:
+                                    pool.observe(race)
+                                if art.discovery_fog is not None:
+                                    art.discovery_fog.update(race)
+                            if previous is not None:
+                                ant_poses = midpoint_positions(race.ants, previous, race.cave)
+                                motion_tick = tick-.5
+                            battle_elapsed = (race.tick-1) / FPS
+                        elif live:
+                            old_lead = race.lead_changes
+                            race.step()
+                            if elapsed >= 5 and race.lead_changes > old_lead:
+                                focus_team, focus_frame = race.previous_leader, frame
+                        focus_age = frame - focus_frame
+                        focus = ((focus_team, 1 - focus_age / FPS)
+                                 if live and focus_team is not None and focus_age < FPS else None)
+                        shot = active_closeup(closeups, race.tick) if live and war else None
+                        art.cave(canvas, race, show_deliveries=live, lead_focus=focus, closeup=shot,
+                                 ant_poses=ant_poses, motion_tick=motion_tick)
+                        if elapsed < 0:
+                            ui.opening(canvas, race, INTRO - frame // FPS)
+                        elif elapsed >= match:
+                            if war:
+                                ui.war_result(canvas, race)
+                            else:
+                                ui.result(canvas, race)
+                        else:
+                            if war:
+                                ui.war_hud(canvas, race, battle_elapsed, speed=speed,
+                                           truce_presentation=truce_presentation)
+                            else:
+                                ui.hud(canvas, race, elapsed, match)
+                            if elapsed < .56:
+                                panel(canvas, (MIDDLE - 66, 430, 132, 70), ORE, radius=4)
+                                text(canvas, "GO!", MIDDLE, 438, 43, ORE, align="center")
+                        ffmpeg.stdin.write(pg.image.tobytes(canvas, "RGB"))
+                finally:
+                    ffmpeg.stdin.close()
+                if ffmpeg.wait():
+                    raise RuntimeError("FFmpeg could not encode the race.")
+            # Atomic no-clobber publish. An output that appeared while rendering wins.
+            os.link(temp_video, output)
+        return tuple(zip(race.teams, race.scores))
+    finally:
+        pg.quit()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--seed", type=int, default=30, help="seed for the cave and simulation")
+    parser.add_argument("--output", type=Path, default=Path("ant-arena.mp4"))
+    parser.add_argument("--layout", choices=("auto", *LAYOUTS), default="auto",
+                        help="choose an arena layout or let the seed decide")
+    parser.add_argument("--mode", choices=("ore", "war", "ore-siege"), default="ore",
+                        help="play an ore race, Ant War, or Ore Siege")
+    parser.add_argument("--starting-ants", type=int,
+                        help=f"fix the War starting size; default rolls {MIN_ROLLED_ANTS}–{MAX_STARTING_ANTS} per colony")
+    parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
+                        help="total seconds for an ore race, including opener and reveal; War plays to a winner")
+    parser.add_argument("--fortresses", choices=("auto", *FORTRESS_LAYOUTS),
+                        help="choose the Ant War fortress spread or let the seed decide")
+    parser.add_argument("--real-time", action="store_true", help="disable speed ramps and slow-motion close-ups in siege modes")
+    parser.add_argument("--theme", choices=("auto", *PALETTES), default="auto",
+                        help="seeded cave and colony colors; classic keeps the original look")
+    parser.add_argument("--fort-workers", action="store_true",
+                        help="Ore Siege experiment: every held fort spawns a worker every four seconds")
+    parser.add_argument("--convert-survivors", action="store_true",
+                        help="Ore Siege experiment: surviving ants switch sides after a final fort capture")
+    parser.add_argument("--no-last-stand", action="store_true",
+                        help="disable Ore Siege Last Stand for a comparison render")
+    parser.add_argument("--no-territory-bonus", action="store_true",
+                        help="disable Ore Siege territory damage for a comparison render")
+    parser.add_argument("--starting-workers", type=int,
+                        help=f"fix Ore Siege workers per colony (1–{MAX_STARTING_WORKERS}); default rolls " +
+                             f"{MIN_ROLLED_WORKERS}–{MAX_STARTING_WORKERS} from the seed")
+    parser.add_argument("--hero-event", action="store_true",
+                        help="Ore Siege experiment: one endangered colony can recruit a short-lived Hero")
+    parser.add_argument("--cave-in-event", action="store_true",
+                        help="Ore Siege experiment: a busy tunnel or junction can collapse and crush ants inside")
+    truce = parser.add_mutually_exclusive_group()
+    truce.add_argument("--truce-event", dest="truce_event", action="store_true",
+                       help="Ore Siege: always allow a truce if the armies qualify")
+    truce.add_argument("--no-truce", dest="truce_event", action="store_false",
+                       help="Ore Siege: disable truces (default: around half of matches get one)")
+    parser.set_defaults(truce_event=None)
+    lighting = parser.add_mutually_exclusive_group()
+    lighting.add_argument("--event-lighting", dest="event_lighting", action="store_true",
+                          help="Ore Siege: enable wide event lighting (on by default)")
+    lighting.add_argument("--no-event-lighting", dest="event_lighting", action="store_false",
+                          help="Ore Siege: disable wide event lighting")
+    parser.set_defaults(event_lighting=None)
+    fog = parser.add_mutually_exclusive_group()
+    fog.add_argument("--fog", dest="discovery_fog", action="store_true",
+                     help="Ore Siege: reveal the cave as ants explore (on by default)")
+    fog.add_argument("--no-fog", dest="discovery_fog", action="store_false",
+                     help="Ore Siege: show the entire cave from the start")
+    parser.set_defaults(discovery_fog=None)
+    parser.add_argument("--settling-rubble", action="store_true",
+                        help="Ore Siege: prototype bouncing and settling cave-in rocks")
+    pools = parser.add_mutually_exclusive_group()
+    pools.add_argument("--shallow-pool", dest="shallow_pool", action="store_true",
+                       help="Ore Siege: roll zero to four decorative pools (default)")
+    pools.add_argument("--no-shallow-pool", dest="shallow_pool", action="store_false",
+                       help="Ore Siege: disable the random pool roll")
+    parser.set_defaults(shallow_pool=None)
+    parser.add_argument("--pool-tiles", type=int,
+                        help="Ore Siege: override the roll with one pond, up to 264 tiles where the cave fits")
+    parser.add_argument("--shelf-chambers", action="store_true",
+                        help="Ore Siege: try a short shelf and broad route to a camp")
+    stone = parser.add_mutually_exclusive_group()
+    stone.add_argument("--stone-veins", dest="stone_veins", action="store_true",
+                       help="Ore Siege: add layered stone to cave walls and floors (default)")
+    stone.add_argument("--no-stone-veins", dest="stone_veins", action="store_false",
+                       help="Ore Siege: use the plain cave texture")
+    parser.set_defaults(stone_veins=None)
+    parser.add_argument("--fort-handoff", action="store_true",
+                        help="Ore Siege preview: make contested ownership's capture meter a single color sweep")
+    parser.add_argument("--carved-forts", action="store_true",
+                        help="Ore Siege preview: carved forts and camps with live ownership inlays")
+    parser.add_argument("--cave-depth", action="store_true",
+                        help="Ore Siege preview: wall bevels and close-up contact shadows")
+    parser.add_argument("--living-bridge", action="store_true",
+                        help="Ore Siege experiment: workers may form one temporary shortcut")
+    floods = parser.add_mutually_exclusive_group()
+    floods.add_argument("--flash-flood", dest="flash_flood", action="store_true",
+                        help="Ore Siege: bypass the seed roll; still requires a pond and a fight")
+    floods.add_argument("--no-flash-flood", dest="flash_flood", action="store_false",
+                        help="Ore Siege: turn off flash floods")
+    parser.set_defaults(flash_flood=None)
+    parser.add_argument("--invader", choices=INVADER_KINDS,
+                        help="showcase one experimental Ore Siege reinforcement squad")
+    parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
+    options = parser.parse_args()
+    try:
+        scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
+                        duration=options.duration, mode=options.mode, starting_ants=options.starting_ants,
+                        realtime=options.real_time, fortress_layout=options.fortresses, theme=options.theme,
+                        fort_workers=options.fort_workers, convert_survivors=options.convert_survivors,
+                        last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
+                        starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event,
+                        cave_in_event=options.cave_in_event, event_lighting=options.event_lighting,
+                        settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog,
+                        shallow_pool=options.shallow_pool, pool_tiles=options.pool_tiles,
+                        shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins,
+                        living_bridge=options.living_bridge, flash_flood=options.flash_flood,
+                        cave_depth=options.cave_depth, fort_handoff=options.fort_handoff,
+                        carved_forts=options.carved_forts, invader_kind=options.invader)
+    except (OSError, ValueError, RuntimeError) as exc:
+        parser.exit(1, f"Render failed: {exc}\n")
+    label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
+             if options.mode == "war" else f"{options.duration}s")
+    if options.mode == "ore-siege":
+        count = starting_worker_count(options.seed, options.starting_workers)
+        label = f"Ore Siege, {count} starting workers per colony, forts captured"
+    print(f"{options.output} (seed {options.seed}, {select_palette(options.seed, options.theme).name}, {label}): " +
+          ", ".join(f"{team.name} {score}" for team, score in scores))
+
+
+if __name__ == "__main__":
+    main()

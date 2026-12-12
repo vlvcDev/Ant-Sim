@@ -320,10 +320,11 @@ class WorkerAnt(Ant):
             self.transport(cave_map, pheromone_map, stealing=True)
 
 class SoldierAnt(Ant):
-    def __init__(self, x, y, direction, colony, speed=1.0, ants=None):
+    def __init__(self, x, y, direction, colony, speed=1.0, ants=None, *, on_capture=None):
         super().__init__(x, y, direction, colony, speed)
         self.state = 'hunting'  # Soldiers start in hunting state
         self.ants = ants  # Store the reference to the global ants list
+        self.on_capture = on_capture
 
     def update(self, cave_map, pheromone_map, resource_positions, rival_colonies):
         if self.state == 'hunting':
@@ -362,6 +363,8 @@ class SoldierAnt(Ant):
         rival_ant.colony['ants'].remove(rival_ant)
         self.ants.remove(rival_ant)  # Remove the ant from the global ants list
         self.colony['ants_captured'] += 1  # Increment the ants captured counter
+        if self.on_capture is not None:
+            self.on_capture(self, rival_ant)
         self.has_resource = True
         self.state = 'transporting'
         # Find path back to colony after capturing

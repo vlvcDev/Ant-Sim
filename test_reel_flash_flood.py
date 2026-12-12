@@ -1,0 +1,200 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from reel_flash_flood import (MAX_FOOTPRINT, MIN_FOOTPRINT, FlashFlood, Spillway,
+                              WARNING, flood_roll, flood_step, spillways)
+from reel_hybrid import OreSiege
+from reel_pool import PoolSite
+from reel_war import WarAnt
+from reel_war_map import WarMap
+from render_reel import render
+
+
+class FlashFloodTests(unittest.TestCase):
+    def test_independent_seed_roll_is_stable_and_near_thirty_percent(self):
+        sample = [flood_roll(seed) for seed in range(1000)]
+        self.assertEqual(sample,[flood_roll(seed) for seed in range(1000)])
+        self.assertTrue(.25 < sum(sample)/len(sample) < .35)
+
+    def test_default_and_overrides_reach_the_actual_preplay(self):
+        cases = (
+            ("ore-siege", 902, {}, True),
+            ("ore-siege", 901, {}, False),
+            ("ore-siege", 901, {"flash_flood": True}, True),
+            ("ore-siege", 902, {"flash_flood": False}, False),
+            ("war", 902, {}, False),
+        )
+        for mode, seed, options, expected in cases:
+            with self.subTest(mode=mode,seed=seed,options=options), TemporaryDirectory() as temp:
+                with (patch.dict("os.environ",{"SDL_VIDEODRIVER":"dummy","SDL_AUDIODRIVER":"dummy"}),
+                      patch("render_reel.shutil.which",return_value="/ffmpeg"),
+                      patch("render_reel.war_match_length",return_value=1) as preplay,
+                      patch("render_reel.Art",side_effect=RuntimeError("art reached"))):
+                    with self.assertRaisesRegex(RuntimeError,"art reached"):
+                        render(Path(temp)/"test.mp4",seed,mode=mode,silent=True,**options)
+                    self.assertIs(preplay.call_args.kwargs["flash_flood"],expected)
+
+    def test_buffer_scout_uses_same_flash_flood_roll_as_renderer(self):
+        from buffer_publish import choose_seed
+
+        def preplay(seed, *, flash_flood, pool_sites, playback, event_ticks, **kwargs):
+            self.assertIs(flash_flood, seed == 902)
+            self.assertEqual(pool_sites, [] if seed == 902 else None)
+            playback.extend([0]*1590)
+            if flash_flood:
+                event_ticks.append((600,"flash-flood"))
+        with patch("render_reel.war_match_length", side_effect=preplay):
+            self.assertEqual(choose_seed(((901,"moss"),(902,"moss"))),(902,"moss",60))
+
+    def test_pond_water_only_uses_connected_floor(self):
+        cave = [[0]*60 for _ in range(100)]
+        for y in range(100):
+            cave[y][28] = 1
+        world = SimpleNamespace(open=lambda x,y: not cave[int(y)][int(x)])
+        pond = PoolSite(21,38,2,2)
+        lanes = tuple(spillways(world,(pond,)))
+        self.assertTrue(lanes)
+        for lane in lanes:
+            self.assertIn(lane.source,pond.cells)
+            prior = (lane.source,)
+            for row in lane.layers:
+                for x,y in row:
+                    self.assertLess(x,28)
+                    self.assertNotIn((x,y),pond.cells)
+                    self.assertTrue(any(abs(x-a)+abs(y-b)==1 for a,b in prior))
+                self.assertTrue(set(row).isdisjoint(prior))
+                prior = row
+
+    def test_open_chamber_gets_a_wide_connected_surge(self):
+        world = SimpleNamespace(open=lambda x,y: 2 < x < 57 and 16 < y < 94)
+        pond = PoolSite(25,50,3,3)
+        lanes = tuple(spillways(world,(pond,)))
+        self.assertTrue(lanes)
+        lane = max(lanes,key=lambda option:len(option.cells))
+        self.assertTrue(MIN_FOOTPRINT <= len(lane.cells) <= MAX_FOOTPRINT)
+        self.assertGreaterEqual(len(lane.cells),100)
+        self.assertGreater(len({x for x,y in lane.cells}), 9)
+        self.assertGreater(len({y for x,y in lane.cells}), 9)
+        self.assertEqual(len(lane.cells),sum(map(len,lane.layers)))
+        self.assertTrue(lane.cells.isdisjoint(pond.cells))
+
+    def test_crest_pushes_both_sides_once_without_damage_or_wall_crossing(self):
+        cave = [[0]*60 for _ in range(100)]
+        for y in range(100):
+            cave[y][28] = 1
+        world = WarMap.__new__(WarMap)
+        world.tiles = cave
+        r = SimpleNamespace(map=world)
+        a = WarAnt(24.5,40.3,{"id":0},False,0.,.1,0)
+        b = WarAnt(24.5,40.7,{"id":1},False,0.,.1,0)
+        r.ants=[a,b]
+        hp = [a.hp,b.hp]
+        lane = Spillway((23,40),(1,0),tuple(((x,40),) for x in range(24,28)))
+        r.flash_flood = FlashFlood(lane,100)
+        for r.tick in range(100,100+WARNING):
+            flood_step(r)
+        self.assertAlmostEqual(a.x,24.5)
+        self.assertFalse(r.flash_flood.crossed)
+        for r.tick in range(100+WARNING,100+r.flash_flood.duration):
+            flood_step(r)
+        self.assertEqual({team for team,_ in r.flash_flood.crossed.values()},{0,1})
+        self.assertGreater(a.x,26)
+        self.assertLess(max(a.x,b.x),28)
+        self.assertEqual([a.hp,b.hp],hp)
+        self.assertEqual(len(r.ants),2)
+        self.assertEqual(cave[40][28],1)
+
+    def test_dry_map_never_triggers(self):
+        match = OreSiege(900)
+        match.configure_flood(())
+        self.assertEqual(match._spillways,())
+        self.assertIsNone(match.flash_flood)
+
+
+class FloodArtTests(unittest.TestCase):
+    def test_foam_traces_only_the_leading_edge(self):
+        from reel_flood_art import foam_edges
+        arrivals = {(4,5): 0,(5,5): 1,(5,6): 2,(6,5): 2}
+        self.assertEqual(set(foam_edges(arrivals,1)),{(5,5,0,1),(5,5,1,0)})
+        self.assertEqual(set(foam_edges(arrivals,2)),set())
+
+    def test_crest_widens_only_where_it_turns_against_a_wall(self):
+        import pygame as pg
+
+        from reel_flood_art import FOAM, bend_side, draw_crest
+
+        cave = [[0]*6 for _ in range(6)]
+        cave[3][4] = 1
+        edge = (3,3,0,1)
+        self.assertEqual(bend_side(edge,(1,0),cave),1)
+        self.assertEqual(bend_side(edge,(0,1),cave),0)
+        self.assertEqual(bend_side(edge,(-1,0),cave),0)
+        cave[3][4] = 0
+        self.assertEqual(bend_side(edge,(1,0),cave),0)
+
+        base = pg.Surface((60,60))
+        draw_crest(base,edge,10,0,.5)
+        early = pg.Surface((60,60))
+        draw_crest(early,edge,10,1,0)
+        turn = pg.Surface((60,60))
+        draw_crest(turn,edge,10,1,.5)
+        self.assertEqual(base.get_at((39,38))[:3], (0,0,0))
+        self.assertEqual(turn.get_at((39,38))[:3], FOAM)
+        self.assertEqual(early.get_at((39,35))[:3], (0,0,0))
+        self.assertEqual(turn.get_at((39,35))[:3], FOAM)
+        self.assertEqual(turn.get_at((40,38))[:3], (0,0,0))
+        self.assertEqual(turn.get_at((39,40))[:3], (0,0,0))
+        # Rotate the same turn through the other orientations.
+        for side, wall, pushed_north in (
+                ((3,3,0,-1), (4,3), (1,0)),
+                ((3,3,1,0), (3,2), (0,-1)),
+                ((3,3,-1,0), (3,4), (0,1))):
+            wx,wy = wall
+            cave[wy][wx] = 1
+            self.assertEqual(bend_side(side, pushed_north, cave), sum(pushed_north))
+            cave[wy][wx] = 0
+
+    def test_bend_foam_disappears_after_arrival_and_stays_in_discovered_floor(self):
+        import pygame as pg
+
+        from reel_flash_flood import FRONT_TICKS
+        from reel_flood_art import FOAM, FloodPainter
+
+        start = 100 + WARNING
+        event = FlashFlood(Spillway((2,3),(1,0),(((3,3),),((3,4),))),100)
+        cave = [[0]*6 for _ in range(6)]
+        cave[3][4] = 1
+        terrain = pg.Surface((60,60))
+        terrain.fill((42,69,53))
+        painter = FloodPainter()
+        point = (39,37)
+        before = terrain.copy()
+        painter.draw(before,event,start+2,10,terrain,cave)
+        self.assertEqual(before.get_at(point)[:3], FOAM)
+        for tick,visible in ((start+FRONT_TICKS,None),
+                             (start+2,lambda x,y: (x,y)!=(3,4))):
+            out = terrain.copy()
+            painter.draw(out,event,tick,10,terrain,cave,visible=visible)
+            self.assertNotEqual(out.get_at(point)[:3], FOAM)
+
+    def test_flood_tiles_use_the_same_tint_as_the_pond(self):
+        import pygame as pg
+
+        from reel_flood_art import FloodPainter
+        from reel_palette import PALETTES
+        from reel_pool import MineralPool
+
+        terrain = pg.Surface((60,60))
+        terrain.fill((42,69,53))
+        terrain.set_at((34,34),(65,79,68))
+        floor = [[0]*6 for _ in range(6)]
+        pond = MineralPool(PoolSite(2,2,3,3),PALETTES["moss"],10,terrain=terrain,cave=floor)
+        event = FlashFlood(Spillway((2,3),(1,0),(((3,3),),)),100)
+        painter = FloodPainter()
+        painter.draw(terrain.copy(),event,100+WARNING,10,terrain,floor)
+        water = painter.tiles[3,3]
+        for x,y in ((4,4),(5,5),(3,7)):
+            self.assertEqual(water.get_at((x,y))[:3],pond.base.get_at((10+x,10+y))[:3])

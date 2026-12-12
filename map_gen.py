@@ -2,11 +2,23 @@
 
 import random
 
-def generate_cave_map(width, height, fill_prob=0.45, smoothing_steps=5):
-    map = [[1 if random.random() < fill_prob else 0 for _ in range(width)] for _ in range(height)]
+import numpy as np
+
+def generate_cave_map(width, height, fill_prob=0.45, smoothing_steps=5, *, rng=None):
+    rng = random if rng is None else rng
+    map = [[1 if rng.random() < fill_prob else 0 for _ in range(width)] for _ in range(height)]
+    # The center tile counts toward the same five-cell threshold: a wall
+    # survives with four neighbors, while an empty tile needs five.
+    tiles = np.asarray(map, dtype=np.uint8)
+    if width == 0 or height == 0:
+        return map
     for _ in range(smoothing_steps):
-        map = smooth_map(map)
-    return map
+        border = np.pad(tiles, 1, constant_values=1)
+        counts = sum(border[dy:dy+height, dx:dx+width]
+                     for dy in range(3) for dx in range(3))
+        tiles = counts >= 5
+        tiles = tiles.astype(np.uint8, copy=False)
+    return tiles.tolist()
 
 def smooth_map(map):
     new_map = [[0 for _ in row] for row in map]

@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare Ore Siege for noon and 7 p.m. Mountain
+
+[Timer]
+OnCalendar=*-*-* 10:45:00 America/Denver
+OnCalendar=*-*-* 17:45:00 America/Denver
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">
+  <title>Quartz spires</title>
+  <desc>Cold-blue hexagonal prisms and a dark bed of stone.</desc>
+  <g id="bedrock">
+    <path d="M5 63 15 54 29 56 39 51 51 52 63 55 75 62 69 69 53 72 28 72 13 68Z" fill="#142936" stroke="#101625" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="m11 64 11-3 8 4 10-2m14 3 9-4 7 1" fill="none" stroke="#345264" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <g id="shard-6">
+    <path d="M19 65 26 57 32 61 29 67 23 69Z" fill="#58adc5" stroke="#101625" stroke-width="2.3"/>
+  </g>
+  <g id="shard-5">
+    <path d="M57 64 63 55 70 52 72 61 64 67Z" fill="#76cddd" stroke="#101625" stroke-width="2.4"/>
+    <path d="m63 56 6-3-3 8-7 2Z" fill="#d5f5f6"/>
+  </g>
+  <g id="shard-4">
+    <path d="M12 60 9 47 12 39 20 44 25 57 21 63Z" fill="#448ea9" stroke="#101625" stroke-width="2.5"/>
+    <path d="m12 41 7 4 5 12-7-2Z" fill="#9edce6"/>
+  </g>
+  <g id="shard-3">
+    <path d="M49 59 57 34 65 27 71 36 64 58 56 63Z" fill="#42839d" stroke="#101625" stroke-width="2.8"/>
+    <path d="m58 35 7-6 1 9-7 20-7 1Z" fill="#91d9e5"/>
+    <path d="m59 36 6-5" stroke="#e6fbf8" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="shard-2">
+    <path d="M21 56 17 33 22 22 31 29 37 55 30 63Z" fill="#4e9fb8" stroke="#101625" stroke-width="2.7"/>
+    <path d="m22 24 7 6 6 25-6-4Z" fill="#a8dfeb"/>
+    <path d="m21 27-2 6 3 13" fill="none" stroke="#e6fbf8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <g id="shard-1">
+    <path d="M30 59 29 23 39 9 51 21 53 55 43 66Z" fill="#45829f" stroke="#101625" stroke-width="3.1" stroke-linejoin="round"/>
+    <path d="m31 24 8-12 4 13 1 38-11-6Z" fill="#91dbe9"/>
+    <path d="m40 12 9 10-6 5Z" fill="#d8f5ef"/>
+    <path d="m32 25 7-10m-6 15 1 13" fill="none" stroke="#ecfdf7" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

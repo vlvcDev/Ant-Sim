@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="175" viewBox="0 0 168 175">
+  <title>Forager</title>
+  <desc>A slim ant with a long tapered abdomen and swept-back rear legs.</desc>
+  <g fill="none" stroke="#dc9d54" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round">
+    <path id="left-front" d="M75 70 47 61 34 41 21 36"/>
+    <path id="right-front" d="M91 69 117 57 130 37 141 34"/>
+    <path id="left-middle" d="M75 80 44 83 26 96 15 94"/>
+    <path id="right-middle" d="M91 79 121 80 138 90 151 87"/>
+    <path id="left-rear" d="M77 91 51 107 40 137 28 147"/>
+    <path id="right-rear" d="M92 92 118 110 128 139 140 148"/>
+    <path id="antennae" d="M74 45 63 28 42 20 35 13 M94 44 104 23 124 17 130 11" stroke-width="3.8"/>
+  </g>
+  <g stroke="#101625" stroke-width="3" stroke-linejoin="round">
+    <path fill="#805337" d="M79 89Q84 84 90 89L92 113Q86 120 79 114Z"/>
+    <path fill="#dc9d54" d="M84 110C98 109 107 122 105 138Q103 156 86 167Q69 157 66 139C64 124 71 111 84 110Z"/>
+    <path fill="#805337" d="M93 115Q108 124 103 145Q99 158 87 166Q96 149 93 115Z" stroke="none"/>
+    <path fill="#dc9d54" d="M74 64Q84 58 95 64L100 76 96 94 86 103 76 96 68 79Z"/>
+    <path fill="#dc9d54" d="M71 49Q72 38 83 36Q97 37 100 49L96 62 85 68 72 61Z"/>
+  </g>
+  <path fill="none" stroke="#f7cf93" stroke-width="2.6" stroke-linecap="round"
+        d="M77 48 84 44 92 46 M76 75 80 71 M75 130Q79 121 85 120 M77 143 83 146"/>
+  <path fill="none" stroke="#101625" stroke-width="3.6" stroke-linecap="round" d="M73 54l1 2m23-3-1 2"/>
+  <path fill="none" stroke="#dc9d54" stroke-width="3.1" stroke-linecap="round" d="M78 40l-4-8 5 2m12 6 3-8-4 2"/>
+</svg>
