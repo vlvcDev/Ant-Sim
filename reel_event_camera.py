@@ -93,6 +93,15 @@ def event_closeups(match):
             add("living-bridge", start, bridge.gap.center, duration,
                 2.65, 1, 12, beat=bridge.called_at, payoff=bridge.opened_at)
 
+    invader = getattr(match, "invader", None)
+    if invader is not None and invader.impact < match.tick:
+        kind = match.invader_kind
+        start = max(1, invader.start-FPS//3)
+        stop = min(match.tick, invader.end+RAMP_OUT, invader.impact+5*FPS)
+        add("invader-"+kind, start, invader.center, stop-start,
+            {"fire":2.30, "bullet":2.75, "acid":2.15}[kind], 4,
+            beat=invader.start, payoff=invader.impact)
+
     arrival = getattr(match, "hero_arrival", None)
     if arrival is not None:
         tick, _, site, _, _ = arrival

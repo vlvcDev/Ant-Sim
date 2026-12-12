@@ -238,6 +238,11 @@ class ReelUI:
                 lost = len(collapse.losses)
                 title = f"CAVE-IN · {lost} CRUSHED" if lost else "CAVE-IN · ROUTE BLOCKED"
                 color = (255, 201, 117)
+        invader = getattr(war, "invader", None)
+        if invader is not None and invader.start <= war.tick < invader.end:
+            from reel_invaders import NAMES
+            species, joke, color = NAMES[war.invader_kind]
+            title = species if war.tick < invader.impact+FPS//2 else joke
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64-offset, 30, color, style="Black", max_width=353)
         txt(s, clock, 472, 67-offset, 27, ORE if war.overtime else PAPER, align="right")

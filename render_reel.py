@@ -23,6 +23,7 @@ from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
 from reel_event_camera import GAP as CLOSEUP_GAP, active_closeup, event_closeups
 from reel_event_cues import TRUCE_LABEL_FRAMES, schedule_truce
 from reel_layout import LAYOUTS
+from reel_invaders import KINDS as INVADER_KINDS
 from reel_flash_flood import OPENING_TRAFFIC_SECONDS, flood_roll
 from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, starting_worker_count
 from reel_palette import PALETTES, apply_colony_palette, select_palette
@@ -108,12 +109,12 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                     shelf_chambers=False, living_bridge=False, flash_flood=False):
+                     shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
                       territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
-                      shelf_chambers=shelf_chambers, living_bridge=living_bridge) if hybrid else
+                      shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     needs_pool_sites = pool_sites is not None and (pool_tiles is not None or roll_pool_sizes(seed))
@@ -189,7 +190,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
-           fort_handoff=False, carved_forts=False):
+           fort_handoff=False, carved_forts=False, invader_kind=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -197,6 +198,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     war = mode != "ore"
     if truce_event is not None and not hybrid:
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
+    if invader_kind is not None and (not hybrid or invader_kind not in INVADER_KINDS):
+        raise ValueError("--invader selects one Ore Siege species: fire, bullet, or acid.")
     if carved_forts and not hybrid:
         raise ValueError("--carved-forts only applies to Ore Siege.")
     if fort_handoff and not hybrid:
@@ -280,7 +283,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
                                  starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
-                                 shelf_chambers=shelf_chambers, living_bridge=living_bridge, flash_flood=flash_flood)
+                                 shelf_chambers=shelf_chambers, living_bridge=living_bridge, flash_flood=flash_flood,
+                                 invader_kind=invader_kind)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -303,7 +307,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             race = OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                             convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
                             starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
-                            shelf_chambers=shelf_chambers, living_bridge=living_bridge)
+                            shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -482,6 +486,8 @@ def main():
     floods.add_argument("--no-flash-flood", dest="flash_flood", action="store_false",
                         help="Ore Siege: turn off flash floods")
     parser.set_defaults(flash_flood=None)
+    parser.add_argument("--invader", choices=INVADER_KINDS,
+                        help="showcase one experimental neutral Ore Siege species")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     options = parser.parse_args()
     try:
@@ -497,7 +503,7 @@ def main():
                         shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins,
                         living_bridge=options.living_bridge, flash_flood=options.flash_flood,
                         cave_depth=options.cave_depth, fort_handoff=options.fort_handoff,
-                        carved_forts=options.carved_forts)
+                        carved_forts=options.carved_forts, invader_kind=options.invader)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

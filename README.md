@@ -374,6 +374,26 @@ hits and ore deliveries do not compete with the music. Use `--silent`
 for a reel without music or event sounds.
 
 
+## Experimental Ore Siege invaders
+
+`--invader fire|bullet|acid` showcases one neutral visitor. The flag is
+off by default and is not used in scheduled reels. The encounter tries
+to start near opposing colonies in a well-traveled lane; quiet maps may
+not qualify. Invaders never claim forts, earn ore, or join a team.
+
+- `fire`: a glowing crack releases a brief neutral swarm.
+- `bullet`: a single oversized ant winds up and delivers one heavy sting.
+- `acid`: wood ants spray a temporary strip that slows crossing ants.
+
+To review one event without other headline event rolls, use:
+
+```sh
+python render_reel.py --mode ore-siege --seed 12121765 --theme moss \
+  --carved-forts --no-flash-flood --no-truce --invader fire --output fire-preview.mp4
+```
+
+Change the species and output filename for the other two previews.
+
 ## Optional Buffer publishing
 
 The [Buffer publisher setup](docs/buffer-publishing.md) explains how to scout

@@ -744,6 +744,9 @@ class Art:
         flood = getattr(race, "flash_flood", None)
         if flood is not None and show_deliveries:
             self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
+        invader = getattr(race, "invader", None)
+        if invader is not None and show_deliveries and invader.start <= art_tick < invader.end:
+            race.invader_rules.draw(s, race, invader, CELL, art_tick)
         if segmented and self.contact_mask is not None:
             def contact_positions():
                 # The same interpolated poses as the ants, so the shadows don't skate.

@@ -105,7 +105,15 @@ class OreSiege(War):
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                 shelf_chambers=False, living_bridge=False):
+                 shelf_chambers=False, living_bridge=False, invader_kind=None):
+        self.invader_kind = invader_kind
+        self.invader = None
+        self.invader_rules = None
+        self.invader_contacts = []
+        self.invader_slowed_ticks = 0
+        if invader_kind is not None:
+            from reel_invaders import species
+            self.invader_rules = species(invader_kind)
         self._accelerate = _acceleration_enabled(living_bridge)
         self._native_tick_requested = environ.get("ANT_SIM_TICK", "1") == "1"
         self._native_state_requested = environ.get("ANT_SIM_STATE", "1") == "1"
@@ -634,6 +642,9 @@ class OreSiege(War):
         self._spillways = tuple(spillways(self.map,ponds))
 
     def _breach_step(self):
+        if self.invader_rules is not None:
+            from reel_invaders import advance
+            advance(self)
         if self._spillways:
             flood_step(self)
         if self.bridge_gaps:
@@ -696,6 +707,22 @@ class OreSiege(War):
             self._maybe_spawn_hero()
 
     def _advance_units(self, duel):
+        event = self.invader
+        if (self.invader_kind == "acid" and event is not None
+                and event.impact <= self.tick < event.end and event.slow_tiles):
+            factor = self.invader_rules.SLOW_FACTOR
+            speed = [(a, a.speed) for a in self.ants if (int(a.x), int(a.y)) in event.slow_tiles]
+            self.invader_slowed_ticks += len(speed)
+            try:
+                for ant, value in speed:
+                    ant.speed = value * factor
+                return self._advance_siege_units(duel)
+            finally:
+                for ant, value in speed:
+                    ant.speed = value
+        return self._advance_siege_units(duel)
+
+    def _advance_siege_units(self, duel):
         if (not self._accelerate or self.living_bridge is not None
                 or "_movement" in self.__dict__ or "_fight" in self.__dict__):
             if self._kernels is not None:
