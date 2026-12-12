@@ -745,8 +745,9 @@ class Art:
         if flood is not None and show_deliveries:
             self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
         invader = getattr(race, "invader", None)
-        if invader is not None and show_deliveries and invader.start <= art_tick < invader.end:
-            race.invader_rules.draw(s, race, invader, CELL, art_tick)
+        show_invader = invader is not None and show_deliveries and invader.start <= art_tick < invader.end
+        if show_invader and race.invader_kind == "acid":
+            race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="floor")
         if segmented and self.contact_mask is not None:
             def contact_positions():
                 # The same interpolated poses as the ants, so the shadows don't skate.
@@ -811,6 +812,11 @@ class Art:
                 if lead_focus is not None and lead_focus[0] == ant.colony["id"]:
                     pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+        if show_invader:
+            if race.invader_kind == "acid":
+                race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="actors")
+            else:
+                race.invader_rules.draw(s, race, invader, CELL, art_tick)
         for x, y, hero in heroes:
             if segmented:
                 impacts = getattr(race, "hero_impacts", ())

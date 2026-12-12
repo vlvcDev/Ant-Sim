@@ -110,7 +110,7 @@ def _ant(surface, x, y, cell, direction, age, curl, index):
         pg.draw.rect(surface, FOAM, (tail[0]-1, tail[1]-2, 3, 2))
 
 
-def draw(surface, match, event, cell, visual_tick):
+def draw(surface, match, event, cell, visual_tick, *, layer="all"):
     if not event.start <= visual_tick < event.end:
         return
     vx, vy = event.vent
@@ -119,7 +119,7 @@ def draw(surface, match, event, cell, visual_tick):
     since = visual_tick - event.impact
     ox, oy = vx+.5, vy+.5
     # The dark gold border and pale pinprick bubbles distinguish this from water.
-    if since >= 0:
+    if layer != "actors" and since >= 0:
         floor = pg.Surface((cell, cell), pg.SRCALPHA)
         dryness = max(0., (since-SOAK)/DRY)
         floor.fill((197, 145, 23, round(144*(1-dryness))))
@@ -137,6 +137,8 @@ def draw(surface, match, event, cell, visual_tick):
                 py = top+cell-2-phase//2
                 pg.draw.circle(surface, FOAM if phase > 1 else HIGHLIGHT,
                                (px,py), 2 if phase > 3 else 1, 1)
+    if layer == "floor":
+        return
     edge_age = min(age/8,1.)
     for idx, side in enumerate((-.34, 0., .34)):
         retreat = max(0., (since-SOAK)/DRY)
