@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 from math import atan2, cos, hypot, pi, sin
 from random import Random
 from os import environ
-from sys import implementation, version_info
+from platform import machine
+from sys import implementation, platform, version_info
 
 import numpy as np
 
@@ -58,6 +59,17 @@ _TEAM_SETS = tuple(frozenset(i for i in range(4) if mask & (1 << i))
                    for mask in range(16))
 
 
+def _acceleration_enabled(living_bridge):
+    requested = environ.get("ANT_SIM_ACCEL")
+    if (living_bridge or implementation.name != "cpython" or version_info[:2] != (3, 12)
+            or np.__version__.split(".", 1)[0] != "2"):
+        return False
+    if requested is not None:
+        # Preserve explicit opt-in on other platforms for validation runs.
+        return requested == "1"
+    return platform == "linux" and machine().lower() in ("x86_64", "amd64")
+
+
 def starting_worker_count(seed, fixed=None):
     """Roll one count per match, without consuming the world or combat RNG."""
     if fixed is None:
@@ -94,11 +106,14 @@ class OreSiege(War):
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                  shelf_chambers=False, living_bridge=False):
-        # Keep the fast path opt-in and preserve the reference behavior on
-        # unvalidated float/runtime combinations (including NumPy 1.x).
-        self._accelerate = (environ.get("ANT_SIM_ACCEL") == "1"
-                            and implementation.name == "cpython" and version_info[:2] == (3, 12)
-                            and int(np.__version__.split(".", 1)[0]) == 2 and not living_bridge)
+        self._accelerate = _acceleration_enabled(living_bridge)
+        self._native_tick_requested = environ.get("ANT_SIM_TICK", "1") == "1"
+        self._native_state_requested = environ.get("ANT_SIM_STATE", "1") == "1"
+        if self._accelerate:
+            try:
+                from reel_siege_accel import make_native_state, SetupRouteIndex
+            except ImportError:
+                self._accelerate = False
         self._kernels = None
         self._delivery_owner_key = None
         self._delivery_regions = ()
@@ -140,8 +155,7 @@ class OreSiege(War):
         # Reuse the cave and neutral camps, but open with no free warriors.
         self.ants.clear()
         self._native_state = None
-        if self._accelerate and environ.get("ANT_SIM_TICK") == "1" and environ.get("ANT_SIM_STATE") == "1":
-            from reel_siege_accel import make_native_state, SetupRouteIndex
+        if self._accelerate and self._native_tick_requested and self._native_state_requested:
             self._native_state = make_native_state()
             if self._native_state is not None:
                 self.map.route_index = SetupRouteIndex(self.map)

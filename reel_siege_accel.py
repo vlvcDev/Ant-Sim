@@ -19,7 +19,7 @@ except ImportError:
 
 
 def make_native_state():
-    if getattr(bridge, "STATE_API", 0) != 2:
+    if getattr(bridge, "TICK_API", 0) != 1 or getattr(bridge, "STATE_API", 0) != 2:
         return None
     # WarAnt is also the renderer's role marker. Its virtual subtype
     # presents the same gameplay/render attributes without owning a copy.
@@ -693,7 +693,7 @@ class SiegeKernels:
                                    and type(race.map) is WarMap)
             self.combat_types = Capture, Hit
         self.native_tick = (getattr(bridge, "TICK_API", 0) == 1
-                            and environ.get("ANT_SIM_TICK") == "1")
+                            and race._native_tick_requested)
         self.economy_refs = None
         self.economy_tick = -1
 

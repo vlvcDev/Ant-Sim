@@ -1,7 +1,9 @@
 # Ore Siege performance checkpoint
 
-The comparison starts at `75b0ea8` (the carved-fort preview). The native
-path is opt-in. There are no changes to the renderer, the encoder settings,
+The comparison starts at `75b0ea8` (the carved-fort preview). These
+checkpoints were measured while the successive native paths were opt-in.
+Acceleration is now automatic on supported Linux x86-64 installs; see
+[the setup instructions](../README.md#ore-siege-acceleration). There are no changes to the renderer, the encoder settings,
 the simulated time step, the ant or event rules, or the seed.
 
 ## Measures

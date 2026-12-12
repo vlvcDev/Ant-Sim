@@ -126,7 +126,7 @@ def main():
         print(json.dumps(benchmark(args.worker, args.repeat, args.check_state)))
         return
     print(json.dumps({"python": sys.version.split()[0],
-                      "accel_requested": os.environ.get("ANT_SIM_ACCEL", "0")}), flush=True)
+                      "accel_requested": os.environ.get("ANT_SIM_ACCEL", "auto")}), flush=True)
     for seed in args.seeds:
         cmd = [sys.executable, str(Path(__file__).resolve()), "--worker", str(seed),
                "--repeat", str(args.repeat)]

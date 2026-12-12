@@ -23,6 +23,13 @@ All three commands default to dry runs and make **no network requests**.
 The last one renders a real test clip into
 `~/.local/state/ant-sim-buffer/renders/` (or under `XDG_STATE_HOME`).
 
+Ore Siege scouting and rendering select the same engine automatically.
+On Linux x86-64 with CPython 3.12 and NumPy 2, [build the native bridge
+once](../README.md#ore-siege-acceleration) in the checkout the timer uses
+to enable the full fast path. No extra environment flags are required.
+Raspberry Pi and other unverified platforms keep the portable default.
+
+
 ## Add credentials later
 
 1. In [Buffer API settings](https://publish.buffer.com/settings/api), create

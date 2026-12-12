@@ -380,30 +380,35 @@ The [Buffer publisher setup](docs/buffer-publishing.md) explains how to scout
 and render Ore Siege clips, run an offline dry run, and opt in to automatic
 Instagram Reels and YouTube Shorts twice daily on an Ubuntu/Linux host.
 
-### Experimental Ore Siege acceleration
+### Ore Siege acceleration
 
-The default engine still uses the portable Python path. On CPython 3.12
-with NumPy 2, set `ANT_SIM_ACCEL=1` to try the native Ore Siege movement,
-line-of-sight, routing, strike selection, and capture-occupant kernels.
-The existing Python engine still owns the rules, event decisions, and RNG
-streams. The Living Bridge experiment stays on the reference path. First
-use compiles the native kernels; later runs can reuse Numba's disk cache.
+Ore Siege automatically uses the fast engine on Linux x86-64 with CPython
+3.12 and NumPy 2. It runs the full optimized engine if the native bridge
+is built, and the Numba-only engine otherwise. Other environments and the
+Living Bridge experiment use the portable engine by default. First use
+compiles the Numba kernels; later processes can reuse the disk cache.
 
-For an optional faster object-to-kernel bridge on Linux with a C compiler
-and Python development headers:
+To install the full engine, run this **once** in the same virtual
+environment and repo checkout used to render or scout. Linux needs a C
+compiler and Python development headers. No optimization flags are needed
+after installing:
 
 ```bash
 python -m pip install setuptools Cython
 CC=gcc python build_siege_bridge.py build_ext --inplace
+python render_reel.py --mode ore-siege --seed 1820 --hero-event --cave-in-event --carved-forts
 ```
 
-Measure one complete uncached match per run (including cave and pool setup),
-separately from video encoding. Run the same command on the base checkout
-without the environment flag and compare the JSON results. State checking
-is a separate untimed replay.
+Use `ANT_SIM_ACCEL=0` to force the reference engine for debugging or
+comparison. This does not change reel settings or the seed. On another
+platform, `ANT_SIM_ACCEL=1` permits explicit testing with CPython 3.12 and
+NumPy 2; the portable engine remains the default until verified there.
+
+Benchmark a full match, including cave and pool setup but not video export.
+Use the same command with and without `ANT_SIM_ACCEL=0` for a comparison:
 
 ```bash
-ANT_SIM_ACCEL=1 python benchmark_ore_siege.py --seeds 1820 1830 1952 --repeat 3 --check-state
+python benchmark_ore_siege.py --seeds 1820 1830 1952 --repeat 3 --check-state
 ```
 
-See [the measured checkpoint and bound](docs/ore-siege-performance.md) for results.
+See [the benchmark checkpoints](docs/ore-siege-performance.md) for results.
