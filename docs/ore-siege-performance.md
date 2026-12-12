@@ -267,3 +267,58 @@ engine (`75b0ea8`) used two original and eight updated warmed runs per seed:
 The four full state/RNG/cue fingerprints matched over 8,038 simulation
 ticks. The benchmark shows workload-dependent gains, not a global floor
 or a repeatable 50× on all maps.
+
+## Follow-up: per-ant movement
+
+The native-state path now certifies 3×3 areas of playable floor after
+each terrain revision. Inside one of those areas, a short slide cannot
+touch a wall and the first wander probe cannot be blocked. Moves
+outside the certificate still use the original ray tests. Turn angles,
+RNG consumption, positions and their arithmetic are unchanged.
+
+Carriers reuse the first nearest owned fort for their current tile.
+This cached answer uses original fort order for ties (including paths
+that are unreachable) and is dropped whenever ownership or the
+terrain revision changes. It doesn't change the route or delivery rules.
+The non-native path still uses the reference checks. This pass needs
+no bridge rebuild beyond what the native-state preview already needs.
+
+Tests cover movement near walls and cave edges, and cache invalidation
+after fort transfers and terrain changes. The four main replays still
+match state, RNG and presentation cues across 8,038 ticks. Glacier's
+2,160 source frames, source audio and encoded MP4 again match the
+original exactly. 240 default and 71 focused accelerated tests passed.
+
+Experiments with a rectangular wall index, memoized warrior headings
+and per-tile sensing masks did not justify inclusion in this pass.
+
+Ten warmed headless matches per checkout per seed, alternating batches
+on cloud CPU 1, with the previous commit (`8f4eff9`) as the control:
+
+| Seed | Previous full match | Updated full match | Time saved |
+| --- | ---: | ---: | ---: |
+| 1820 | 0.261 s | 0.239 s | +8.4% |
+| 1830 | 0.256 s | 0.262 s | -2.4% |
+| 1952 | 0.329 s | 0.292 s | +11.5% |
+| 901 | 0.565 s | 0.517 s | +8.4% |
+
+A separate timed wrapper around only the movement kernel used twelve
+new warmed matches per checkout on CPU 5 (process CPU time):
+
+| Seed | Previous movement | Updated movement | Time saved |
+| --- | ---: | ---: | ---: |
+| 1820 | 0.0801 s | 0.0750 s | +6.4% |
+| 1830 | 0.0896 s | 0.0920 s | -2.6% |
+| 1952 | 0.0921 s | 0.0885 s | +3.9% |
+| 901 | 0.2602 s | 0.2519 s | +3.2% |
+
+Direct comparisons to original commit `75b0ea8` use two warmed
+original matches bracketed by twelve warmed updated matches:
+
+- 1820, CPU 6: 9.760 s → 0.249 s (**39.2×**).
+- 901, CPU 6: 30.847 s → 0.537 s (**57.5×**).
+- 1820, CPU 7 repeat: 9.766 s → 0.228 s (**42.9×**).
+
+These timings exclude rendering and encoding. The direct ratios vary
+between sessions; they do not establish a universal 50× speedup or
+a performance floor.

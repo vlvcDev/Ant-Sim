@@ -73,6 +73,31 @@ class NativeStoreTests(unittest.TestCase):
             self.assertEqual(indexed.path(reference.starts[1], late_goal),
                              reference.path(reference.starts[1], late_goal))
 
+    def test_carrier_home_cache_is_dropped_on_ownership_and_terrain_changes(self):
+        with patch.dict(environ, {"ANT_SIM_ACCEL":"1", "ANT_SIM_TICK":"1", "ANT_SIM_STATE":"1"}):
+            race = OreSiege(1820)
+            worker = race.ants[0]
+            team = worker.colony["id"]
+            x, y = race.forts[team].center
+            key = y*len(race.cave[0])+x
+            worker.x, worker.y, worker.cargo = x, y, True
+            race._advance_units(False)
+            kernels = race._kernels
+            self.assertEqual(kernels.homes[team, key], team)
+
+            other = (team+1) % len(race.teams)
+            race.forts[team].owner, race.forts[other].owner = other, team
+            worker.x, worker.y = x, y
+            race._advance_units(False)
+            self.assertEqual(kernels.homes[team, key], other)
+
+            kernels.homes[team, 0] = other  # Not an origin touched by any carrier.
+            race.map.close_tunnel([(x+1, y)])
+            worker.x, worker.y = x, y
+            race._advance_units(False)
+            self.assertEqual(kernels.homes[team, 0], -1)
+            self.assertFalse(kernels.open_area[y, x])
+
     def test_native_and_previous_ticks_keep_the_same_actor_records(self):
         with patch.dict(environ, {"ANT_SIM_ACCEL":"1", "ANT_SIM_TICK":"1", "ANT_SIM_STATE":"0"}):
             prior = OreSiege(1820)

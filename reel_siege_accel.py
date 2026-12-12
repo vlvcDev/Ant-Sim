@@ -112,6 +112,30 @@ def _slide(tiles, x, y, tx, ty):
 
 
 @njit(cache=True, nogil=True)
+def _open_neighborhood(tiles):
+    # A 3×3 square of playable floor certifies every sample of a ray
+    # whose origin is in the middle tile and displacement is <= one tile.
+    safe = np.zeros_like(tiles)
+    for y in range(TOP+1, BOTTOM):
+        for x in range(LEFT+1, RIGHT):
+            blocked = 0
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    blocked |= tiles[y+dy, x+dx]
+            safe[y, x] = blocked == 0
+    return safe
+
+
+@njit(inline="always")
+def _move_slide(tiles, x, y, tx, ty, safe):
+    # Use a strict margin to stay inside the certified square even after
+    # rounding of the sample coordinates. For larger moves use the wall rays.
+    if safe and abs(tx-x) < .999999 and abs(ty-y) < .999999:
+        return tx, ty
+    return _slide(tiles, x, y, tx, ty)
+
+
+@njit(cache=True, nogil=True)
 def _fill_route(tiles, goal, path, depth, queue):
     # The reference visits +x, +y, -x, -y in that exact order.
     path[:] = -1
@@ -256,7 +280,7 @@ def _scent_read(tiles, grid, x, y, angle):
 
 
 @njit(inline="always")
-def _wander(tiles, grid, x, y, angle, speed, reads, turn):
+def _wander(tiles, grid, x, y, angle, speed, reads, turn, safe=False):
     if reads:
         best_read, correction = _scent_read(tiles, grid, x, y, angle), 0.
         best = best_read
@@ -268,6 +292,9 @@ def _wander(tiles, grid, x, y, angle, speed, reads, turn):
         if best_read >= 7:
             angle += correction*.51
     angle += turn
+    if safe:  # The usual first probe lies entirely on certified floor.
+        heading = angle+0.
+        return x+speed*cos(heading), y+speed*sin(heading), heading
     for offset in (0., .65, -.65, 1.3, -1.3, pi):
         heading = angle+offset
         dx, dy = cos(heading), sin(heading)
@@ -337,9 +364,32 @@ def _speed_floor(dx, dy, floor):
     return max(floor, _norm(dx, dy))
 
 
+@njit(inline="always")
+def _movement_home(tiles, x, y, team, forts, paths, depths, valid, queue, homes):
+    # A team's choice depends only on the origin cell, terrain and owners.
+    # Keep the reference's original fort order, including unreachable ties.
+    own = int(y)*WIDTH+int(x)
+    index = homes[team, own] if homes is not None else -1
+    if index < 0:
+        best_depth = WIDTH*HEIGHT+1
+        for j in range(len(forts)):
+            fx, fy, owner = forts[j]
+            if owner != team:
+                continue
+            goal = fy*WIDTH+fx
+            _route(tiles, goal, paths, depths, valid, queue)
+            depth = depths[goal, own] if paths[goal, own] >= 0 else WIDTH*HEIGHT
+            if depth < best_depth:
+                index, best_depth = j, depth
+        if homes is not None:
+            homes[team, own] = index
+    return index
+
+
 @njit(cache=True, nogil=True)
 def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng,
-          grids, paths, depths, valid, queue, duel, result, buckets, cache, valid_masks, team_words, trail_seen=None):
+          grids, paths, depths, valid, queue, duel, result, buckets, cache, valid_masks, team_words,
+          trail_seen=None, open_area=None, homes=None):
     if trail_seen is not None:
         # Until a team's first nonzero splat, every possible reading is
         # zero. Check the actual grid (including edits through Python)
@@ -360,6 +410,8 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
         cell, scent = int(row[CELL]), int(row[SCENT])
         site = scouts[i]
         rx, ry = row[RX], row[RY]
+        safe = (open_area is not None and LEFT <= x < RIGHT+1 and TOP <= y < BOTTOM+1
+                and open_area[int(y), int(x)] != 0)
         if row[WORKER]:
             if row[CARGO]:
                 new_cell = int(y)*WIDTH+int(x)
@@ -371,23 +423,14 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
                     if trail_seen is not None:
                         trail_seen[team] = True
                     scent += 1
-                index, best_depth = -1, WIDTH*HEIGHT+1
-                own = int(y)*WIDTH+int(x)
-                for j in range(len(forts)):
-                    fx, fy, owner = forts[j]
-                    if owner != team:
-                        continue
-                    goal = fy*WIDTH+fx
-                    _route(tiles, goal, paths, depths, valid, queue)
-                    depth = depths[goal, own] if paths[goal, own] >= 0 else WIDTH*HEIGHT
-                    if depth < best_depth:
-                        index, best_depth = j, depth
+                index = _movement_home(tiles, x, y, team, forts, paths, depths,
+                                       valid, queue, homes)
                 tx, ty = float(forts[index, 0]), float(forts[index, 1])
             elif site >= 0:
                 tx, ty = veins[site, 0], veins[site, 1]
             else:
                 reads = rng[i, 0] and (trail_seen is None or trail_seen[team])
-                nx, ny, angle = _wander(tiles, grids[team], x, y, angle, speed, reads, rng[i, 1])
+                nx, ny, angle = _wander(tiles, grids[team], x, y, angle, speed, reads, rng[i, 1], safe)
                 tx = ty = 0.
             if row[CARGO] or site >= 0:
                 tx, ty = _waypoint(tiles, x, y, tx, ty, paths, depths, valid, queue)
@@ -396,7 +439,7 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
                 if dx or dy:
                     angle = atan2(dy, dx)
                 nx, ny = x+pace*dx, y+pace*dy
-            nx, ny = _slide(tiles, x, y, nx+rx, ny+ry)
+            nx, ny = _move_slide(tiles, x, y, nx+rx, ny+ry, safe)
         else:
             ally = allies[team]
             goal = targets[team]
@@ -446,7 +489,7 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
                             vx += dx/dist*(.95-dist)
                             vy += dy/dist*(.95-dist)
             pace = speed*(1.16 if duel else 1.)/_speed_floor(vx, vy, 1.)
-            nx, ny = _slide(tiles, x, y, x+vx*pace+rx, y+vy*pace+ry)
+            nx, ny = _move_slide(tiles, x, y, x+vx*pace+rx, y+vy*pace+ry, safe)
         result[i, SX], result[i, SY], result[i, SA] = nx, ny, angle
         result[i, SSITE], result[i, SCELL], result[i, SSCENT] = site, cell, scent
 
@@ -637,6 +680,10 @@ class SiegeKernels:
         self.store = race._native_state
         self.fort_tiles = _fort_index(self.forts, self.radii) if self.store is not None else None
         self.trail_seen = np.zeros(len(race.teams), np.bool_) if self.store is not None else None
+        self.open_area = None
+        self.homes = (np.full((len(race.teams), WIDTH*HEIGHT), -1, np.int8)
+                      if self.store is not None else None)
+        self.home_signature = None
         self.indexed_combat = self.store is not None and environ.get("ANT_SIM_INDEXED_COMBAT", "1") == "1"
         if self.indexed_combat:
             from reel_hybrid import OreSiege
@@ -657,6 +704,9 @@ class SiegeKernels:
         if self.revision != self.world.revision:
             self.tiles = np.array(self.world.tiles, dtype=np.uint8)
             self.valid[:] = False
+            if self.homes is not None:
+                self.open_area = _open_neighborhood(self.tiles)
+                self.home_signature = None
             self.revision = self.world.revision
         ants = race.ants
         count = len(ants)
@@ -695,6 +745,11 @@ class SiegeKernels:
         for team in range(len(race.teams)):
             ally = race._ally(team)
             self.allies[team] = -1 if ally is None else ally
+        if self.homes is not None:
+            owners = tuple(fort.owner for fort in race.forts)
+            if owners != self.home_signature:
+                self.home_signature = owners
+                self.homes.fill(-1)
         for i, fort in enumerate(race.forts):
             self.forts[i, 2] = -1 if fort.owner is None else fort.owner
         for i, vein in enumerate(race.food):
@@ -740,7 +795,8 @@ class SiegeKernels:
         _move(self.tiles, self.units, self.order, count, self.forts, self.targets, self.allies, self.veins,
               self.scouts, self.rng, self.grids, self.paths, self.depths, self.valid,
               self.queue, duel, self.result, self.buckets,
-              self.query_cache, self.query_valid, self.team_words, self.trail_seen)
+              self.query_cache, self.query_valid, self.team_words, self.trail_seen,
+              self.open_area, self.homes)
         if self.store is not None:
             _attacks(self.tiles, self.units, self.order, self.result, count, self.allies,
                      race.tick, self.hits, self.buckets, self.query_cache, self.query_valid,

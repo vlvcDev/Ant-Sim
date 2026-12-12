@@ -8,7 +8,9 @@ import numpy as np
 
 from benchmark_ore_siege import canonical
 from reel_hybrid import OreSiege
-from reel_siege_accel import COLS, QUERY_SLOTS, ROWS, _bucket_rectangle, _candidate_key, _clear, _norm
+from reel_siege_accel import (COLS, QUERY_SLOTS, ROWS, _bucket_rectangle, _candidate_key,
+                              _clear, _move_slide, _norm, _open_neighborhood, _wander)
+from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 
 class SiegeAccelerationTests(unittest.TestCase):
@@ -23,6 +25,24 @@ class SiegeAccelerationTests(unittest.TestCase):
                 tx, ty = round(x), y + i % 6 / 3
             self.assertEqual(_norm(tx-x, ty-y), hypot(tx-x, ty-y))
             self.assertEqual(_clear(tiles, x, y, tx, ty), race.map.clear(x, y, tx, ty))
+
+    def test_certified_open_floor_matches_all_reference_wall_checks(self):
+        rng = Random(77230)
+        race = OreSiege(1820)
+        tiles = np.asarray(race.cave, dtype=np.uint8)
+        safe = _open_neighborhood(tiles)
+        grid = np.zeros_like(tiles, dtype=np.float32)
+        self.assertFalse(safe[[TOP, BOTTOM+1], :].any())
+        self.assertFalse(safe[:, [LEFT, RIGHT]].any())
+        for _ in range(2200):
+            x, y = rng.uniform(LEFT, RIGHT+1), rng.uniform(TOP, BOTTOM+1)
+            dx, dy = rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5)
+            certified = bool(safe[int(y), int(x)])
+            self.assertEqual(_move_slide(tiles, x, y, x+dx, y+dy, certified),
+                             race.map.slide(x, y, x+dx, y+dy))
+            angle, turn = rng.uniform(-8., 8.), rng.uniform(-.23, .23)
+            self.assertEqual(_wander(tiles, grid, x, y, angle, .22, False, turn, certified),
+                             _wander(tiles, grid, x, y, angle, .22, False, turn, False))
 
     def test_neighbor_cache_matches_the_ordered_bucket_union(self):
         rng = Random(6082)
