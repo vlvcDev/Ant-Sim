@@ -434,3 +434,16 @@ python benchmark_ore_siege.py --seeds 1820 1830 1952 --repeat 3 --check-state
 ```
 
 See [the benchmark checkpoints](docs/ore-siege-performance.md) for results.
+
+### Layered Hero close-up preview
+
+Add `--hero-rig` to an Ore Siege render that already uses `--hero-event`.
+The close-up swaps the existing Hero sprite for three projected armor plates,
+short jointed legs in two alternating tripods, and a brief recoil on Hero
+knockouts. The renderer caches quantized poses and uses the original diamond
+in wide shots. With the flag off, the existing Hero art is unchanged.
+
+```sh
+python render_reel.py --mode ore-siege --seed 12143007 --theme moss \
+  --hero-event --hero-rig --cave-in-event --carved-forts --output layered-hero.mp4
+```

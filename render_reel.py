@@ -190,7 +190,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
-           fort_handoff=False, carved_forts=False, invader_kind=None):
+           fort_handoff=False, carved_forts=False, invader_kind=None, hero_rig=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -200,6 +200,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
     if invader_kind is not None and (not hybrid or invader_kind not in INVADER_KINDS):
         raise ValueError("--invader selects one Ore Siege species: fire, bullet, or acid.")
+    if hero_rig and not (hybrid and hero_event):
+        raise ValueError("--hero-rig requires --mode ore-siege and --hero-event.")
     if carved_forts and not hybrid:
         raise ValueError("--carved-forts only applies to Ore Siege.")
     if fort_handoff and not hybrid:
@@ -317,7 +319,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
                   event_lighting=event_lighting, settling_rubble=settling_rubble,
                   discovery_fog=discovery_fog, pool_sites=pool_sites or (), stone_veins=stone_veins,
-                  cave_depth=cave_depth, fort_handoff=fort_handoff, carved_forts=carved_forts)
+                  cave_depth=cave_depth, fort_handoff=fort_handoff, carved_forts=carved_forts,
+                  hero_rig=hero_rig)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
@@ -486,6 +489,8 @@ def main():
     floods.add_argument("--no-flash-flood", dest="flash_flood", action="store_false",
                         help="Ore Siege: turn off flash floods")
     parser.set_defaults(flash_flood=None)
+    parser.add_argument("--hero-rig", action="store_true",
+                        help="Ore Siege preview: layered hero cutout in close-ups only (requires --hero-event)")
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege reinforcement squad")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
@@ -503,7 +508,8 @@ def main():
                         shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins,
                         living_bridge=options.living_bridge, flash_flood=options.flash_flood,
                         cave_depth=options.cave_depth, fort_handoff=options.fort_handoff,
-                        carved_forts=options.carved_forts, invader_kind=options.invader)
+                        carved_forts=options.carved_forts, invader_kind=options.invader,
+                        hero_rig=options.hero_rig)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
