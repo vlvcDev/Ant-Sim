@@ -133,6 +133,7 @@ class Fortress:
     spawned_at: int = -SPAWN_FLASH
     spawned_count: int = 1
     saved_at: int = -SIEGE_SAVE_FLASH
+    ruined: bool = False
 
     @property
     def radius(self):
@@ -429,6 +430,8 @@ class War:
     def _capture_forts(self):
         transfers = []
         for index, fort in enumerate(self.forts):
+            if fort.ruined:
+                continue
             x, y = fort.center
             r = fort.radius
             occupants = self._siege_occupants(fort)
@@ -464,6 +467,8 @@ class War:
         before = set(self.leaders())
         captors = {}
         for index, winner in transfers:
+            if self._replace_capture(index, winner):
+                continue
             fort = self.forts[index]
             previous = fort.owner
             fort.owner, fort.siege = winner, Siege()
@@ -492,6 +497,10 @@ class War:
         self._choose_targets()
         if len(remaining) == 2 and self.duel_at is None:
             self.duel_at = self.tick
+
+    def _replace_capture(self, index, winner):
+        """Optional match-specific outcome in place of a fort transfer."""
+        return False
 
     def _resolve_fallen_ants(self, remaining, captors):
         self.ants[:] = [ant for ant in self.ants if ant.colony["id"] in remaining]

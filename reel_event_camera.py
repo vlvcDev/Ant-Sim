@@ -104,6 +104,13 @@ def event_closeups(match):
             {"fire":2.00, "bullet":2.30, "acid":1.95}[kind], 4,
             beat=invader.start, payoff=payoff)
 
+    for event in getattr(match, "trapped_nests", ()):
+        start = max(1, event.tick - LEAD)
+        end = min(match.tick, event.tick + 3*FPS)
+        if end >= event.tick + FPS:
+            add("trapped-nest", start, match.forts[event.site].center, end-start,
+                2.30, 5, event.losses, beat=event.tick, payoff=event.tick)
+
     arrival = getattr(match, "hero_arrival", None)
     if arrival is not None:
         tick, _, site, _, _ = arrival

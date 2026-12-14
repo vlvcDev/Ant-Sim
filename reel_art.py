@@ -16,6 +16,7 @@ from reel_cave_depth import paint_contacts, paint_depth_tile
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
 from reel_fort_art import draw_carved_site
+from reel_trapped_nest_art import blast as trap_blast, ruin as trap_ruin
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
@@ -679,6 +680,9 @@ class Art:
         if war:
             for index, fort in enumerate(race.forts):
                 if fog is None or fog.fort_visible(fort, race.tick):
+                    if fort.ruined:
+                        trap_ruin(s, tuple(round(v*CELL) for v in fort.center), fort.radius*CELL, self.palette)
+                        continue
                     change = handoffs.get(index)
                     lock_age = (max(0, art_tick-change[0])
                                 if change and change[1] == fort.owner else None)
@@ -740,6 +744,10 @@ class Art:
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
                     break
                 hero_impact(s, position, max(0, art_tick-tick), race.teams[owner].color)
+        for event in getattr(race, "trapped_nests", ()):
+            fort = race.forts[event.site]
+            trap_blast(s, tuple(round(v*CELL) for v in fort.center), fort.radius*CELL,
+                       max(0, art_tick-event.tick), event.site, event.tick)
         # The crest can visibly wash over a fort decal; ants still draw above it.
         flood = getattr(race, "flash_flood", None)
         if flood is not None and show_deliveries:

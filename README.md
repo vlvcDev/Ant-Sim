@@ -434,3 +434,16 @@ python benchmark_ore_siege.py --seeds 1820 1830 1952 --repeat 3 --check-state
 ```
 
 See [the benchmark checkpoints](docs/ore-siege-performance.md) for results.
+
+### Trapped Nest preview
+
+`--trapped-nest` gives each completed hostile capture of an occupied site a
+6% chance to trigger a trap instead. Its captors inside the siege ring die,
+and the site becomes a permanent ruin: no capture, worker spawns, deliveries,
+or defense bonus. Neutral camps and workers cannot trigger a trap. The roll
+uses a separate seeded stream, and the option is off by default.
+
+```sh
+python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
+  --no-truce --no-flash-flood --carved-forts --trapped-nest --output trapped-nest.mp4
+```
