@@ -86,7 +86,7 @@ class TrapRules(unittest.TestCase):
         self.assertEqual(match.trapped_nests, [])
         self.assertEqual(len(match.recruited), 1)
 
-    def test_no_per_tick_roll_and_no_default_change(self):
+    def test_no_per_tick_roll_and_default_can_be_disabled(self):
         match, fort = self.setup_siege()
         self.spawn_on(match, 1, fort.center)
         fort.siege = Siege(1, 0)
@@ -94,7 +94,9 @@ class TrapRules(unittest.TestCase):
         match.trap_rng = Random(6)
         match._capture_forts()
         self.assertEqual(match.trap_rng.getstate(), before.getstate())
-        self.assertIsNone(OreSiege(77).trap_rng)
+        self.assertIsNotNone(OreSiege(77).trap_rng)
+        disabled = OreSiege(77, trapped_nest=False)
+        self.assertIsNone(disabled.trap_rng)
 
     def test_trap_has_visible_and_audible_event_cues(self):
         match, fort = self.setup_siege()

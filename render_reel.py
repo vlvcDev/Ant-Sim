@@ -109,7 +109,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                     shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=False):
+                     shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
@@ -190,7 +190,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
-           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=False):
+           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -200,6 +200,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
     if invader_kind is not None and (not hybrid or invader_kind not in INVADER_KINDS):
         raise ValueError("--invader selects one Ore Siege species: fire, bullet, or acid.")
+    if trapped_nest is None:
+        trapped_nest = hybrid
     if trapped_nest and not hybrid:
         raise ValueError("--trapped-nest only applies to Ore Siege.")
     if carved_forts and not hybrid:
@@ -489,8 +491,12 @@ def main():
     floods.add_argument("--no-flash-flood", dest="flash_flood", action="store_false",
                         help="Ore Siege: turn off flash floods")
     parser.set_defaults(flash_flood=None)
-    parser.add_argument("--trapped-nest", action="store_true",
-                        help="Ore Siege preview: hostile captures can trigger a permanent trap")
+    traps = parser.add_mutually_exclusive_group()
+    traps.add_argument("--trapped-nest", action="store_true",
+                       help="Ore Siege: enable the Trapped Nest roll (default)")
+    traps.add_argument("--no-trapped-nest", dest="trapped_nest", action="store_false",
+                       help="Ore Siege: turn off Trapped Nest")
+    parser.set_defaults(trapped_nest=None)
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege reinforcement squad")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")

@@ -115,7 +115,7 @@ class OreSiege(War):
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=False):
+                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True):
         self.trap_rng = Random(f"ant-arena/ore-siege/trapped-nest/v1/{seed}") if trapped_nest else None
         self.trapped_nests = []
         self.invader_kind = invader_kind

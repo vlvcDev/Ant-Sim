@@ -217,7 +217,7 @@ def choose_seed(candidates):
         if not 35 <= length <= 88:
             continue
         kinds = {kind for _,kind in cues+tunnel}
-        highlight = len(kinds & {"collapse", "hero-rises", "last-stand", "truce-start", "save", "flash-flood"})
+        highlight = len(kinds & {"collapse", "hero-rises", "last-stand", "truce-start", "save", "flash-flood", "trapped-nest"})
         if not highlight:
             continue
         score = (highlight, len(shots), -abs(length-60))
