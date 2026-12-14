@@ -16,6 +16,7 @@ from reel_cave_depth import paint_contacts, paint_depth_tile
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
 from reel_fort_art import draw_carved_site
+from reel_hero_rig import HeroGait
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
@@ -439,8 +440,9 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False, fort_handoff=False, carved_forts=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False, fort_handoff=False, carved_forts=False, hero_rig=False):
         self.palette = palette
+        self.hero_gait = HeroGait() if hero_rig else None
         self.truce_presentation = truce_presentation
         self.flood_painter = FloodPainter()
         self.defeat_history = DefeatHistory()
@@ -821,8 +823,13 @@ class Art:
             if segmented:
                 impacts = getattr(race, "hero_impacts", ())
                 strike = impacts[-1][0] if impacts else None
-                draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike)
+                if self.hero_gait is not None:
+                    self.hero_gait.draw(s, x, y, hero, art_tick, strike)
+                else:
+                    draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike)
             else:
+                if self.hero_gait is not None:
+                    self.hero_gait.last = None
                 for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
                     pg.draw.polygon(s, color, ((x, y-radius), (x+radius, y),
                                                (x, y+radius), (x-radius, y)))
