@@ -1,0 +1,46 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+import wave
+
+import numpy as np
+
+from reel_cutscene import Cutscene, FRAMES, choose_cutscene, insert_soundtrack
+from reel_event_camera import Closeup
+from reel_hybrid import TrappedNest
+from reel_timing import FPS, INTRO
+
+
+class CutsceneTests(unittest.TestCase):
+    def setUp(self):
+        self.event = TrappedNest(96, 2, 1, 0, 8)
+        self.shot = Closeup("trapped-nest", 72, (5., 9.), 150, 2.3, 5, payoff=96)
+
+    def test_only_selected_closeup_gets_cutaway_at_first_playback_frame(self):
+        early = TrappedNest(33, 4, 3, 1, 2)
+        got = choose_cutscene([early, self.event], [self.shot], {33: 29, 96: 100})
+        self.assertEqual(got, Cutscene("trapped-nest", INTRO * FPS + 99, 1, 0))
+        self.assertEqual(choose_cutscene([self.event], [self.shot], None).frame, INTRO * FPS + 95)
+        self.assertIsNone(choose_cutscene([self.event], [], None))
+        self.assertIsNone(choose_cutscene([self.event], [self.shot], {33: 29}))
+
+    def test_original_audio_on_either_side_of_the_insert_is_exact(self):
+        with TemporaryDirectory() as work:
+            path = Path(work) / "audio.wav"
+            rate = 44100
+            pcm = np.arange(rate * 4, dtype="<i2").tobytes()
+            with wave.open(str(path), "wb") as handle:
+                handle.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+                handle.writeframes(pcm)
+            frame = 67
+            insert_soundtrack(path, Cutscene("trapped-nest", frame, 1, 0))
+            with wave.open(str(path), "rb") as handle:
+                after = handle.readframes(handle.getnframes())
+            a = frame * rate // FPS * 2
+            b = a + FRAMES * rate // FPS * 2
+            self.assertEqual(after[:a] + after[b:], pcm)
+            self.assertGreater(sum(v != 0 for v in after[a:b]), 8000)
+
+
+if __name__ == "__main__":
+    unittest.main()
