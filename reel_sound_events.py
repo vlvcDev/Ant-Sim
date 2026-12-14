@@ -5,6 +5,8 @@ from reel_war import OVERTIME_TICK
 # Each voice is (delay, Hz, duration, gain, second harmonic, Hz/sec).
 # Little score cues are short; larger events have a distinctive rhythm/register.
 CUE_VOICES = {
+    "trapped-nest": ((0, 147, .34, .44, .83, -230), (0, 920, .10, .24, .80, -6650),
+                     (.07, 290, .21, .23, .79, -920), (.17, 167, .25, .12, .36, -320)),
     "invader-arrival": ((0, 392, .18, .23, .26, 35), (.12, 587, .29, .20, .45, -12)),
     "invader-fire": ((0, 180, .30, .28, .82, -210), (.07, 430, .10, .22, .65, -1500),
                      (.16, 520, .12, .22, .73, -2000), (.25, 640, .17, .19, .55, -2300)),
@@ -53,6 +55,7 @@ CUE_VOICES = {
     "race-raid": ((0, 1160, .10, .15, .31, -380), (.07, 697, .10, .13, .24, -420)),
 }
 FEATURED_CUES = frozenset((
+    "trapped-nest",
     "invader-arrival", "invader-fire", "invader-bullet", "invader-acid",
     "hero-rises", "hero-falls", "hero-fades", "last-stand", "truce-start", "truce-end",
     "collapse", "ceiling-crack", "colony-out", "duel", "overtime", "living-bridge", "flash-flood",
@@ -64,7 +67,7 @@ ORE_CUE_NAMES = {
 
 def battle_sound_cues(match, *, truce_presentation=None):
     """One cue per kind and tick; losing a last fort uses the elimination sound."""
-    cues = set()
+    cues = {(event.tick, "trapped-nest") for event in getattr(match, "trapped_nests", ())}
     final_loss = {}
     for tick, _, loser, site in match.taken:
         if loser in match.fallen:

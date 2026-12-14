@@ -244,6 +244,10 @@ class ReelUI:
             species, number = NAMES[war.invader_kind]
             owner = war.teams[invader.team]
             title, color = f"{owner.callsign}: {species} ×{number}", owner.color
+        traps = getattr(war, "trapped_nests", ())
+        if traps and 0 <= war.tick-traps[-1].tick < 80:
+            lost = traps[-1].losses
+            title, color = f"TRAPPED NEST · {lost} LOST", (255, 181, 83)
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64-offset, 30, color, style="Black", max_width=353)
         txt(s, clock, 472, 67-offset, 27, ORE if war.overtime else PAPER, align="right")

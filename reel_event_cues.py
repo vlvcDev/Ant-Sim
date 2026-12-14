@@ -41,6 +41,8 @@ def schedule_truce(match, closeups):
                   *getattr(match, "last_stands", ())):
         if event is not None:
             busy.append((event[0], event[0]+2*FPS+CUE_BREATH))
+    busy.extend((event.tick, event.tick + 2*FPS+CUE_BREATH)
+                for event in getattr(match, "trapped_nests", ()))
     if match.tick > OVERTIME_TICK:
         busy.append((OVERTIME_TICK+1, OVERTIME_TICK+2*FPS+1+CUE_BREATH))
     busy.sort()

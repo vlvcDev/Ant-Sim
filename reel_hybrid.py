@@ -19,7 +19,7 @@ from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
-from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, War, WarAnt
+from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Siege, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 MIN_ROLLED_WORKERS = 16
@@ -35,6 +35,7 @@ HERO_OPENING_DELAY = 15 * FPS
 HERO_RIVAL_MIN = 10
 HERO_BURST_FRAMES = 27
 HERO_IMPACT_FRAMES = 11
+TRAPPED_NEST_CHANCE = .06
 STAND_SECONDS = 8
 STAND_TICKS = STAND_SECONDS * FPS
 STAND_WAVE_FLASH = 18
@@ -88,6 +89,15 @@ class Truce:
     armies: tuple[int, int, int]
 
 
+@dataclass(frozen=True)
+class TrappedNest:
+    tick: int
+    site: int
+    attacker: int
+    defender: int
+    losses: int
+
+
 @dataclass(eq=False)
 class Forager(WarAnt):
     worker: bool = field(default=True, init=False)
@@ -105,7 +115,9 @@ class OreSiege(War):
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                 shelf_chambers=False, living_bridge=False, invader_kind=None):
+                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True):
+        self.trap_rng = Random(f"ant-arena/ore-siege/trapped-nest/v1/{seed}") if trapped_nest else None
+        self.trapped_nests = []
         self.invader_kind = invader_kind
         self.invader = None
         self.invader_rules = None
@@ -384,7 +396,7 @@ class OreSiege(War):
         # to the usual siege behavior once the objective is held.
         if self.ore_delivered[team] % 3 == 1 and len(self.leaders()) > 2:
             camps = [i for i, camp in enumerate(self.forts)
-                     if not camp.home and camp.owner != team]
+                     if not camp.home and not camp.ruined and camp.owner != team]
             if camps:
                 self.ants[-1].camp_target = min(camps, key=lambda i: (
                     self.forts[i].owner is not None,
@@ -747,11 +759,46 @@ class OreSiege(War):
 
     def _capture_forts(self):
         try:
-            if self._kernels is None or not self._kernels.quiet_captures(self, FPS, SIEGE_WARNING):
+            if (self._kernels is None or self.trapped_nests
+                    or not self._kernels.quiet_captures(self, FPS, SIEGE_WARNING)):
                 super()._capture_forts()
         finally:
             if self._kernels is not None:
                 self._kernels.fort_masks = None
+
+    def _replace_capture(self, index, winner):
+        fort = self.forts[index]
+        # A neutral camp isn't someone's nest. Never destroy the last
+        # remaining site, even if two sieges resolve on the same tick.
+        if (self.trap_rng is None or fort.owner is None
+                or sum(other.owner is not None for other in self.forts) <= 1
+                or self.trap_rng.random() >= TRAPPED_NEST_CHANCE):
+            return False
+        x, y = fort.center
+        radius = fort.radius
+        victims = [ant for ant in self.ants if not ant.worker and ant.colony["id"] == winner
+                   and abs(ant.x-x) <= radius and abs(ant.y-y) <= radius
+                   and hypot(ant.x-x, ant.y-y) <= radius]
+        if not victims:
+            return False
+        self.trapped_nests.append(TrappedNest(self.tick, index, winner, fort.owner, len(victims)))
+        fort.owner, fort.siege, fort.ruined = None, Siege(), True
+        self.noncombat_defeats.extend((self.tick, ant.x, ant.y, winner) for ant in victims)
+        dead = set(victims)
+        self.ants[:] = [ant for ant in self.ants if ant not in dead]
+        self.last_loss[winner] = self.tick
+        for ant in self.ants:
+            if ant.camp_target == index:
+                ant.camp_target = None
+            if ant.rally_target == index:
+                ant.rally_target = None
+            if ant.opening is not None and ant.opening.target == index:
+                ant.opening = None
+        # Mining must not read movement references to deleted units.
+        if self._kernels is not None:
+            self._kernels.fort_masks = None
+            self._kernels.invalidate_economy()
+        return True
 
     def _stand_shockwave(self, index):
         """Send nearby enemies outward along walkable ground, without damage."""
