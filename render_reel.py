@@ -43,11 +43,13 @@ from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, pl
 RATE = 44_100
 
 
-def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(), event_ticks=()):
+def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(),
+               event_ticks=(), match_frames=None):
     """A simple original arcade pulse; no samples or licensed tracks."""
-    match = duration - INTRO - REVEAL
-    finish = INTRO + match
-    mix = np.zeros(duration * RATE, dtype=np.float32)
+    if match_frames is None:
+        match_frames = (duration - INTRO - REVEAL) * FPS
+    finish = INTRO + match_frames/FPS
+    mix = np.zeros(((INTRO+REVEAL)*FPS+match_frames)*RATE//FPS, dtype=np.float32)
 
     def note(at, pitch, seconds, volume, harmonic=0.0, slide=0, *, bus=mix):
         start = round(at * RATE)
@@ -64,7 +66,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
     note(3, 880, .26, .19, .15)
     bass = [55, 55, 65.41, 55, 73.42, 65.41, 49, 49]
     arpeggio = [220, 329.63, 261.63, 392, 246.94, 293.66, 261.63, 329.63]
-    for step in range(match * 4):
+    for step in range((match_frames*4+FPS-1)//FPS):
         at = INTRO + step * .25
         note(at, bass[step // 4 % len(bass)], .21, .092 if step % 2 == 0 else .056, .32)
         if step % 8 in (1, 3, 6):
@@ -84,7 +86,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         duck = np.ones_like(mix)
         for tick, kind in sorted(cues):
             voices = CUE_VOICES.get(kind)
-            if not voices or not 1 <= tick <= match*FPS:
+            if not voices or not 1 <= tick <= match_frames:
                 continue
             at = INTRO + (tick-1)/FPS
             for delay, pitch, seconds, volume, harmonic, slide in voices:
@@ -112,7 +114,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                      shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None, hero_cutscene_events=None,
-                     cave_cutscene_events=None):
+                     cave_cutscene_events=None, exact_finish=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
@@ -167,7 +169,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         cave_cutscene_events.append(collapse)
     if cutscene_events is not None:
         cutscene_events.extend(getattr(trial, "trapped_nests", ()))
-    total_frames = full_match_frames(trial.tick)
+    total_frames = trial.tick if exact_finish else full_match_frames(trial.tick)
     shots = event_closeups(trial) if closeups is not None or truce_cues is not None else ()
     if closeups is not None:
         closeups.extend(shots)
@@ -190,10 +192,11 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
             probe.protected.update(range(end, end+CLOSEUP_GAP))
         slow = closeup_slow_windows(shots, collapse, trial.tick)
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
-                                       slow_windows=slow, rates=playback_rates))
+                                       slow_windows=slow, rates=playback_rates,
+                                       pad_to_second=not exact_finish))
     if needs_pool_sites and not pools_placed:
         place_pools()
-    return total_frames // FPS
+    return total_frames/FPS if exact_finish else total_frames//FPS
 
 
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
@@ -315,7 +318,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  invader_kind=invader_kind, trapped_nest=trapped_nest,
                                  cutscene_events=cutscene_events,
                                  hero_cutscene_events=hero_cutscene_events,
-                                 cave_cutscene_events=cave_cutscene_events)
+                                 cave_cutscene_events=cave_cutscene_events, exact_finish=hybrid)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -323,12 +326,14 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             siege_cues = [replace(cue, tick=retime[cue.tick]) for cue in siege_cues]
             tunnel_ticks = [(retime[tick], kind) for tick, kind in tunnel_ticks]
             event_ticks = [(retime[tick], kind) for tick, kind in event_ticks]
-            match = len(playback) // FPS
+            match = len(playback) / FPS
         duration = INTRO + match + REVEAL
     else:
         match = match_seconds(duration)
         if not silent:
             event_ticks = ore_sound_cues(Race(seed, layout), match*FPS)
+    match_frames = round(match*FPS)
+    reel_frames = (INTRO+REVEAL)*FPS + match_frames
     cutscene = choose_cutscene(
         cutscene_events, closeups, retime,
         hero_arrival=next(iter(hero_cutscene_events or ()), None),
@@ -378,7 +383,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             if not silent:
                 audio = Path(scratch, "score.wav")
                 soundtrack(audio, duration, siege_cues=siege_cues, tunnel_ticks=tunnel_ticks,
-                           event_ticks=event_ticks)
+                           event_ticks=event_ticks, match_frames=match_frames)
                 if cutscene is not None:
                     insert_soundtrack(audio, cutscene)
                 cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "128k"]
@@ -389,7 +394,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                 assert ffmpeg.stdin is not None
                 try:
                     focus_team, focus_frame = None, -FPS
-                    for frame in range(duration * FPS):
+                    victory = None
+                    for frame in range(reel_frames):
                         if cutscene is not None and frame == cutscene.frame:
                             label, beat_name = {
                                 "hero-rises": ("The Last Guard", "Hero reveal"),
@@ -401,7 +407,19 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 cutaway.draw(canvas, beat)
                                 ffmpeg.stdin.write(pg.image.tobytes(canvas, "RGB"))
                         elapsed = (frame - INTRO * FPS) / FPS
-                        live = 0 <= elapsed < match
+                        if hybrid and frame >= INTRO*FPS+match_frames:
+                            if victory is None:
+                                from reel_victory import FortVictory, final_victory_site
+                                owner, site = final_victory_site(race)
+                                winner = race.teams[owner]
+                                victory = FortVictory(cave, winner.name, winner.color,
+                                                      main_fort=race.forts[site].home)
+                                at = (frame+(CUTSCENE_FRAMES if cutscene else 0))/FPS
+                                print(f"Victory flag at {at:.2f}s (fort {site}).")
+                            victory.draw(canvas, frame-INTRO*FPS-match_frames)
+                            ffmpeg.stdin.write(pg.image.tobytes(canvas, "RGB"))
+                            continue
+                        live = 0 <= frame-INTRO*FPS < match_frames
                         battle_elapsed, speed = elapsed, 1.
                         ant_poses, motion_tick = None, None
                         if live and war:

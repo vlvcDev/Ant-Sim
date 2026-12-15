@@ -93,7 +93,7 @@ def closeup_slow_windows(shots, collapse, finish_tick):
     return tuple(windows)
 
 
-def playback_ticks(total_frames, finish_tick, protected, *, slow_windows=(), rates=None):
+def playback_ticks(total_frames, finish_tick, protected, *, slow_windows=(), rates=None, pad_to_second=True):
     """Map output frames to source ticks. Ease only the presentation, never the sim."""
     frames = []
     slow = {}
@@ -139,6 +139,7 @@ def playback_ticks(total_frames, finish_tick, protected, *, slow_windows=(), rat
                 credit -= step-1
                 tick += min(step, max(1, end-tick))
     # Keep the original synth score and reveal on exact frame boundaries.
-    for _ in range(-len(frames) % FPS):
-        append(total_frames, 1.)
+    if pad_to_second:
+        for _ in range(-len(frames) % FPS):
+            append(total_frames, 1.)
     return frames

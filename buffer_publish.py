@@ -211,10 +211,11 @@ def choose_seed(candidates):
             war_match_length(seed, hybrid=True, hero_event=True, cave_in_event=True,
                              flash_flood=flood, pool_sites=[] if flood else None,
                              playback=frames, event_ticks=cues, closeups=shots,
-                             tunnel_ticks=tunnel, truce_cues=truce, cutscene_events=cutaway_events)
+                             tunnel_ticks=tunnel, truce_cues=truce, cutscene_events=cutaway_events,
+                             exact_finish=True)
         except ValueError:
             continue
-        length = INTRO+len(frames)//FPS+REVEAL
+        length = INTRO+len(frames)/FPS+REVEAL
         if cutaway_events and choose_cutscene(cutaway_events, shots, first_playback_frames(frames)):
             length += CUTAWAY_SECONDS
         if not 35 <= length <= 88:
