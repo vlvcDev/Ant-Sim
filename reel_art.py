@@ -432,7 +432,7 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 foreground_parallax=False, hero_strike_ticks=None):
+                 hero_strike_ticks=None):
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks
         self.truce_presentation = truce_presentation
@@ -474,10 +474,6 @@ class Art:
             for x, y in feature.narrow - feature.broad:
                 self.terrain.fill((206, 206, 206), (x*CELL, y*CELL, CELL, CELL),
                                   special_flags=pg.BLEND_RGB_MULT)
-        self.foreground = None
-        if foreground_parallax:
-            from reel_foreground import ForegroundRock
-            self.foreground = ForegroundRock(FIELD.size, CELL)
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 
@@ -896,7 +892,3 @@ class Art:
         if view is not None:
             enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)
             s.blit(enlarged, FIELD)
-            if self.foreground is not None and ore_follow is not None:
-                self.foreground.draw(s, FIELD, self.terrain, race.cave,
-                                     ore_follow, view, art_tick, subject,
-                                     fog_mask=None if fog is None else fog.mask)

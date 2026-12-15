@@ -240,7 +240,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
-           flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto", foreground_parallax=False,
+           flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
            hero_strike_animation=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
@@ -257,8 +257,6 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         ore_follow = hybrid
     if hero_strike_animation and not (hybrid and hero_event):
         raise ValueError("--hero-strike-animation requires Ore Siege Hero events.")
-    if foreground_parallax and not (hybrid and ore_follow):
-        raise ValueError("--foreground-parallax requires Ore Siege ore follow.")
     if ore_follow and not hybrid:
         raise ValueError("--ore-follow only applies to Ore Siege.")
     if truce_event is not None and not hybrid:
@@ -411,8 +409,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
                   event_lighting=event_lighting, settling_rubble=settling_rubble,
                   discovery_fog=discovery_fog, pool_sites=pool_sites or (), stone_veins=stone_veins,
-                  cave_depth=cave_depth, hero_strike_ticks=hero_strike_ticks,
-                  foreground_parallax=foreground_parallax)
+                  cave_depth=cave_depth, hero_strike_ticks=hero_strike_ticks)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
@@ -671,8 +668,6 @@ def main():
     ore_camera.add_argument("--no-ore-follow", dest="ore_follow", action="store_false",
                             help="Ore Siege: keep the opening battle wide until event shots")
     parser.set_defaults(ore_follow=None)
-    parser.add_argument("--foreground-parallax", action="store_true",
-                        help="preview a near rock layer in the Ore Siege follow shot")
     parser.add_argument("--last-stand-cutscene", action="store_true",
                         help="Ore Siege preview: give the one cutaway slot to a selected Last Stand")
     parser.add_argument("--hero-cutscene", action="store_true",
@@ -702,7 +697,6 @@ def main():
                         hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene,
                         flood_cutscene=options.flood_cutscene, stand_cutscene=options.last_stand_cutscene,
                         ore_follow=options.ore_follow, cave_layout=options.cave_layout,
-                        foreground_parallax=options.foreground_parallax,
                         hero_strike_animation=options.hero_strike_animation)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
