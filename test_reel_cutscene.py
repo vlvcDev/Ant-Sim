@@ -1,3 +1,4 @@
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -5,7 +6,7 @@ import wave
 
 import numpy as np
 
-from reel_cutscene import CutawayEvents, Cutscene, FRAMES, choose_cutscene, first_playback_frames, insert_soundtrack
+from reel_cutscene import CutawayEvents, Cutscene, StandBeat, FRAMES, choose_cutscene, first_playback_frames, insert_soundtrack
 from reel_event_camera import Closeup
 from reel_cave_in import CaveIn
 from reel_flash_flood import FlashFlood, Spillway
@@ -29,12 +30,32 @@ class CutsceneTests(unittest.TestCase):
         catalog.heroes.append((111,2,3))
         hero = Closeup("hero-rises",99,(7.,12.),150,2.3,2,beat=111,payoff=117)
         frames = {96:100,111:126}
-        self.assertEqual(catalog.select([self.shot,hero],frames).kind,"hero-rises")
+        self.assertIn(catalog.select([self.shot,hero],frames,seed=80).kind,
+                      ("hero-rises","trapped-nest"))
         self.assertEqual(catalog.select([self.shot,hero],frames,preferred="trapped-nest").kind,
                          "trapped-nest")
         self.assertEqual(catalog.select([self.shot],frames,preferred="hero-rises").kind,
                          "trapped-nest")
         self.assertIsNone(CutawayEvents(False).select([self.shot],frames))
+
+    def test_seeded_rotation_uses_each_eligible_type_once(self):
+        first = StandBeat(120,2,0,10,True,(16.,20.))
+        second = StandBeat(190,3,1,10,True,(21.,30.))
+        shots = [
+            self.shot,
+            Closeup("last-stand",100,first.center,25,1.9,2,beat=120,payoff=120),
+            Closeup("last-stand",170,second.center,25,1.9,2,beat=190,payoff=190),
+        ]
+        frames = {96:100,120:126,190:195}
+        picks = Counter()
+        for seed in range(200):
+            kwargs = dict(seed=seed,stands=(first,second))
+            pick = choose_cutscene([self.event],shots,frames,**kwargs)
+            self.assertEqual(pick,choose_cutscene([self.event],shots,frames,**kwargs))
+            self.assertEqual(pick,choose_cutscene([self.event],shots[:2],frames,**kwargs))
+            picks[pick.kind] += 1
+        self.assertEqual(set(picks),{"last-stand","trapped-nest"})
+        self.assertTrue(all(75 <= n <= 125 for n in picks.values()),picks)
 
     def test_only_selected_closeup_gets_cutaway_at_first_playback_frame(self):
         early = TrappedNest(33, 4, 3, 1, 2)
@@ -52,7 +73,8 @@ class CutsceneTests(unittest.TestCase):
         hero = (111, 2, 3)  # tick, defending Hero owner, besieging team
         hero_shot = Closeup("hero-rises", 99, (7., 12.), 150, 2.3, 2, beat=111, payoff=117)
         frames = {96: 100, 111: 126, 117: 136}
-        cut = choose_cutscene([self.event], [self.shot, hero_shot], frames, hero_arrival=hero)
+        cut = choose_cutscene([self.event], [self.shot, hero_shot], frames, hero_arrival=hero,
+                              preferred="hero-rises")
         self.assertEqual(cut, Cutscene("hero-rises", INTRO * FPS + 125, 3, 2))
         self.assertEqual(choose_cutscene([self.event], [self.shot], frames, hero_arrival=hero),
                          Cutscene("trapped-nest", INTRO * FPS + 99, 1, 0))
@@ -63,7 +85,8 @@ class CutsceneTests(unittest.TestCase):
                           ((5.1, 9.1, 3, False), (6.1, 9.1, 0, True), (5.9, 9.3, 3, True)))
         shot = Closeup("cave-in", 89, (6., 9.), 150, 2.7, 3, beat=100, payoff=120)
         frames = {96: 100, 100: 105, 120: 134}
-        cut = choose_cutscene([self.event], [self.shot, shot], frames, collapse=collapse)
+        cut = choose_cutscene([self.event], [self.shot, shot], frames, collapse=collapse,
+                              preferred="cave-in")
         self.assertEqual(cut, Cutscene("cave-in", INTRO * FPS + 133, 3, 0))
         self.assertEqual(choose_cutscene([self.event], [self.shot], frames, collapse=collapse).kind,
                          "trapped-nest")
@@ -100,7 +123,8 @@ class CutsceneTests(unittest.TestCase):
         wave.crossed = {1: (2, True), 2: (0, False), 3: (2, False)}
         shot = Closeup("flash-flood", 80, (4.,4.), 160, 1.8, 2, beat=90, payoff=116)
         frames = {90: 94, 96: 102, 116: 124}
-        self.assertEqual(choose_cutscene([self.event], [self.shot, shot], frames, flood=wave),
+        self.assertEqual(choose_cutscene([self.event], [self.shot, shot], frames, flood=wave,
+                                         preferred="flash-flood"),
                          Cutscene("flash-flood", INTRO*FPS+123, 2, 0))
         self.assertEqual(choose_cutscene([self.event], [self.shot], frames, flood=wave).kind,
                          "trapped-nest")

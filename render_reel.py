@@ -424,7 +424,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             event_ticks = ore_sound_cues(Race(seed, layout), match*FPS)
     match_frames = round(match*FPS)
     reel_frames = (INTRO+REVEAL)*FPS + match_frames
-    cutscene = cutaways.select(closeups,retime,preferred=preference)
+    cutscene = cutaways.select(closeups,retime,preferred=preference,seed=seed)
     # Camera only: don't give the ore beat a cutaway slot or event caption.
     camera_shots = sorted([*closeups,*(ore_follow_shots or ())],key=lambda s:s.tick)
     for shot in ore_follow_shots or ():

@@ -220,7 +220,7 @@ def choose_seed(candidates):
         except ValueError:
             continue
         length = INTRO+len(frames)/FPS+REVEAL
-        if cutaways.select(shots,first_playback_frames(frames)):
+        if cutaways.select(shots,first_playback_frames(frames),seed=seed):
             length += CUTAWAY_SECONDS
         if not 35 <= length <= 88:
             continue

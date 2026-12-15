@@ -1,6 +1,7 @@
 """One authored edit beat per reel, independent of the simulation clock."""
 from collections import Counter
 from dataclasses import dataclass
+from random import Random
 import wave
 
 import numpy as np
@@ -40,8 +41,8 @@ def first_playback_frames(playback):
 
 
 def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None,
-                    flood=None, stands=(), preferred=None):
-    """One slot, chosen from real events with selected camera close-ups."""
+                    flood=None, stands=(), preferred=None, seed=0):
+    """Choose one seeded cutaway among the event types with a camera close-up."""
     def schedule(kind, tick, team, home_team):
         frame = tick if retime is None else retime.get(tick)
         if frame is None or frame < 2:
@@ -89,8 +90,17 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
             trapped = schedule("trapped-nest", event.tick, event.attacker, event.defender)
             if trapped is not None:
                 eligible.append(trapped)
-    return next((cut for cut in eligible if cut.kind == preferred),
-                eligible[0] if eligible else None)
+    # One ticket per type: multiple Last Stands must not increase its odds.
+    # Keep the first valid shot for that type and sort by type for stable draws.
+    by_kind = {}
+    for cut in eligible:
+        by_kind.setdefault(cut.kind, cut)
+    if preferred in by_kind:
+        return by_kind[preferred]
+    if not by_kind:
+        return None
+    rng = Random(f"ore-siege/cutaway-choice/v1/{seed}")
+    return by_kind[rng.choice(sorted(by_kind))]
 
 
 class CutawayEvents:
@@ -108,14 +118,14 @@ class CutawayEvents:
                     cave_cutscene_events=self.caves, flood_cutscene_events=self.floods,
                     stand_cutscene_events=self.stands)
 
-    def select(self, closeups, retime, *, preferred=None):
+    def select(self, closeups, retime, *, preferred=None, seed=0):
         if self.traps is None:
             return None
         return choose_cutscene(self.traps,closeups,retime,
                                hero_arrival=next(iter(self.heroes),None),
                                collapse=next(iter(self.caves),None),
                                flood=next(iter(self.floods),None),
-                               stands=self.stands,preferred=preferred)
+                               stands=self.stands,preferred=preferred,seed=seed)
 
 
 def insert_soundtrack(path, cutscene):

@@ -93,3 +93,11 @@ single where a full shaft does not fit. The roll does not touch gameplay or
 change when the palette does. Use `--no-light-shafts` for a clean comparison,
 `--ceiling-skylight` to force one shaft, or `--two-small-shafts`
 to preview the pair. These overrides replace the rotation.
+
+
+Ore Siege still has at most one four-second event cutaway per reel, separate
+from the victory flag. The seed makes an equal draw among event types that
+actually happened, earned a camera close-up, and have a usable playback frame.
+Multiple events of one type do not add tickets. A requested event-specific
+cutaway takes precedence if eligible; disabling cutaways leaves the events
+and their zooms intact.
