@@ -123,7 +123,7 @@ class SiegeEffectTests(unittest.TestCase):
             with self.subTest(convert=convert):
                 match = OreSiege(47, convert_survivors=convert)
                 victims = [ant for ant in match.ants if ant.colony["id"] == 1]
-                victims[0].hero_until = 200  # Heroes never defect.
+                victims[0].is_hero = True  # Heroes never defect.
                 expected = victims[:1] if convert else victims
                 match.tick = 101
                 match._resolve_fallen_ants({0, 2, 3}, {1: 0})
@@ -133,21 +133,25 @@ class SiegeEffectTests(unittest.TestCase):
                 if convert:
                     self.assertTrue(all(ant in match.ants for ant in victims[1:]))
 
-    def test_hero_expiry_marks_once_and_is_pruned(self):
-        match = OreSiege(47)
-        match._spawn(0, guard=False)
+    def test_hero_falls_once_when_its_colony_is_eliminated(self):
+        match = OreSiege(47,convert_survivors=True)
+        match._spawn(0,guard=False)
         hero = match.hero_unit = match.ants[-1]
-        hero.hero_until = 101
-        match.tick = 100
+        hero.is_hero = True
+        match.tick = 1100
 
         def advance():
             match.tick += 1
+            if match.tick == 1101:
+                match.forts[0].owner = 1
+                match._resolve_fallen_ants({1,2,3},{0:1})
 
-        with patch("reel_hybrid.War.step", side_effect=advance):
+        with patch("reel_hybrid.War.step",side_effect=advance):
             match.step()
             match.step()
-            self.assertEqual(list(match.noncombat_defeats), [(101, hero.x, hero.y, 0)])
-            self.assertNotIn(hero, match.ants)
+            self.assertEqual(list(match.noncombat_defeats),[(1101,hero.x,hero.y,0)])
+            self.assertEqual(match.hero_exit,(1101,0,(hero.x,hero.y)))
+            self.assertNotIn(hero,match.ants)
             for _ in range(SPLAT_FRAMES):
                 match.step()
         self.assertFalse(match.noncombat_defeats)

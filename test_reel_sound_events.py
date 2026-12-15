@@ -21,7 +21,7 @@ class EventSoundTests(unittest.TestCase):
             recruited=[(90, 0, 1, None), (250, 1, 1, 0)], fallen={0},
             rallies=[Rally(180, 2, 0, 1)], last_stands=[(180, 2, 0, 3)],
             knockback_breaks=[(66, 0, 3)],
-            hero_arrival=(201, 1, 0, 3, 12), hero_exit=(220, 1, (2, 3), "expired"),
+            hero_arrival=(201, 1, 0, 3, 12), hero_exit=(220, 1, (2, 3)),
             truce=SimpleNamespace(tick=183), truce_ended=290, duel_at=250,
             conversions=[(250, 1, 0, 4, 5)],
             first_territory_hits={2: (33, 0), 4: (205, 1)},
@@ -29,11 +29,9 @@ class EventSoundTests(unittest.TestCase):
         self.assertEqual(dict((cue, tick) for tick, cue in battle_sound_cues(m)), {
             "territory-hit": 33, "save": 66, "camp-taking": 90, "fort-taking": 110,
             "last-stand": 180, "truce-start": 183, "hero-rises": 201, "territory-surge": 205,
-            "hero-fades": 220, "colony-out": 250, "defectors": 250, "duel": 250,
+            "hero-falls": 220, "colony-out": 250, "defectors": 250, "duel": 250,
             "truce-end": 290, "overtime": OVERTIME_TICK+1,
         })
-        m.hero_exit = (220, 1, (2, 3), "fallen")
-        self.assertIn((220, "hero-falls"), battle_sound_cues(m))
 
     def test_ore_cues_fire_once_even_when_a_race_event_remains_visible(self):
         class Race:
@@ -49,7 +47,7 @@ class EventSoundTests(unittest.TestCase):
                          ((2, "race-lead"), (5, "race-raid"), (9, "race-capture")))
 
     def test_distinct_audible_cues_start_on_the_requested_frame(self):
-        kinds = ("hero-rises", "hero-falls", "hero-fades", "last-stand", "truce-start",
+        kinds = ("hero-rises", "hero-falls", "last-stand", "truce-start",
                  "truce-end", "camp-taking", "fort-taking", "colony-out", "ceiling-crack", "collapse")
         with TemporaryDirectory() as d:
             path = Path(d) / "score.wav"

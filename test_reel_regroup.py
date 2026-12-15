@@ -14,7 +14,8 @@ class Ant:
         self.speed = .2
         self.recoil_x = self.recoil_y = 0.
         self.worker = self.guard = False
-        self.hero_until = self.surge_until = 0
+        self.is_hero = False
+        self.surge_until = 0
         self.garrison = None
         self.__dict__.update(fields)
 
@@ -93,7 +94,7 @@ class RegroupTests(unittest.TestCase):
         self.assertEqual(set(decision.events[0].released.values()),{"interrupted"})
 
     def test_does_not_pull_guards_heroes_workers_or_an_extant_last_stand(self):
-        champions = [Ant(0,10,10,worker=True),Ant(0,10,10,hero_until=123),
+        champions = [Ant(0,10,10,worker=True),Ant(0,10,10,is_hero=True),
                      Ant(0,10,10,guard=True),Ant(0,10,10,surge_until=120)]
         self.race.ants.extend(champions)
         self.race.ants.extend(Ant(1,8.5+i*.07,9.7) for i in range(6))

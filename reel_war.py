@@ -79,7 +79,7 @@ class WarAnt(metaclass=ABCMeta):
     opening: OpeningOrder | None = None
     worker: bool = False
     surge_until: int = 0
-    hero_until: int = 0
+    is_hero: bool = False
     max_hp: int = MAX_HP
 
 
@@ -352,7 +352,7 @@ class War:
             if ant.worker or self.tick < ant.ready or ant in excluded:
                 continue
             ally = self._ally(ant.colony["id"])
-            attack_radius = 1.4 if ant.hero_until else .9
+            attack_radius = 1.4 if ant.is_hero else .9
             visible = []
             for enemy in self.ants:
                 dx, dy = ant.x-enemy.x, ant.y-enemy.y
@@ -363,7 +363,7 @@ class War:
                 if dist <= attack_radius and self.map.clear(ant.x, ant.y, enemy.x, enemy.y):
                     visible.append((dist, enemy))
             if visible:
-                if ant.hero_until:
+                if ant.is_hero:
                     for _, rival in sorted(visible, key=lambda hit: hit[0])[:3]:
                         strikes.setdefault(rival, []).append(ant)
                     ant.ready = self.tick + self.rng.randrange(5, 8)

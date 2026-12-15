@@ -31,7 +31,6 @@ TRUCE_TICKS = 12 * FPS
 TRUCE_LEAD_TICKS = 2 * FPS
 TRUCE_OPENING_DELAY = 15 * FPS
 HERO_HP = 24
-HERO_TICKS = 18 * FPS
 HERO_FEAR_TICKS = 3 * FPS
 HERO_FEAR_SPEED = 1.65
 HERO_FEAR_LANE = .48
@@ -450,7 +449,7 @@ class OreSiege(War):
             if old in remaining:
                 continue
             victor = captors.get(old)
-            if ant.hero_until or victor not in remaining:
+            if ant.is_hero or victor not in remaining:
                 continue
             ant.colony = self.nests[victor]
             ant.guard, ant.garrison = False, None
@@ -560,7 +559,7 @@ class OreSiege(War):
                     ant.dig_ticks = 0
 
     def _strike_damage(self, ant):
-        if ant.hero_until:
+        if ant.is_hero:
             return 4
         damage = 2 if 0 < ant.surge_until and self.tick <= ant.surge_until else 1
         owner = ant.colony["id"]
@@ -574,7 +573,7 @@ class OreSiege(War):
     def _record_defeat(self, attacker, victim):
         if self.regroup is not None:
             self.regroup.note_loss(self,victim)
-        if attacker.hero_until:
+        if attacker.is_hero:
             self.hero_defeats.append((self.tick, victim.colony["id"], not victim.worker))
             self.hero_impacts.append((self.tick, attacker.colony["id"], (victim.x, victim.y)))
 
@@ -664,7 +663,7 @@ class OreSiege(War):
         hero.max_hp = hero.hp = HERO_HP
         hero.speed = .27 * self.movement_scale
         hero.ready = self.tick + 2
-        hero.hero_until = self.tick + HERO_TICKS
+        hero.is_hero = True
         self.hero_unit = hero
         self.hero_fear_until = self.tick + HERO_FEAR_TICKS
         self.hero_fear_center = fort.center
@@ -811,11 +810,6 @@ class OreSiege(War):
         if self.truce is not None and self.truce_ended is None and self.tick >= self.truce.tick+TRUCE_TICKS:
             self._end_truce()
         hero = self.hero_unit
-        if (hero is not None and self.hero_exit is None and hero in self.ants
-                and self.tick+1 >= hero.hero_until):
-            self.hero_exit = (self.tick+1, hero.colony["id"], (hero.x, hero.y), "expired")
-            self.noncombat_defeats.append((self.tick+1, hero.x, hero.y, hero.colony["id"]))
-            self.ants.remove(hero)
         super().step()
         if self.stand_guards:
             # Keep only actual living garrisons. The base capture rule clears
@@ -825,7 +819,7 @@ class OreSiege(War):
         while self.noncombat_defeats and self.tick-self.noncombat_defeats[0][0] >= FPS:
             self.noncombat_defeats.popleft()
         if hero is not None and self.hero_exit is None and hero not in self.ants:
-            self.hero_exit = (self.tick, hero.colony["id"], (hero.x, hero.y), "fallen")
+            self.hero_exit = (self.tick, hero.colony["id"], (hero.x, hero.y))
         if self.truce is not None and self.truce_ended is None:
             alive = self.leaders()
             if any(team not in alive for team in (*self.truce.allies, self.truce.leader)):

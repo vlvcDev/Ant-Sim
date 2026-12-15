@@ -27,8 +27,6 @@ CUE_VOICES = {
                    (.17, 784, .48, .27, .43, 10), (.19, 1175, .31, .12, .25, -10)),
     "hero-falls": ((0, 330, .24, .25, .65, -650), (.09, 208, .30, .24, .50, -320),
                    (.19, 98, .39, .26, .55, -120)),
-    "hero-fades": ((0, 988, .32, .18, .18, -130), (.12, 740, .31, .16, .12, -170),
-                   (.22, 494, .48, .15, .08, -155)),
     "last-stand": ((0, 156, .27, .31, .52, -410), (.12, 132, .34, .37, .60, -205),
                    (.15, 247, .30, .17, .70, 35)),
     "truce-start": ((0, 523, .24, .18, .13, 5), (.07, 659, .24, .18, .16, -4),
@@ -57,7 +55,7 @@ CUE_VOICES = {
 FEATURED_CUES = frozenset((
     "trapped-nest",
     "invader-arrival", "invader-fire", "invader-bullet", "invader-acid",
-    "hero-rises", "hero-falls", "hero-fades", "last-stand", "truce-start", "truce-end",
+    "hero-rises", "hero-falls", "last-stand", "truce-start", "truce-end",
     "collapse", "ceiling-crack", "colony-out", "duel", "overtime", "living-bridge", "flash-flood",
 ))
 ORE_CUE_NAMES = {
@@ -112,7 +110,7 @@ def battle_sound_cues(match, *, truce_presentation=None):
         cues.add((arrival[0], "hero-rises"))
     ending = getattr(match, "hero_exit", None)
     if ending:
-        cues.add((ending[0], "hero-fades" if ending[3] == "expired" else "hero-falls"))
+        cues.add((ending[0], "hero-falls"))
     truce = getattr(match, "truce", None)
     if truce:
         start = truce.tick if truce_presentation is None else truce_presentation.start

@@ -244,15 +244,14 @@ Ore Siege reels enable the Hero by default. Use `--no-hero-event` to disable it.
 first eligible colony whose last site is under siege by at least ten enemy
 warriors and whose army is at most half the attacker's gets one Hero. The
 Hero has 24 HP, can strike up to three nearby enemies for four damage
-each, and lasts up to 18 seconds. It can be killed before then or disappear
-when its colony falls.
+each, and stays until killed or its colony falls. There is no time limit.
 
 Last Stand also musters ten 16-HP guards at the defended fort. The regular
 Last Stand damage boost still ends after eight seconds, but surviving guards
 keep their current health and stay at the fort. If their colony holds another
 site when this fort is captured, surviving guards resume ordinary orders.
 The arrival has a gold burst and landed knockouts flash at the impact point.
-A Hero that expires or falls leaves a separate particle burst at its final
+A fallen Hero leaves a separate particle burst at its final
 position. The compact Ore Siege scoreboard shows warriors and forts, with
 brief event headlines instead of event countdowns or ore totals.
 
@@ -365,7 +364,7 @@ send a short spark toward the fort, and newly captured forts and camps get
 one quick ripple in the new owner's color.
 
 Major events have their own original synth cues in the exported audio:
-Hero arrival, fall and fade; Last Stand; truce beginning and ending;
+Hero arrival and defeat; Last Stand; truce beginning and ending;
 cave and tunnel events; camp and fort captures; and colony eliminations.
 Ore races also cue lead changes, raids, and captured rivals. The sounds
 follow the edited match frames even when quiet travel speeds up. Ordinary

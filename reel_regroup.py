@@ -51,7 +51,7 @@ class Regroup:
 
     @staticmethod
     def eligible(race,ant):
-        return (not ant.worker and not ant.hero_until and not ant.guard
+        return (not ant.worker and not ant.is_hero and not ant.guard
                 and ant.garrison is None and not (0 < ant.surge_until and race.tick <= ant.surge_until)
                 and ant not in race.hero_fear_routes)
 
