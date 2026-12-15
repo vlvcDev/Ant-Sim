@@ -1,5 +1,8 @@
 """Short double-wave wakes for the overhead Pygame pond surface."""
-from math import cos, sin
+from functools import lru_cache
+from math import ceil, cos, floor, sin, tau
+
+import numpy as np
 
 import pygame as pg
 
@@ -10,7 +13,7 @@ MAX_PER_TICK = 6
 MAX_WAKES = 36
 
 
-def wake_arc(x, y, heading, age, radius, span):
+def _arc(x, y, heading, age, radius, span):
     """Open crescent expanding behind actual travel, not a closed ring."""
     fx, fy = cos(heading), sin(heading)
     tail = 3.3 + .18*age
@@ -19,42 +22,93 @@ def wake_arc(x, y, heading, age, radius, span):
         t = (i-5)*span/5
         rear = tail + .48*radius*cos(t)
         width = radius*sin(t)
-        points.append((round(x-fx*rear-fy*width), round(y-fy*rear+fx*width)))
+        points.append((x-fx*rear-fy*width, y-fy*rear+fx*width))
     return points
 
 
+def wake_arc(x, y, heading, age, radius, span):
+    return [(round(px), round(py)) for px, py in _arc(x, y, heading, age, radius, span)]
+
+
+def _stroke(stamp, points, color, opacities, radius, origin):
+    """Give each stroke a soft cross section and taper its tips into water."""
+    ox, oy = origin
+    alpha = np.zeros(stamp.get_size(), dtype=np.float32)
+    for (ax, ay), (bx, by), a, b in zip(points, points[1:], opacities, opacities[1:]):
+        x0, x1 = floor(min(ax, bx)-radius), ceil(max(ax, bx)+radius)+1
+        y0, y1 = floor(min(ay, by)-radius), ceil(max(ay, by)+radius)+1
+        px, py = np.ogrid[x0:x1, y0:y1]
+        dx, dy = bx-ax, by-ay
+        t = np.clip(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy), 0., 1.)
+        d2 = (px-ax-dx*t)**2 + (py-ay-dy*t)**2
+        weight = np.clip(1-d2/(radius*radius), 0., 1.)
+        feather = weight*weight*(3-2*weight)
+        region = alpha[x0-ox:x1-ox, y0-oy:y1-oy]
+        np.maximum(region, feather*(a+(b-a)*t), out=region)
+    layer = pg.Surface(stamp.get_size(), pg.SRCALPHA)
+    layer.fill((*color, 0))
+    pixels = pg.surfarray.pixels_alpha(layer)
+    pixels[:] = np.rint(alpha).astype(np.uint8)
+    del pixels
+    stamp.blit(layer, (0, 0))
+
+
+_WAKE_DIRECTIONS = 48
+_TIP_TAPER = (.12,.37,.76,.94,1.,1.,1.,.94,.76,.37,.12)
+
+
+@lru_cache(maxsize=1024)
+def _wake_stamp(direction, age, head):
+    heading = direction*tau/_WAKE_DIRECTIONS
+    strokes = []
+    if head:
+        fx, fy = cos(heading), sin(heading)
+        for side in (-1, 1):
+            points = [(-fx*rear-fy*side*width, -fy*rear+fx*side*width)
+                      for rear, width in ((4,1.5),(7,3.5),(10,5.5),(13,8))]
+            strengths = tuple(v*(1-age/10) for v in (174,150,101,38))
+            strokes.append((points, (198,238,229), strengths, 1.6))
+    else:
+        strength = (1-age/WAKE_TICKS)**.92
+        for delay, gain in ((0,1.),(5,.57)):
+            local = age-delay
+            if local < 0:
+                continue
+            radius = 7.1+local*.97
+            span = min(1.16,.80+local*.031)
+            crease = _arc(0,0,heading,local,radius+2.8,span)
+            ridge = _arc(0,0,heading,local,radius,span)
+            wide = gain == 1. and local < 19
+            for points, color, peak, edge in (
+                (crease, (13,42,50), 140, 1.95),
+                (ridge, (179,234,229), 135 if wide else 155, 1.75 if wide else 1.35),
+            ):
+                strokes.append((points, color, tuple(peak*strength*gain*t for t in _TIP_TAPER), edge))
+            if gain == 1. and local < 14:
+                # A restrained specular accent, without a second sharp outline.
+                strokes.append((ridge[3:8], (215,247,239),
+                                tuple(v*strength for v in (0,32,62,32,0)), 1.2))
+    coordinates = [point for points, *_ in strokes for point in points]
+    xs, ys = zip(*coordinates)
+    ox, oy = floor(min(xs))-2, floor(min(ys))-2
+    stamp = pg.Surface((ceil(max(xs))+3-ox, ceil(max(ys))+3-oy), pg.SRCALPHA)
+    for points, color, opacities, radius in strokes:
+        _stroke(stamp, points, color, opacities, radius, (ox, oy))
+    return stamp, ox, oy
+
+
+def _draw(surface, x, y, heading, age, head):
+    direction = round(heading*_WAKE_DIRECTIONS/tau) % _WAKE_DIRECTIONS
+    stamp, ox, oy = _wake_stamp(direction, floor(age*2)*.5, head)
+    surface.blit(stamp, (round(x)+ox, round(y)+oy))
+
+
 def draw_wake(surface, x, y, heading, age):
-    if not 0 <= age < WAKE_TICKS:
-        return
-    strength = (1-age/WAKE_TICKS)**.92
-    for delay, gain in ((0,1.),(5,.57)):
-        local = age-delay
-        if local < 0:
-            continue
-        radius = 7.1+local*.97
-        span = min(1.16,.80+local*.031)
-        crease = wake_arc(x,y,heading,local,radius+2.8,span)
-        pg.draw.lines(surface,(13,42,50,round(170*strength*gain)),False,crease,2)
-        ridge = wake_arc(x,y,heading,local,radius,span)
-        stroke = 2 if gain == 1. and local < 19 else 1
-        # The old crest was one pixel wide. Spread its light over the wider
-        # stroke instead of giving every pixel the old full opacity.
-        opacity = 227 if stroke == 1 else 142
-        pg.draw.lines(surface,(179,234,229,round(opacity*strength*gain)),False,ridge,stroke)
-        if gain == 1. and local < 14:
-            # A flick of lighter water at the strongest part of the crest.
-            pg.draw.lines(surface,(215,247,239,round(183*strength)),False,ridge[4:7],1)
+    if 0 <= age < WAKE_TICKS:
+        _draw(surface, x, y, heading, age, False)
 
 
-def draw_wake_head(surface,x,y,heading,age):
+def draw_wake_head(surface, x, y, heading, age):
     """Connect the dispersing crescents to the ant as a short split wake."""
-    if not 0 <= age < 9:
-        return
-    fx,fy=cos(heading),sin(heading)
-    strength=1-age/10
-    def point(rear,side):
-        return round(x-fx*rear-fy*side),round(y-fy*rear+fx*side)
-    for direction in (-1,1):
-        points=[point(rear,direction*wide) for rear,wide in ((4,1.5),(7,3.5),(10,5.5),(13,8))]
-        for i,(a,b) in enumerate(zip(points,points[1:])):
-            pg.draw.line(surface,(198,238,229,round((200-38*i)*strength)),a,b)
+    if 0 <= age < 9:
+        _draw(surface, x, y, heading, age, True)

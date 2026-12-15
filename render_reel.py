@@ -241,7 +241,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
-           hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=False, pond_ant_reflections=False):
+           hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -312,6 +312,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     if shallow_pool is None:
         shallow_pool = hybrid
     shallow_pool = shallow_pool or pool_tiles is not None
+    if directional_wakes is None:
+        directional_wakes = hybrid and shallow_pool
+    if pond_ant_reflections is None:
+        pond_ant_reflections = hybrid and shallow_pool
     if pond_ant_reflections and not (hybrid and shallow_pool):
         raise ValueError("--pond-ant-reflections requires Ore Siege ponds.")
     if directional_wakes and not (hybrid and shallow_pool):
@@ -718,10 +722,17 @@ def main():
                       help="small dust bursts on Hero strikes in close-ups (default)")
     dust.add_argument("--no-hero-foot-dust", dest="hero_foot_dust", action="store_false")
     parser.set_defaults(hero_foot_dust=None)
-    parser.add_argument("--directional-pond-wakes", action="store_true",
-                        help="preview directional footstep wakes within Ore Siege ponds")
-    parser.add_argument("--pond-ant-reflections", action="store_true",
-                        help="preview faint ant reflections in Ore Siege pond close-ups")
+    wakes = parser.add_mutually_exclusive_group()
+    wakes.add_argument("--directional-pond-wakes", dest="directional_pond_wakes",
+                       action="store_true", help="directional footstep wakes in Ore Siege ponds (default)")
+    wakes.add_argument("--no-directional-pond-wakes", dest="directional_pond_wakes",
+                       action="store_false", help="use the old entry ripples")
+    reflections = parser.add_mutually_exclusive_group()
+    reflections.add_argument("--pond-ant-reflections", dest="pond_ant_reflections",
+                             action="store_true", help="faint ant reflections in Ore Siege pond close-ups (default)")
+    reflections.add_argument("--no-pond-ant-reflections", dest="pond_ant_reflections",
+                             action="store_false", help="disable ant reflections")
+    parser.set_defaults(directional_pond_wakes=None, pond_ant_reflections=None)
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,

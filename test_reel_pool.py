@@ -225,6 +225,25 @@ class PoolTests(unittest.TestCase):
         self.assertGreaterEqual(surface.get_bounding_rect().height,37)
         self.assertLess(surface.get_bounding_rect().right,50)
 
+    def test_wake_blends_gradually_into_the_water(self):
+        from reel_pond_wake import _stroke, draw_wake_head
+        stamp = pg.Surface((40, 30), pg.SRCALPHA)
+        _stroke(stamp, [(7., 15.), (29., 15.)], (179, 234, 229), (144, 144), 2.2, (0, 0))
+        levels = [stamp.get_at((18, y)).a for y in range(15, 19)]
+        self.assertEqual(levels[0], 144)
+        self.assertEqual(levels[-1], 0)
+        self.assertTrue(all(a > b for a, b in zip(levels, levels[1:])))
+        water = pg.Surface(stamp.get_size())
+        water.fill((57, 97, 110))
+        water.blit(stamp, (0, 0))
+        self.assertEqual(water.get_at((18, 18))[:3], (57, 97, 110))
+        self.assertGreater(water.get_at((18, 16)).g, water.get_at((18, 17)).g)
+        head = pg.Surface((36, 36), pg.SRCALPHA)
+        draw_wake_head(head, 22, 18, 0., 0)
+        bands = {int(a) for a in pg.surfarray.array_alpha(head).flat}
+        self.assertTrue(any(0 < a < 30 for a in bands))
+        self.assertGreater(max(bands), 90)
+
     def test_wake_head_is_attached_to_recent_motion_and_expires_at_rest(self):
         ant=type("Ant",(),{})()
         ant.x,ant.y,ant.angle=5.,5.,0.

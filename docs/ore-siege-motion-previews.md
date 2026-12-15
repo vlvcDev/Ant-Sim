@@ -25,17 +25,14 @@ These are on by default when their associated events are enabled. Use
 `--no-hero-foot-dust`, `--no-flood-wet-floor`, or `--no-flood-spray` for
 matched controls. `--flash-flood` can preview a flood on a seed with a valid spillway.
 
-## Directional pond wakes preview
+## Pond wakes and ant reflections
 
-`--directional-pond-wakes` changes only the visual water response. Moving ants
-leave an open bright crest paired with a dark trough and a softer second
-ripple, oriented opposite travel. Separate patches can ripple at once, with
-per-ant and local spacing to avoid a white mass. Wake pixels stop
-at the shore and fog, and motion and simulation are unchanged. This preview
-flag is off by default.
+Moving ants leave an open crest paired with a trough and a softer second ripple, oriented
+opposite travel. A short V follows the ant before the wake spreads. The crest, trough, and
+tips fade into the underlying water rather than ending in a hard outline. Multiple patches
+can ripple at once, with per-ant and local spacing to avoid clutter. Faint mirrors of
+the ant sprites sit beneath their feet in pond close-ups only. Both effects are clipped
+to explored water and do not affect the simulation.
 
-Directional wakes also have a short split head that follows the ant's movement
-before it spreads into the detached crescents. `--pond-ant-reflections` separately
-enables a faint, compressed mirror of the existing ant sprites in pond close-ups.
-The reflection is drawn below the ants and clipped to explored water. It does
-not appear in overhead shots, and neither pond preview changes gameplay.
+Both are on by default in Ore Siege with ponds enabled. Use `--no-directional-pond-wakes`
+or `--no-pond-ant-reflections` to compare against the previous ripples or omit reflections.
