@@ -19,6 +19,7 @@ from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
+from reel_trail_danger import TrailDanger
 from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Siege, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
@@ -132,9 +133,11 @@ class OreSiege(War):
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True):
+                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
+                 safer_trails=False):
         self.trap_rng = Random(f"ant-arena/ore-siege/trapped-nest/v1/{seed}") if trapped_nest else None
         self.trapped_nests = []
+        self.trail_danger = TrailDanger() if safer_trails else None
         self.invader_kind = invader_kind
         self.invader = None
         self.invader_rules = None
@@ -567,6 +570,8 @@ class OreSiege(War):
         return damage
 
     def _record_defeat(self, attacker, victim):
+        if self.trail_danger is not None and victim.worker:
+            self.trail_danger.loss(self,victim.colony["id"],victim.x,victim.y)
         if attacker.hero_until:
             self.hero_defeats.append((self.tick, victim.colony["id"], not victim.worker))
             self.hero_impacts.append((self.tick, attacker.colony["id"], (victim.x, victim.y)))
@@ -808,6 +813,8 @@ class OreSiege(War):
             self.ants.remove(hero)
         self._withdraw_stand_guards(self.tick+1)
         super().step()
+        if self.trail_danger is not None:
+            self.trail_danger.hush(self)
         self._withdraw_stand_guards(self.tick,check_ownership=True)
         while self.noncombat_defeats and self.tick-self.noncombat_defeats[0][0] >= FPS:
             self.noncombat_defeats.popleft()

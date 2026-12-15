@@ -116,12 +116,13 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                      shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None, hero_cutscene_events=None,
                      cave_cutscene_events=None, flood_cutscene_events=None, stand_cutscene_events=None,
-                     ore_follow_shots=None, exact_finish=False):
+                     ore_follow_shots=None, exact_finish=False, safer_trails=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
                       territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
-                      shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind, trapped_nest=trapped_nest) if hybrid else
+                      shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
+                      trapped_nest=trapped_nest, safer_trails=safer_trails) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     ore_follow = OreFollowProbe(trial) if hybrid and ore_follow_shots is not None else None
@@ -230,12 +231,14 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
-           flood_cutscene=False, stand_cutscene=False, ore_follow=None):
+           flood_cutscene=False, stand_cutscene=False, ore_follow=None, safer_trails=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
     war = mode != "ore"
+    if safer_trails and not hybrid:
+        raise ValueError("--safer-trails only applies to Ore Siege.")
     if ore_follow is None:
         ore_follow = hybrid
     if ore_follow and not hybrid:
@@ -357,7 +360,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  cave_cutscene_events=cave_cutscene_events,
                                  flood_cutscene_events=flood_cutscene_events,
                                  stand_cutscene_events=stand_cutscene_events,
-                                 ore_follow_shots=ore_follow_shots, exact_finish=hybrid)
+                                 ore_follow_shots=ore_follow_shots, exact_finish=hybrid, safer_trails=safer_trails)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -394,7 +397,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
                             starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
                             shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
-                            trapped_nest=trapped_nest)
+                            trapped_nest=trapped_nest, safer_trails=safer_trails)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -662,6 +665,8 @@ def main():
     ore_camera.add_argument("--no-ore-follow", dest="ore_follow", action="store_false",
                             help="Ore Siege: keep the opening battle wide until event shots")
     parser.set_defaults(ore_follow=None)
+    parser.add_argument("--safer-trails", action="store_true",
+                        help="Ore Siege experiment: repeated worker losses temporarily quiet nearby pheromones")
     parser.add_argument("--last-stand-cutscene", action="store_true",
                         help="Ore Siege preview: give the one cutaway slot to a selected Last Stand")
     parser.add_argument("--hero-cutscene", action="store_true",
@@ -687,7 +692,7 @@ def main():
                         trapped_nest=options.trapped_nest, event_cutscene=options.event_cutscene,
                         hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene,
                         flood_cutscene=options.flood_cutscene, stand_cutscene=options.last_stand_cutscene,
-                        ore_follow=options.ore_follow)
+                        ore_follow=options.ore_follow, safer_trails=options.safer_trails)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
