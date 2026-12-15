@@ -432,11 +432,19 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False):
         self.palette = palette
-        self.hero_strike_ticks = hero_strike_ticks
+        self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
+        self.hero_foot_dust = None
+        if hero_foot_dust and hero_strike_ticks is not None:
+            from reel_hero_dust import HeroFootDust
+            self.hero_foot_dust = HeroFootDust(hero_strike_ticks)
         self.truce_presentation = truce_presentation
         self.flood_painter = FloodPainter()
+        self.flood_wet_floor = None
+        if flood_wet_floor:
+            from reel_flood_wet_floor import WetFloor
+            self.flood_wet_floor = WetFloor()
         self.defeat_history = DefeatHistory()
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
@@ -623,6 +631,9 @@ class Art:
             terrain_visible = (fog.tile_visible if supplied_mask is None else
                                lambda x, y: supplied_mask(x, y) and fog.tile_visible(x, y))
         s.blit(self.terrain, FIELD)
+        flood = getattr(race, "flash_flood", None)
+        if self.flood_wet_floor is not None and flood is not None and show_deliveries:
+            self.flood_wet_floor.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
         for pool in self.pools:
             pool.draw(s, race, art_tick, animate=show_deliveries,
                       event_lighting=self.event_light is not None, visible=terrain_visible)
@@ -743,13 +754,14 @@ class Art:
             trap_blast(s, tuple(round(v*CELL) for v in fort.center), fort.radius*CELL,
                        max(0, art_tick-event.tick), event.site, event.tick)
         # The crest can visibly wash over a fort decal; ants still draw above it.
-        flood = getattr(race, "flash_flood", None)
         if flood is not None and show_deliveries:
             self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
         invader = getattr(race, "invader", None)
         show_invader = invader is not None and show_deliveries and invader.start <= art_tick < invader.end
         if show_invader and race.invader_kind == "acid":
             race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="floor")
+        if segmented and self.hero_foot_dust is not None:
+            self.hero_foot_dust.draw(s,race,art_tick,CELL,self.palette,terrain_visible)
         if segmented and self.contact_mask is not None:
             def contact_positions():
                 # The same interpolated poses as the ants, so the shadows don't skate.

@@ -241,7 +241,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
-           hero_strike_animation=None):
+           hero_strike_animation=None, hero_foot_dust=False, flood_wet_floor=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -257,6 +257,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         ore_follow = hybrid
     if hero_strike_animation is None:
         hero_strike_animation = hybrid and hero_event
+    if hero_foot_dust and not (hybrid and hero_event):
+        raise ValueError("--hero-foot-dust requires Ore Siege Hero events.")
     if hero_strike_animation and not (hybrid and hero_event):
         raise ValueError("--hero-strike-animation requires Ore Siege Hero events.")
     if ore_follow and not hybrid:
@@ -287,6 +289,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--stone-veins only applies to Ore Siege.")
     if flash_flood is None:
         flash_flood = hybrid and flood_roll(seed)
+    if flood_wet_floor and not (hybrid and flash_flood):
+        raise ValueError("--flood-wet-floor requires an Ore Siege flash flood.")
     if flash_flood and not hybrid:
         raise ValueError("--flash-flood only applies to Ore Siege.")
     if living_bridge and not hybrid:
@@ -355,7 +359,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                   else "hero-rises" if hero_cutscene else "last-stand" if stand_cutscene else None)
     ore_follow_shots = [] if ore_follow else None
     retime = None
-    hero_strike_ticks = [] if hybrid and hero_strike_animation else None
+    hero_strike_ticks = [] if hybrid and (hero_strike_animation or hero_foot_dust) else None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
                                  tunnel_ticks=tunnel_ticks, event_ticks=event_ticks,
@@ -411,7 +415,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
                   event_lighting=event_lighting, settling_rubble=settling_rubble,
                   discovery_fog=discovery_fog, pool_sites=pool_sites or (), stone_veins=stone_veins,
-                  cave_depth=cave_depth, hero_strike_ticks=hero_strike_ticks)
+                  cave_depth=cave_depth,
+                  hero_strike_ticks=hero_strike_ticks if hero_strike_animation or hero_foot_dust else None,
+                  hero_foot_dust=hero_foot_dust, animate_hero_strikes=hero_strike_animation,
+                  flood_wet_floor=flood_wet_floor)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
@@ -648,6 +655,8 @@ def main():
     floods.add_argument("--no-flash-flood", dest="flash_flood", action="store_false",
                         help="Ore Siege: turn off flash floods")
     parser.set_defaults(flash_flood=None)
+    parser.add_argument("--flood-wet-floor", action="store_true",
+                        help="preview wet rock after an Ore Siege flash flood recedes")
     traps = parser.add_mutually_exclusive_group()
     traps.add_argument("--trapped-nest", action="store_true",
                        help="Ore Siege: enable the Trapped Nest roll (default)")
@@ -685,6 +694,8 @@ def main():
     hero_motion.add_argument("--no-hero-strike-animation", dest="hero_strike_animation",
                              action="store_false", help="use the original Hero pose")
     parser.set_defaults(hero_strike_animation=None)
+    parser.add_argument("--hero-foot-dust", action="store_true",
+                        help="preview small dust bursts on Hero strikes in Ore Siege close-ups")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
@@ -703,7 +714,8 @@ def main():
                         hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene,
                         flood_cutscene=options.flood_cutscene, stand_cutscene=options.last_stand_cutscene,
                         ore_follow=options.ore_follow, cave_layout=options.cave_layout,
-                        hero_strike_animation=options.hero_strike_animation)
+                        hero_strike_animation=options.hero_strike_animation, hero_foot_dust=options.hero_foot_dust,
+                        flood_wet_floor=options.flood_wet_floor)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
