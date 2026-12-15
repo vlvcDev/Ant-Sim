@@ -433,7 +433,7 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False):
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
         self.pond_ant_reflections = pond_ant_reflections
@@ -471,6 +471,11 @@ class Art:
                              if self.cave_depth or self.ant_cave_lighting else None)
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
+        self.light_shafts = None
+        if self.atmosphere and light_shafts:
+            from reel_light_shafts import LightShafts
+            homes = tuple(fort.center for fort in race.forts if fort.home)
+            self.light_shafts = LightShafts(race.cave, seed, CELL, self.wall_tint, homes)
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
@@ -659,6 +664,8 @@ class Art:
             pool.draw(s, race, art_tick, animate=show_deliveries,
                       event_lighting=self.event_light is not None, visible=terrain_visible,
                       reflections=reflections)
+        if self.light_shafts is not None:
+            self.light_shafts.draw(s, race.cave, terrain_visible)
         if self.event_light and show_deliveries:
             source = (None if collapse is None else
                       tuple(n/CELL for n in cave_in_bounds(collapse).center))

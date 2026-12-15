@@ -49,3 +49,10 @@ simulation, the wide view, or cutaway selection.
 
 Both effects are on by default in Ore Siege. Use `--no-ore-pickup-art` and
 `--no-ant-cave-lighting` for separate visual controls.
+
+## Light shafts preview
+
+`--light-shafts` adds a few seeded, slanted beams from suitable rock lips in
+Ore Siege. The feathered beams stay fixed in cave coordinates and blend into
+open floor. Walls block the light, and fogged tiles remain hidden. This is
+render-only and off by default.
