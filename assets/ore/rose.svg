@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">
+  <title>Rose crystal fan</title>
+  <desc>Thin rose blades leaning outward from a shared root.</desc>
+  <g id="bedrock">
+    <path d="M6 64 16 57 26 56 39 52 52 54 61 56 74 62 72 67 57 72 46 71 31 74 13 70Z" fill="#342535" stroke="#101625" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="m13 65 9-3 10 5 12-4m13 4 9-4" fill="none" stroke="#674057" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <g id="shard-6">
+    <path d="m20 63-8-7 0-4 8 0 10 11-4 5Z" fill="#d75d92" stroke="#101625" stroke-width="2.5"/>
+  </g>
+  <g id="shard-5">
+    <path d="m54 64 11-15 10-2-4 13-10 8Z" fill="#cf6495" stroke="#101625" stroke-width="2.5"/>
+    <path d="m65 51 7-2-8 9-6 3Z" fill="#ffd0d6"/>
+  </g>
+  <g id="shard-4">
+    <path d="M23 61 7 39 8 30 19 34 33 55 31 63Z" fill="#a84c79" stroke="#101625" stroke-width="2.6"/>
+    <path d="m9 32 9 3 13 21-7-2Z" fill="#f8a0bd"/>
+  </g>
+  <g id="shard-3">
+    <path d="M46 57 56 27 69 20 69 34 58 57 51 64Z" fill="#a6527f" stroke="#101625" stroke-width="2.8"/>
+    <path d="m57 29 10-7-2 11-15 25Z" fill="#f59abe"/>
+    <path d="m59 29 6-4" stroke="#ffdbe1" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g id="shard-2">
+    <path d="M29 58 15 27 17 16 29 22 43 53 41 62Z" fill="#b35884" stroke="#101625" stroke-width="2.7"/>
+    <path d="m18 19 10 5 12 27-11-7Z" fill="#f9b1cd"/>
+    <path d="m18 21 0 6 8 17" fill="none" stroke="#ffd6de" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <g id="shard-1">
+    <path d="M34 57 36 23 46 10 53 23 51 58 44 66Z" fill="#a45380" stroke="#101625" stroke-width="3" stroke-linejoin="round"/>
+    <path d="m38 24 8-11 0 16-2 34-8-7Z" fill="#f6a2c1"/>
+    <path d="m46 13 5 10-5 6Z" fill="#ffd2dd"/>
+    <path d="m38 25 6-8m-5 14-1 12" fill="none" stroke="#ffe3e6" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

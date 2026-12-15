@@ -1,0 +1,11 @@
+# Copy out of the repository to ~/.config/ant-sim/buffer.conf.
+# Do not put the key here. The service reads ~/.config/ant-sim/buffer.key.
+BUFFER_PROJECT_DIR=/home/YOU/Ant-Sim
+BUFFER_PYTHON=/home/YOU/Ant-Sim/.venv/bin/python
+BUFFER_ORGANIZATION_ID=
+BUFFER_YOUTUBE_CHANNEL_ID=
+BUFFER_INSTAGRAM_CHANNEL_ID=
+# Leave disabled until you have checked the drafts in Buffer.
+BUFFER_ENABLE_QUEUE=0
+# Set to 1 if your series is marked made for kids on YouTube.
+BUFFER_YOUTUBE_MADE_FOR_KIDS=0

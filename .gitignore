@@ -1,2 +1,10 @@
 __pycache__
 .venv
+# Local Buffer credentials and draft configuration
+.env
+.env.*
+buffer.key
+buffer.conf
+# Optional native bridge build output
+reel_siege_bridge*.so
+build/

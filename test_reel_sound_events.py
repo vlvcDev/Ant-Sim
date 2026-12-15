@@ -1,0 +1,79 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+import wave
+
+import numpy as np
+
+from reel_sound_events import CUE_VOICES, battle_sound_cues, ore_sound_cues
+from reel_timing import FPS, INTRO
+from reel_war import OVERTIME_TICK, Rally
+from render_reel import soundtrack
+
+
+class EventSoundTests(unittest.TestCase):
+    def test_major_events_and_final_captures_get_the_right_cues(self):
+        m = SimpleNamespace(
+            tick=OVERTIME_TICK+2, forts=[SimpleNamespace(home=True),
+                                        SimpleNamespace(home=False)],
+            taken=[(110, 1, 0, 0), (250, 1, 0, 1)],
+            recruited=[(90, 0, 1, None), (250, 1, 1, 0)], fallen={0},
+            rallies=[Rally(180, 2, 0, 1)], last_stands=[(180, 2, 0, 3)],
+            knockback_breaks=[(66, 0, 3)],
+            hero_arrival=(201, 1, 0, 3, 12), hero_exit=(220, 1, (2, 3), "expired"),
+            truce=SimpleNamespace(tick=183), truce_ended=290, duel_at=250,
+            conversions=[(250, 1, 0, 4, 5)],
+            first_territory_hits={2: (33, 0), 4: (205, 1)},
+        )
+        self.assertEqual(dict((cue, tick) for tick, cue in battle_sound_cues(m)), {
+            "territory-hit": 33, "save": 66, "camp-taking": 90, "fort-taking": 110,
+            "last-stand": 180, "truce-start": 183, "hero-rises": 201, "territory-surge": 205,
+            "hero-fades": 220, "colony-out": 250, "defectors": 250, "duel": 250,
+            "truce-end": 290, "overtime": OVERTIME_TICK+1,
+        })
+        m.hero_exit = (220, 1, (2, 3), "fallen")
+        self.assertIn((220, "hero-falls"), battle_sound_cues(m))
+
+    def test_ore_cues_fire_once_even_when_a_race_event_remains_visible(self):
+        class Race:
+            tick, event = 0, None
+
+            def step(self):
+                self.tick += 1
+                if self.tick in (2, 5, 9):
+                    name = {2: "TAKES THE LEAD", 5: "RAID", 9: "RIVAL CAPTURED"}[self.tick]
+                    self.event = (self.tick, name, 1)
+
+        self.assertEqual(ore_sound_cues(Race(), 12),
+                         ((2, "race-lead"), (5, "race-raid"), (9, "race-capture")))
+
+    def test_distinct_audible_cues_start_on_the_requested_frame(self):
+        kinds = ("hero-rises", "hero-falls", "hero-fades", "last-stand", "truce-start",
+                 "truce-end", "camp-taking", "fort-taking", "colony-out", "ceiling-crack", "collapse")
+        with TemporaryDirectory() as d:
+            path = Path(d) / "score.wav"
+
+            def samples(cues=()):
+                soundtrack(path, 15, event_ticks=cues)
+                with wave.open(str(path), "rb") as wav:
+                    return wav.getframerate(), np.frombuffer(wav.readframes(wav.getnframes()), "<i2")
+
+            rate, baseline = samples()
+            first = INTRO*rate
+            signatures = set()
+            for i, kind in enumerate(kinds):
+                tick = 1 + (i % 4) * FPS
+                _, heard = samples(((tick, kind),))
+                start = first + (tick-1)*rate//FPS
+                self.assertTrue(np.array_equal(heard[:start], baseline[:start]), kind)
+                delta = heard[start:start+rate//20].astype(np.int32)-baseline[start:start+rate//20]
+                self.assertGreater(np.linalg.norm(delta)/np.sqrt(len(delta)), 350, kind)
+                signatures.add(delta.tobytes())
+            self.assertEqual(len(signatures), len(kinds))
+            _, crowded = samples(tuple((30, kind) for kind in CUE_VOICES))
+            self.assertLess(np.count_nonzero(np.abs(crowded.astype(np.int32)) >= 32766), rate//100)
+
+
+if __name__ == "__main__":
+    unittest.main()

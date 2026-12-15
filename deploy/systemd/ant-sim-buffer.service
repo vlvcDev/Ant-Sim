@@ -1,0 +1,11 @@
+[Unit]
+Description=Render the next Ore Siege video and queue it on Buffer
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/ant-sim/buffer.conf
+LoadCredential=buffer_key:%h/.config/ant-sim/buffer.key
+ExecStart=/bin/sh -ec 'cd "$$BUFFER_PROJECT_DIR"; exec "$$BUFFER_PYTHON" buffer_publish.py daily --mode queue'
+TimeoutStartSec=12min
+NoNewPrivileges=true
+UMask=0077

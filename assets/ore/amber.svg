@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">
+  <title>Amber seam</title>
+  <desc>Broad amber stones with bands like layers of resin.</desc>
+  <g id="bedrock">
+    <path d="M4 64 12 55 20 52 31 55 39 50 58 51 68 55 76 63 71 70 58 73 37 70 24 73 11 70Z" fill="#37251e" stroke="#101625" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="m11 65 12-4 7 6 14-3m12 4 12-5" fill="none" stroke="#624231" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <g id="shard-6">
+    <path d="m19 64 7-6 9 1 1 6-5 4-10-1Z" fill="#dd9651" stroke="#101625" stroke-width="2.4"/>
+  </g>
+  <g id="shard-5">
+    <path d="m57 63 6-9 9 1 4 5-5 6-11 2Z" fill="#c17842" stroke="#101625" stroke-width="2.4"/>
+    <path d="m64 56 7 1 2 3-11 2Z" fill="#ffcc78"/>
+  </g>
+  <g id="shard-4">
+    <path d="m14 57-7-5 3-9 10-5 8 3 1 11-7 8Z" fill="#b76a3b" stroke="#101625" stroke-width="2.5"/>
+    <path d="m11 45 9-5 6 3-5 6-12 2Z" fill="#f5b76d"/>
+  </g>
+  <g id="shard-3">
+    <path d="m48 53 4-14 12-8 9 6 2 12-8 9-14 1Z" fill="#ae643d" stroke="#101625" stroke-width="2.6"/>
+    <path d="m54 40 10-7 7 5-5 6-14 2Z" fill="#f6b96e"/>
+    <path d="m53 47 14-3 5 3-8 6-13 1Z" fill="#db864e"/>
+  </g>
+  <g id="shard-2">
+    <path d="m12 57 5-17 13-5 15 8 4 12-10 9-17 2Z" fill="#b16a44" stroke="#101625" stroke-width="2.6"/>
+    <path d="m18 41 12-4 13 7-10 7-17 1Z" fill="#ffcd83"/>
+    <path d="m15 54 17-1 10-6 2 4-9 7-21 1Z" fill="#de9153"/>
+  </g>
+  <g id="shard-1">
+    <path d="M29 55 26 37 36 23 53 21 63 30 66 44 56 61 41 65Z" fill="#b36a42" stroke="#101625" stroke-width="3" stroke-linejoin="round"/>
+    <path d="m29 37 8-12 15-2 9 8-9 9-17 3Z" fill="#ffcd83"/>
+    <path d="m35 43 17-3 9-8 3 11-11 11-17 3-5-4Z" fill="#e99a57"/>
+    <path d="m33 38 5-8 11-2m-8 22 9-2 9-7" fill="none" stroke="#ffe5a9" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>
