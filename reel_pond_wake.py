@@ -43,7 +43,8 @@ def _stroke(stamp, points, color, opacities, radius, origin):
         t = np.clip(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy), 0., 1.)
         d2 = (px-ax-dx*t)**2 + (py-ay-dy*t)**2
         weight = np.clip(1-d2/(radius*radius), 0., 1.)
-        feather = weight*weight*(3-2*weight)
+        # Quiet the shoulders of the stroke without dimming its centerline.
+        feather = weight*weight*(3-2*weight)*(.66+.34*weight)
         region = alpha[x0-ox:x1-ox, y0-oy:y1-oy]
         np.maximum(region, feather*(a+(b-a)*t), out=region)
     layer = pg.Surface(stamp.get_size(), pg.SRCALPHA)

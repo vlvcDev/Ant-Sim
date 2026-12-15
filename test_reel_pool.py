@@ -232,6 +232,9 @@ class PoolTests(unittest.TestCase):
         _stroke(stamp, [(7., 15.), (29., 15.)], (179, 234, 229), (144, 144), 2.2, (0, 0))
         levels = [stamp.get_at((18, y)).a for y in range(15, 19)]
         self.assertEqual(levels[0], 144)
+        # The outer shoulder is softer than the previous smoothstep (alpha 12 here),
+        # while the centerline above still reaches the original peak.
+        self.assertTrue(0 < levels[2] <= 9)
         self.assertEqual(levels[-1], 0)
         self.assertTrue(all(a > b for a, b in zip(levels, levels[1:])))
         water = pg.Surface(stamp.get_size())
