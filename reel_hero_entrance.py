@@ -6,6 +6,7 @@ from random import Random
 import pygame as pg
 
 from reel_cutscene import FRAMES
+from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
 from reel_timing import FPS
 
@@ -91,6 +92,12 @@ class HeroEntrance:
                 continue
             tone=mix(s.get_at((x,y))[:3],self.edge,rng.uniform(.05,.18))
             s.fill(tone,(x,y,rng.randrange(2,9),rng.randrange(1,3)))
+        dress(s, (
+            ('caps', 58, 307, 0.82), ('scree', 217, 320, 0.78),
+            ('bones', 32, 385, 1.14), ('scree', 226, 375, 0.96),
+            ('fern', 245, 445, 1.56), ('fern', 25, 458, 1.38),
+            ('bones', 179, 448, 0.89),
+        ), self.rock, self.edge, self.dark, 7466)
         return s
 
     def _overhang(self):

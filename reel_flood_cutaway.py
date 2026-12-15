@@ -6,6 +6,7 @@ from random import Random
 import pygame as pg
 
 from reel_cutscene import FRAMES
+from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
 from reel_flood_art import FOAM
 from reel_pool import tint_pool_floor
@@ -75,6 +76,10 @@ class FloodCutaway:
             x,y=rng.randrange(W),rng.randrange(170,H)
             s.fill(mix(s.get_at((x,y))[:3],self.edge,rng.uniform(.04,.20)),
                    (x,y,rng.randrange(2,9),rng.randrange(1,3)))
+        dress(s, (
+            ('scree', 121, 242, 0.7), ('scree', 156, 316, 0.88),
+            ('bones', 224, 437, 1.28), ('scree', 52, 451, 1.36),
+        ), self.rock, self.edge, self.dark, 560)
         return s
 
     def _banks(self):
@@ -97,6 +102,11 @@ class FloodCutaway:
             (((231,312),(270,288),(270,384),(251,372),(237,352)),.24),
         ):
             poly(s,mix(self.rock,self.edge,depth),shape)
+        dress(s, (
+            ('caps', 62, 208, 0.72), ('reeds', 30, 289, 0.88),
+            ('scree', 243, 296, 0.85), ('reeds', 243, 359, 1.12),
+            ('reeds', 15, 388, 1.26),
+        ), self.rock, self.edge, self.dark, 561)
         return s
 
     def _sill(self):

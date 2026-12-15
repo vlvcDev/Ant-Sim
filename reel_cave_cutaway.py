@@ -6,6 +6,7 @@ from random import Random
 import pygame as pg
 
 from reel_cutscene import FRAMES
+from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
 from reel_timing import FPS
 
@@ -72,6 +73,11 @@ class CaveInCutaway:
             x,y = rng.randrange(W),rng.randrange(298,H)
             s.fill(mix(s.get_at((x,y))[:3],self.edge,rng.uniform(.08,.21)),
                    (x,y,rng.randrange(2,7),rng.randrange(1,3)))
+        dress(s, (
+            ('scree', 55, 308, 0.88), ('caps', 239, 320, 1.02),
+            ('fern', 15, 360, 1.16), ('scree', 231, 393, 1.16),
+            ('bones', 186, 433, 1.26), ('scree', 52, 442, 1.48),
+        ), self.rock, self.edge, self.dark, 25023)
         return s
 
     def _slab(self):

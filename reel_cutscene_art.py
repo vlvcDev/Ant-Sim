@@ -6,6 +6,7 @@ from random import Random
 import pygame as pg
 
 from reel_cutscene import FRAMES
+from reel_cutscene_props import dress
 from reel_timing import FPS
 from reel_event_camera import smoothstep
 
@@ -152,6 +153,12 @@ class TrappedNestCutaway:
         for x,y in [(37,281),(229,216),(214,355)]:
             poly(s,self.stone,((x-7,y),(x-4,y-11),(x+2,y-13),(x+4,y-4),(x+8,y+1)))
             pg.draw.line(s,mix(self.light,self.stone,.54),(x-4,y-8),(x+2,y-12))
+        dress(s, (
+            ('fern', 46, 227, 0.92), ('caps', 219, 246, 0.83),
+            ('scree', 70, 307, 0.95), ('bones', 211, 347, 1.0),
+            ('fern', 22, 420, 1.36), ('scree', 242, 442, 1.34),
+            ('caps', 47, 450, 0.92),
+        ), self.stone, self.light, self.dark, 630)
         return s
 
     def _macro_set(self,rng):
@@ -164,6 +171,10 @@ class TrappedNestCutaway:
         for pts in [((37,297),(61,265),(98,258),(127,279),(120,320),(69,345),(18,347)),
                     ((202,208),(245,204),(270,185),(270,247),(249,253),(219,245))]:
             poly(s,self.stone,pts)
+        dress(s, (
+            ('caps', 231, 263, 1.14), ('scree', 40, 374, 1.2),
+            ('bones', 75, 381, 1.32), ('fern', 245, 403, 1.55),
+        ), self.stone, self.light, self.dark, 218)
         return s
 
     def _under_set(self,rng):
@@ -177,6 +188,10 @@ class TrappedNestCutaway:
             poly(s,mix(self.dark,self.stone,rng.uniform(.22,.79)),p)
             if i%2==0:
                 pg.draw.lines(s,mix(self.dark,self.light,.23),False,p[:3],2)
+        dress(s, (
+            ('fossil', 46, 139, 1.18), ('fossil', 219, 208, 0.77),
+            ('fossil', 64, 348, 1.45), ('scree', 31, 435, 0.94),
+        ), self.stone, self.light, self.dark, 484)
         return s
 
     def _paint_approach(self,s,t):

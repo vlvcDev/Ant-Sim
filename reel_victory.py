@@ -7,6 +7,7 @@ import pygame as pg
 
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
 from reel_timing import FPS, REVEAL
+from reel_cutscene_props import dress
 from reel_ui import PAPER, bitmap, txt
 
 
@@ -97,6 +98,12 @@ class FortVictory:
             x,y=rng.randrange(W),rng.randrange(150,H)
             s.fill(mix(s.get_at((x,y))[:3],self.edge,rng.uniform(.035,.16)),
                    (x,y,rng.randrange(2,8),rng.randrange(1,3)))
+        dress(s, (
+            ('fern', 28, 321, 1.12), ('caps', 242, 343, 1.04),
+            ('scree', 25, 392, 1.14), ('scree', 245, 397, 1.02),
+            ('bones', 48, 443, 1.17), ('fern', 227, 443, 1.42),
+            ('caps', 202, 451, 0.83),
+        ), self.stone, self.edge, self.dark, 3719)
         return s
 
     def _flag(self, s, foot, tip, t, lift):
