@@ -16,6 +16,8 @@ try:
     import reel_siege_bridge as bridge
 except ImportError:
     bridge = None
+if getattr(bridge, "HERO_FLAG_API", 0) != 1:
+    bridge = None  # An old build expects a Hero expiry field; rebuild to use it.
 
 
 def make_native_state():
@@ -796,7 +798,7 @@ class SiegeKernels:
                         -1 if cell is None else cell[1]*WIDTH+cell[0],
                         ant.scent_steps if worker else 0,
                         -1 if ant.camp_target is None else ant.camp_target,
-                        ant.ready, ant.hero_until))
+                        ant.ready, ant.is_hero))
             self.units[:count] = rows
         _scout(self.tiles, self.units, self.order, self.veins, count, self.scouts)
         draws = race.economy_rng.random
@@ -856,7 +858,7 @@ class SiegeKernels:
                 victim = ants[j]
                 self.victim_indices[victim] = j
                 strikes.setdefault(victim, []).append(ant)
-            ant.ready = race.tick + (race.rng.randrange(5, 8) if ant.hero_until else race.rng.randrange(10, 17))
+            ant.ready = race.tick + (race.rng.randrange(5, 8) if ant.is_hero else race.rng.randrange(10, 17))
         return strikes
 
     def update_fort_masks(self):

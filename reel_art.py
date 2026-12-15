@@ -754,7 +754,7 @@ class Art:
                     ax, ay = (ant_poses.get(ant, (ant.x, ant.y)) if ant_poses is not None
                               else (ant.x, ant.y))
                     if view.collidepoint(int(ax*CELL), int(ay*CELL)):
-                        yield int(ax*CELL), int(ay*CELL), bool(getattr(ant, "hero_until", 0))
+                        yield int(ax*CELL), int(ay*CELL), getattr(ant, "is_hero", False)
 
             paint_contacts(s, self.contact_mask, race.cave, contact_positions(), CELL,
                            visible=terrain_visible)
@@ -789,7 +789,7 @@ class Art:
                       else (ant.x, ant.y))
             x, y = FIELD.x + int(ax*CELL), FIELD.y + int(ay*CELL)
             color = ant.colony["color"]
-            if isinstance(ant, WarAnt) and ant.hero_until:
+            if isinstance(ant, WarAnt) and ant.is_hero:
                 heroes.append((x, y, ant))
                 continue
             if segmented:
@@ -855,7 +855,7 @@ class Art:
                 hero_burst(s, race.forts[site].center, max(0, art_tick-tick),
                            race.teams[owner].color, arrival=True)
             if race.hero_exit:
-                tick, owner, position, _ = race.hero_exit
+                tick, owner, position = race.hero_exit
                 hero_burst(s, position, max(0, art_tick-tick), race.teams[owner].color)
         if show_deliveries:
             if war:
@@ -863,7 +863,7 @@ class Art:
                     for mark in race.hit_marks:
                         strike_flash(s, mark, race.tick - mark.tick, race.teams)
                 for ant in race.ants:
-                    if ant.hero_until:
+                    if ant.is_hero:
                         continue
                     heal_age = race.tick - ant.healed_at
                     if heal_age < HEAL_FLASH:

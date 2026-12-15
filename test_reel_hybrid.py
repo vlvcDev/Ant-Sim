@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from reel_art import trail_colors
-from reel_hybrid import HERO_HP, HERO_OPENING_DELAY, HERO_TICKS, ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
+from reel_hybrid import HERO_HP, HERO_OPENING_DELAY, ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
 from reel_hybrid import HERO_FEAR_SPEED, HERO_FEAR_TICKS
 from reel_hybrid import TRUCE_LEAD_TICKS, TRUCE_OPENING_DELAY, TRUCE_TICKS, Truce
 from reel_timing import FPS
@@ -490,21 +490,24 @@ class OreSiegeTests(unittest.TestCase):
         match._maybe_spawn_hero()
         hero = match.ants[-1]
         self.assertEqual(match.hero_arrival, (match.tick, 0, 0, 0, 10))
-        self.assertEqual((hero.hp, hero.hero_until), (HERO_HP, match.tick+HERO_TICKS))
+        self.assertEqual(hero.hp,HERO_HP)
+        self.assertIs(hero.is_hero,True)
         self.assertFalse(hero.worker)
         self.assertAlmostEqual(hero.speed, .297)
         self.assertFalse(match.births)
         match._maybe_spawn_hero()
-        self.assertEqual(sum(bool(a.hero_until) for a in match.ants), 1)
-        match.tick = hero.hero_until-1
-        terminal = (hero.x, hero.y)
+        self.assertEqual(sum(bool(a.is_hero) for a in match.ants), 1)
+        # Pass the old lifetime with no combat kill in play. Hero identity,
+        # current wounds, and the once-per-match gate all survive the clock.
+        match.ants[:] = [a for a in match.ants if a.worker or a is hero]
+        hero.hp = 11
+        match.tick += 18*FPS
         match.step()
-        self.assertNotIn(hero, match.ants)
-        self.assertEqual(match.hero_exit, (hero.hero_until, 0, terminal, "expired"))
-        match.step()
-        self.assertEqual(match.hero_exit, (hero.hero_until, 0, terminal, "expired"))
+        self.assertIn(hero,match.ants)
+        self.assertIsNone(match.hero_exit)
+        self.assertEqual((hero.hp,hero.max_hp,match._strike_damage(hero)),(11,HERO_HP,4))
         match._maybe_spawn_hero()
-        self.assertFalse(any(a.hero_until for a in match.ants))
+        self.assertEqual(sum(a.is_hero for a in match.ants),1)
 
     def test_hero_panics_both_colonies_once_and_resumes_after_three_seconds(self):
         match = OreSiege(89, hero_event=True, last_stand=False)
@@ -608,7 +611,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(list(match.hero_impacts),
                          [(match.tick, 0, (a.x, a.y)) for a in victims[:3]])
 
-    def test_hero_killed_in_combat_records_fallen_not_expired(self):
+    def test_hero_killed_in_combat_records_the_final_position(self):
         match = OreSiege(89, hero_event=True, last_stand=False)
         fort = match.forts[0]
         match.tick = HERO_OPENING_DELAY
@@ -624,7 +627,7 @@ class OreSiegeTests(unittest.TestCase):
         with patch.object(match, "_movement", side_effect=lambda ant, positions, duel: positions[ant]):
             match.step()
         self.assertNotIn(hero, match.ants)
-        self.assertEqual(match.hero_exit, (match.tick, 0, (hero.x, hero.y), "fallen"))
+        self.assertEqual(match.hero_exit, (match.tick, 0, (hero.x, hero.y)))
 
     def test_truce_default_is_seeded_and_has_explicit_overrides(self):
         for seed, expected in ((6, True), (7, False)):

@@ -22,7 +22,7 @@ class EventCameraTests(unittest.TestCase):
             hero_arrival=(120, 0, 0, 4, 12),
             last_stands=[(120, 0, 0, 4), (400, 1, 1, 5), (650, 1, 0, 9)],
             stand_waves=[(400, 1, 1, 16, 11), (650, 0, 1, 3, 2)],
-            hero_exit=(300, 0, (17.5, 30.5), "expired"),
+            hero_exit=(300, 0, (17.5, 30.5)),
             fallen={2},
             taken=[(330, 0, 2, 0)],
         ))

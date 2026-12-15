@@ -8,6 +8,7 @@ import numpy as np
 TICK_API = 1
 STATE_API = 2
 GARRISON_API = 1
+HERO_FLAG_API = 1
 
 cdef enum Unit:
     X, Y, TEAM, WORKER, SPEED, ANGLE, RX, RY, CARGO, CELL, SCENT, CAMP, READY, HERO
@@ -40,7 +41,7 @@ def pack(list ants, double[:, ::1] units, int width, int64_t[:, ::1] economy=Non
         units[i,<int>CELL] = -1 if cell is None else <int>cell[1]*width + <int>cell[0]
         units[i,<int>SCENT] = a.scent_steps if worker else 0
         units[i,<int>CAMP] = -1 if camp is None else camp
-        units[i,<int>READY], units[i,<int>HERO] = a.ready, a.hero_until
+        units[i,<int>READY], units[i,<int>HERO] = a.ready, a.is_hero
     return True
 
 def draw_randoms(list ants, int64_t[::1] scouts, double[:, ::1] draws, object random):
@@ -100,7 +101,7 @@ def collect_strikes(list ants, int64_t[:, ::1] hits, object randrange, int tick)
             victim = ants[j]
             strikes.setdefault(victim, []).append(attacker)
             indices[victim] = j
-        attacker.ready = tick + (randrange(5, 8) if attacker.hero_until else randrange(10, 17))
+        attacker.ready = tick + (randrange(5, 8) if attacker.is_hero else randrange(10, 17))
     return strikes, indices
 
 
@@ -354,11 +355,11 @@ cdef class NativeAnt:
         def __set__(self, value):
             self.store.unit_view[self.slot,<int>READY] = value
 
-    property hero_until:
+    property is_hero:
         def __get__(self):
-            return <int>self.store.unit_view[self.slot,<int>HERO]
+            return bool(self.store.unit_view[self.slot,<int>HERO])
         def __set__(self, value):
-            self.store.unit_view[self.slot,<int>HERO] = value
+            self.store.unit_view[self.slot,<int>HERO] = bool(value)
 
     property camp_target:
         def __get__(self):
