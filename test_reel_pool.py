@@ -202,3 +202,25 @@ class PoolTests(unittest.TestCase):
         b=a.copy()
         pool.draw(b,race,15,visible=lambda x,y:False)
         self.assertEqual(pg.image.tobytes(a,"RGB"),pg.image.tobytes(b,"RGB"))
+
+    def test_different_patches_can_ripple_on_the_same_tick(self):
+        actor=type("Ant",(),{})
+        ants=[actor() for _ in range(5)]
+        for ant,(x,y) in zip(ants,((4.4,4.4),(4.5,4.5),(6.,4.5),(4.5,6.),(6.,6.))):
+            ant.x,ant.y,ant.angle=x,y,0.
+        race=SimpleNamespace(tick=0,ants=ants,cave=[[0]*12 for _ in range(12)])
+        pool=MineralPool(PoolSite(3,3,5,5),PALETTES["amethyst"],10,directional_wakes=True)
+        pool.observe(race)
+        # Four separate patches can emit, one shared spot does not double-emit.
+        self.assertEqual(len(pool.wakes),4)
+        self.assertEqual({w[0] for w in pool.wakes},{0})
+        race.tick=31
+        pool.observe(race)
+        self.assertFalse(pool.wakes)
+
+    def test_large_wake_has_a_broad_crest_at_mid_life(self):
+        from reel_pond_wake import draw_wake
+        surface=pg.Surface((100,100),pg.SRCALPHA)
+        draw_wake(surface,50,50,0.,15)
+        self.assertGreaterEqual(surface.get_bounding_rect().height,37)
+        self.assertLess(surface.get_bounding_rect().right,50)

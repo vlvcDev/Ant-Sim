@@ -9,7 +9,8 @@ import pygame as pg
 
 from reel_event_light import clear_path, HERO_RADIUS
 from reel_timing import FPS
-from reel_pond_wake import MAX_WAKES, STEP_TICKS, WAKE_SPACING, draw_wake
+from reel_pond_wake import (LOCAL_WAKE_SPACING, MAX_PER_TICK, MAX_WAKES, STEP_TICKS,
+                            WAKE_TICKS, draw_wake)
 
 RIPPLE_TICKS = 4*FPS//5
 RIPPLE_SPACING = FPS//6
@@ -270,6 +271,7 @@ class MineralPool:
         self.directional_wakes = directional_wakes
         self.wakes = deque(maxlen=MAX_WAKES) if directional_wakes else None
         self.waders = {}
+        self.wake_bins = {}
         self.inside = set()
         self.tick = -1
         self.last_ripple = -RIPPLE_SPACING
@@ -305,6 +307,10 @@ class MineralPool:
         w,h = self.size
         inside = set()
         waders = {} if self.directional_wakes else None
+        emitted = 0
+        if self.wakes is not None:
+            while self.wakes and race.tick-self.wakes[0][0]>WAKE_TICKS:
+                self.wakes.popleft()
         for ant in race.ants:
             x,y = int(ant.x*self.cell)-ox,int(ant.y*self.cell)-oy
             if (not (0 <= x < w and 0 <= y < h and self.mask.get_at((x,y)).a)
@@ -321,10 +327,15 @@ class MineralPool:
                     dx,dy=ax-px,ay-py
                     moving=hypot(dx,dy)>=self.cell*.055
                     facing=atan2(dy,dx) if moving else 0.
-                if (moving and race.tick-last>=STEP_TICKS
-                        and race.tick-self.last_ripple>=WAKE_SPACING):
+                # Only ants sharing a small patch compete for a ripple; ants
+                # crossing different parts of the pond can emit together.
+                patch = (int(ax/(self.cell*.85)),int(ay/(self.cell*.85)))
+                prior_patch = self.wake_bins.get(patch,-LOCAL_WAKE_SPACING)
+                if (moving and race.tick-last>=STEP_TICKS and emitted<MAX_PER_TICK
+                        and race.tick-prior_patch>=LOCAL_WAKE_SPACING):
                     self.wakes.append((race.tick,ax,ay,facing))
-                    last = self.last_ripple = race.tick
+                    self.wake_bins[patch] = last = race.tick
+                    emitted += 1
                 waders[ant]=(ax,ay,last)
             elif ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
                 self.ripples.append((race.tick,x,y))

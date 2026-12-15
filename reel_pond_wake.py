@@ -3,20 +3,21 @@ from math import cos, sin
 
 import pygame as pg
 
-WAKE_TICKS = 23
-STEP_TICKS = 11
-WAKE_SPACING = 4
-MAX_WAKES = 8
+WAKE_TICKS = 30
+STEP_TICKS = 10
+LOCAL_WAKE_SPACING = 5
+MAX_PER_TICK = 6
+MAX_WAKES = 36
 
 
 def wake_arc(x, y, heading, age, radius, span):
     """Open crescent expanding behind actual travel, not a closed ring."""
     fx, fy = cos(heading), sin(heading)
-    tail = 2.5 + .13*age
+    tail = 3.3 + .18*age
     points = []
     for i in range(11):
         t = (i-5)*span/5
-        rear = tail + .43*radius*cos(t)
+        rear = tail + .48*radius*cos(t)
         width = radius*sin(t)
         points.append((round(x-fx*rear-fy*width), round(y-fy*rear+fx*width)))
     return points
@@ -30,12 +31,12 @@ def draw_wake(surface, x, y, heading, age):
         local = age-delay
         if local < 0:
             continue
-        radius = 4.3+local*.71
-        span = min(1.06,.64+local*.027)
-        crease = wake_arc(x,y,heading,local,radius+1.8,span)
-        pg.draw.lines(surface,(13,42,50,round(170*strength*gain)),False,crease,2)
+        radius = 7.1+local*.97
+        span = min(1.16,.80+local*.031)
+        crease = wake_arc(x,y,heading,local,radius+2.8,span)
+        pg.draw.lines(surface,(8,30,43,round(197*strength*gain)),False,crease,2)
         ridge = wake_arc(x,y,heading,local,radius,span)
-        pg.draw.lines(surface,(179,234,229,round(227*strength*gain)),False,ridge,1)
-        if gain == 1. and local < 11:
+        pg.draw.lines(surface,(179,234,229,round(229*strength*gain)),False,ridge,2 if gain == 1. and local < 19 else 1)
+        if gain == 1. and local < 14:
             # A flick of lighter water at the strongest part of the crest.
             pg.draw.lines(surface,(215,247,239,round(183*strength)),False,ridge[4:7],1)

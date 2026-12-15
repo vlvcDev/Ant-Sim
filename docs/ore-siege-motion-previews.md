@@ -29,6 +29,7 @@ matched controls. `--flash-flood` can preview a flood on a seed with a valid spi
 
 `--directional-pond-wakes` changes only the visual water response. Moving ants
 leave an open bright crest paired with a dark trough and a softer second
-ripple, oriented opposite travel. Footsteps are throttled, wake pixels stop
+ripple, oriented opposite travel. Separate patches can ripple at once, with
+per-ant and local spacing to avoid a white mass. Wake pixels stop
 at the shore and fog, and motion and simulation are unchanged. This preview
 flag is off by default.
