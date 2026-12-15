@@ -41,3 +41,28 @@ class HeroPoseTests(TestCase):
         lunge = layered_sprite(coat, "hero", 0, -1, action=1)
         self.assertGreaterEqual(right_extent(baseline)-right_extent(brace),4)
         self.assertGreaterEqual(right_extent(lunge)-right_extent(baseline),6)
+
+
+class HeroAnimationDefaultTests(TestCase):
+    def test_default_collects_pose_timing_only_when_hero_events_are_enabled(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        from render_reel import render
+
+        cases = (
+            ("ore-siege", {}, []),
+            ("ore-siege", {"hero_event": False}, None),
+            ("ore-siege", {"hero_strike_animation": False}, None),
+            ("ore-siege", {"hero_strike_animation": True}, []),
+            ("war", {}, None),
+        )
+        with TemporaryDirectory() as directory:
+            for mode, options, expected in cases:
+                with self.subTest(mode=mode, options=options):
+                    with patch("render_reel.shutil.which", return_value="/usr/bin/ffmpeg"):
+                        with patch("render_reel.war_match_length", side_effect=StopIteration) as preplay:
+                            with self.assertRaises(StopIteration):
+                                render(Path(directory)/"test.mp4", 41, mode=mode, **options)
+                    self.assertEqual(preplay.call_args.kwargs["hero_strike_ticks"], expected)

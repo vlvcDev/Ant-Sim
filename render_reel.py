@@ -241,7 +241,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
-           hero_strike_animation=False):
+           hero_strike_animation=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -255,6 +255,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         cave_in_event = hybrid
     if ore_follow is None:
         ore_follow = hybrid
+    if hero_strike_animation is None:
+        hero_strike_animation = hybrid and hero_event
     if hero_strike_animation and not (hybrid and hero_event):
         raise ValueError("--hero-strike-animation requires Ore Siege Hero events.")
     if ore_follow and not hybrid:
@@ -677,8 +679,12 @@ def main():
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     parser.add_argument("--cave-layout", choices=("auto", *CAVE_LAYOUTS), default="auto",
                         help="Ore Siege cave geometry; auto rotates the approved layouts")
-    parser.add_argument("--hero-strike-animation", action="store_true",
-                        help="Ore Siege preview: show the Hero brace and lunge during close-ups")
+    hero_motion = parser.add_mutually_exclusive_group()
+    hero_motion.add_argument("--hero-strike-animation", action="store_true",
+                             help="enable the Hero brace and lunge in Ore Siege close-ups (default)")
+    hero_motion.add_argument("--no-hero-strike-animation", dest="hero_strike_animation",
+                             action="store_false", help="use the original Hero pose")
+    parser.set_defaults(hero_strike_animation=None)
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
