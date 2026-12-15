@@ -38,6 +38,22 @@ class CutsceneTests(unittest.TestCase):
                          Cutscene("trapped-nest", INTRO * FPS + 99, 1, 0))
         self.assertIsNone(choose_cutscene([], [hero_shot], frames))
 
+    def test_hero_six_leg_gait_has_fixed_ground_contacts(self):
+        from reel_hero_entrance import STRIDE, STANCE, entrance_legs
+        a = list(entrance_legs(.12))
+        b = list(entrance_legs(.20))
+        self.assertEqual(len(a), 6)
+        self.assertEqual({(x[0], x[1]) for x in a},
+                         {(side, pair) for side in (-1, 1) for pair in range(3)})
+        planted = [(x, y) for x, y in zip(a, b) if x[5] and y[5]]
+        self.assertEqual(len(planted), 3)
+        for left, right in planted:
+            self.assertAlmostEqual(left[4][0] + .12*STRIDE,
+                                   right[4][0] + .20*STRIDE)
+            self.assertEqual(left[4][2], 0)
+            self.assertEqual(right[4][2], 0)
+        self.assertTrue(all(x[6] <= STANCE for x in entrance_legs(1.5)))
+
     def test_original_audio_on_either_side_of_the_insert_is_exact(self):
         with TemporaryDirectory() as work:
             path = Path(work) / "audio.wav"

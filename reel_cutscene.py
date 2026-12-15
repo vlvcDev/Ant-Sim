@@ -75,7 +75,7 @@ def insert_soundtrack(path, cutscene):
         for t in (.17, .37, .55, .76, .94):
             tone(t, 177, .135, .076, sweep=-690, grit=.46)
         tone(1.51, 44, 2.09, .12, sweep=5, grit=.22)
-        for t, hz in ((2.13, 93), (2.99, 79)):
+        for t, hz in ((2.17, 93), (2.95, 84), (3.72, 79)):
             tone(t, hz, .40, .27, sweep=-113, grit=.61)
             tone(t+.018, 354, .145, .10, sweep=-996, grit=.63)
     else:

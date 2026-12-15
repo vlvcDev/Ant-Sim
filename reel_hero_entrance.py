@@ -1,6 +1,6 @@
 """The Last Guard: a four-second tease for the Ore Siege Hero arrival."""
 
-from math import atan2, hypot, pi, sin
+from math import atan2, cos, floor, hypot, pi, sin
 from random import Random
 
 import pygame as pg
@@ -14,6 +14,30 @@ IRON = (42, 44, 46)
 BRONZE = (105, 78, 55)
 RIM = (151, 139, 99)
 COLD = (111, 150, 145)
+
+
+STRIDE = 12.
+STANCE = .60
+
+
+def entrance_legs(cycle):
+    """Thorax-local joints, with fixed world contacts during each stance."""
+    for side in (-1, 1):
+        for pair, root in enumerate((-5., 0., 5.)):
+            group = .5 if (pair + (side > 0)) % 2 else 0.
+            index = floor(cycle + group)
+            phase = cycle + group - index
+            step = clamped((phase - STANCE) / (1 - STANCE))
+            planted = phase <= STANCE
+            # Pose is body-relative, so subtract the body's accumulated travel.
+            travel = STRIDE * (index - group + .30 + smoothstep(step) - cycle)
+            lift = 0. if planted else 4.9 * sin(step*pi)
+            knee_u = (-12., -1., 13.)[pair] + travel * .37
+            foot_u = (-22., -2., 19.)[pair] + travel
+            toe_v = (17., 23., 17.5)[pair]
+            yield (side, pair, (root, side*4., 13.5),
+                   (knee_u, side*(toe_v*.68), 11.+.65*lift),
+                   (foot_u, side*toe_v, lift), planted, phase)
 
 
 class HeroEntrance:
@@ -137,62 +161,92 @@ class HeroEntrance:
 
     def _loom(self,s,t):
         s.blit(self.detail,(0,0))
-        push=smoothstep(clamped((t-1.40)/1.97))
-        size=.61+.52*push
-        cy=169+48*push
-        # Only head, antennae and front limbs emerge; the body is still behind the doorway.
-        def pt(a,b):
-            return round(135+a*size), round(cy+b*size)
+        cycle=1.5*clamped((t-1.40)/2.32)
+        travel = cycle*STRIDE
+        scale = 2.40
+        # The three-quarter turn puts the rear plates in clear view, not directly
+        # behind the head. All limbs use the same projection and ground plane.
+        bearing = 2.18
+        c,q = cos(bearing),sin(bearing)
+        settle = smoothstep(clamped((t-3.63)/.27))
+        bob = .48*sin(cycle*4*pi)*(1.-settle)
 
+        def project(u,v,h=0.):
+            u += travel
+            return (round(153+(c*u-q*v)*scale),
+                    round(278+((q*u+c*v)*.73-h)*scale))
+
+        sx, sy = project(-4., 0.)
         shadow=pg.Surface((W,H),pg.SRCALPHA)
-        pg.draw.ellipse(shadow,(4,8,12,183),
-                       (round(28-9*push),round(332-6*push),round(215+21*push),round(73+26*push)))
+        pg.draw.ellipse(shadow,(4,8,12,148),(sx-64,sy-24,128,49))
         s.blit(shadow,(0,0))
-        for side,at in ((-1,2.13),(1,2.99)):
-            plant=smoothstep(clamped((t-at+.32)/.32))
-            elbow=pt(side*(65+7*plant),34+10*plant)
-            ankle=pt(side*(54+18*plant),92+29*plant)
-            toe=pt(side*(45+18*plant),102+30*plant)
-            self._segment(s,pt(side*37,4),elbow,13*size,11*size,IRON)
-            self._segment(s,elbow,ankle,11*size,5.9*size,mix(IRON,BRONZE,.21))
-            pg.draw.circle(s,BLACK,elbow,max(2,round(9*size)))
-            self._segment(s,ankle,toe,5*size,2.6*size,mix(IRON,BRONZE,.28))
-            pg.draw.line(s,BRONZE,pt(side*(49+18*plant),100+30*plant),toe,2)
-            age=t-at
-            if 0<=age<.43:
-                for x,y,drift,width in self.dust[:10]:
-                    u=age/.43
-                    px=toe[0]+x*(.15+.56*u)
-                    py=toe[1]-y*2*u*(1-u)+drift*u
-                    s.fill(mix(self.edge,self.floor,u),(round(px),round(py),width,1))
 
-        # Both antennae bend out of the silhouette. The tapered jaws read as
-        # an ant in profile rather than a helmet with a glowing face.
+        legs=sorted(entrance_legs(cycle), key=lambda l: project(*l[4])[1])
+        for side,pair,root,knee,foot,plant,phase in legs:
+            a=project(root[0],root[1],root[2]+bob)
+            b=project(*knee)
+            f=project(*foot)
+            ground = project(foot[0],foot[1])
+            if plant:
+                pg.draw.ellipse(s, mix(self.floor, BLACK, .56),
+                               (ground[0]-5,ground[1]-2,11,5))
+            shade=(mix(IRON,COLD,.16) if side<0 else mix(IRON,BRONZE,.25))
+            self._segment(s,a,b,5.8,4.3,shade)
+            self._segment(s,b,f,4.4,2.2,shade)
+            if plant:
+                pg.draw.line(s,BLACK, f, (f[0]+(1 if side<0 else -1),f[1]+3),3)
+            if plant and phase<.10 and cycle>.18:
+                for dx,dy,drift,w in self.dust[:4]:
+                    p=phase/.10
+                    px=f[0]+dx*.28*(.3+p)
+                    py=f[1]+dy*.2*p+drift*p
+                    s.fill(mix(self.edge,self.floor,p),(round(px),round(py),w,1))
+
+        def hull(points, low, high, coat, rim):
+            floor_shadow=[project(u,v,low+bob*.5) for u,v in points]
+            roof=[project(u,v,high+bob) for u,v in points]
+            poly(s,BLACK,floor_shadow)
+            sides=[(floor_shadow[j-1],floor_shadow[j],roof[j],roof[j-1])
+                   for j in range(len(roof))]
+            for face in sorted(sides,key=lambda plane:sum(k[1] for k in plane)):
+                poly(s,mix(coat,BLACK,.50),face)
+            poly(s,coat,roof)
+            pg.draw.polygon(s,BLACK,roof,1)
+            # Two edge fragments define mass without turning the body into neon.
+            index=min(range(len(roof)),key=lambda j:roof[j][0]+roof[j][1]*.7)
+            pg.draw.line(s,rim,roof[index-1],roof[index],2)
+            pg.draw.line(s,mix(rim,coat,.40),roof[index],roof[(index+1)%len(roof)],2)
+
+        link=([(u,v) for u,v in ((-19,-2.1),(-5,-2.1),(-5,2.1),(-19,2.1))], 6., 11.)
+        hull(*link, mix(IRON,BRONZE,.14),mix(COLD,IRON,.61))
+        # The far abdomen, pinched waist and raised thorax remain distinct.
+        hull(((-31,0),(-27,-7.2),(-19,-8.3),(-12,-4.7),(-11,0),(-12,4.7),
+              (-19,8.3),(-27,7.2)),7.,17.,mix(IRON,self.coat,.21),mix(COLD,self.coat,.30))
+        hull(((-9,0),(-6,-6.2),(4,-7.1),(11,-4.),(11,4.),(4,7.1),(-6,6.2)),
+             7.,20.,mix(IRON,BRONZE,.40),mix(COLD,RIM,.39))
+
         for side in (-1,1):
-            sway=sin(t*3.1+side)*2
-            points=[pt(side*22,-22),pt(side*39,-62),pt(side*(63+sway),-69)]
-            pg.draw.lines(s,BLACK,False,points,max(3,round(5*size)))
-            pg.draw.lines(s,mix(COLD,IRON,.41),False,points,max(1,round(1.5*size)))
-            outline=[pt(side*a,b) for a,b in ((10,25),(37,20),(44,40),(29,63),(14,58),(27,40),(13,40))]
-            poly(s,BLACK,outline)
-            pg.draw.lines(s,mix(BRONZE,RIM,.26),False,outline[1:4],2)
-        head=[pt(a,b) for a,b in ((-47,8),(-44,-22),(-30,-38),(0,-40),(33,-36),
-                                  (48,-20),(47,8),(30,27),(0,34),(-31,27))]
-        poly(s,BLACK,head)
-        crown=[pt(a,b) for a,b in ((-39,-19),(-27,-33),(0,-36),(28,-32),(39,-19),
-                                   (27,-14),(-23,-14))]
-        poly(s,mix(IRON,self.coat,.12),crown)
-        pg.draw.lines(s,mix(COLD,IRON,.49),False,head[1:6],2)
-        visor=[pt(a,b) for a,b in ((-41,-9),(-20,-15),(0,-11),(20,-15),(40,-8),
-                                   (22,-4),(0,-7),(-22,-4))]
-        poly(s,mix(IRON,BRONZE,.36),visor)
-        # Tiny late glints, positioned at the sides of the head, not a sparkle.
-        if t>3.36:
-            for sign in (-1,1):
-                pg.draw.line(s,mix(IRON,RIM,.57),pt(sign*27,2),pt(sign*33,0),2)
-        for n,(x,y,theta) in enumerate(((49,402,-1.02),(222,417,-2.01))):
-            creep=smoothstep(clamped((t-2.12-n*.20)/.42))
-            walker(s,(x+(-1 if n==0 else 1)*17*creep,y+7*creep),1.89-n*.23,
+            sway=sin(t*2.7+side)*1.15
+            coords=[project(20.,side*3.8,15.),project(27.,side*7.2,17.6),
+                    project(31.,side*(11.3+sway),16.2)]
+            pg.draw.lines(s,BLACK,False,coords,5)
+            pg.draw.lines(s,mix(COLD,IRON,.25),False,coords,2)
+            jaw=[project(u,side*v,h) for u,v,h in
+                 ((22,3.2,12),(26,6.8,10),(31,4.5,6),(28,2.7,6),(26,4.2,9))]
+            poly(s,BLACK,jaw)
+            pg.draw.lines(s,mix(BRONZE,RIM,.25),False,jaw[1:4],2)
+
+        hull(((9,0),(13,-6.7),(22,-7.3),(26,-4.2),(26,4.2),(22,7.3),(13,6.7)),
+             7.,15.6,mix(IRON,self.coat,.18),mix(COLD,IRON,.40))
+        for side in (-1,1):
+            eye=project(22.,side*5.7,15.1)
+            pg.draw.rect(s,BLACK,(eye[0]-2,eye[1]-1,5,4))
+            if t>3.30:
+                s.fill(mix(IRON,RIM,.62),(eye[0],eye[1],2,1))
+
+        for n,(x,y,theta) in enumerate(((48,397,-1.04),(222,415,-2.11))):
+            creep=smoothstep(clamped((t-2.12-n*.20)/.43))
+            walker(s,(x+(-1 if n==0 else 1)*15*creep,y+7*creep),1.79-n*.21,
                    theta,n*pi,mix(self.coat,self.floor,.28),planted=True)
 
     def draw(self,target,frame):
