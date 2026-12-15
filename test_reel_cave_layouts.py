@@ -48,6 +48,17 @@ class CaveLayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             select_cave_layout(41, "anthill", fortress_layout="wide")
 
+    def test_fault_lines_keeps_open_lanes_without_empty_fields(self):
+        playable = (BOTTOM-TOP+1)*(RIGHT-LEFT+1)
+        for seed in (0, 42, 1820, 12154007):
+            world = WarMap(seed, cave_layout="fault-lines")
+            floor = sum(world.tiles[y][x] == 0 for y in range(TOP,BOTTOM+1)
+                        for x in range(LEFT,RIGHT+1))
+            self.assertGreater(floor, .67*playable)
+            self.assertLess(floor, .78*playable)
+            self.assertTrue(all(world.path(world.starts[0], site)
+                                for site in world.starts + world.camp_centers))
+
     def test_layouts_differ_but_replay_exactly(self):
         seed = 12154007
         boards = [WarMap(seed, cave_layout=style).tiles for style in CAVE_LAYOUTS]

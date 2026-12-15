@@ -8,8 +8,8 @@ An explicit fortress layout keeps the original cave generator.
 
 Use `--cave-layout classic` to rerender a pre-rotation match with its original
 geometry; use `grand-caverns`, `broken-ring`, `cavern-chain`, or `anthill` to
-pin one of those layouts. Fault Lines, with staggered breaks in diagonal
-shelves, is a preview and stays out of the rotation:
+pin one of those layouts. Fault Lines has staggered breaks in diagonal
+shelves and smaller outcrops in the open lanes. It stays out of the rotation:
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12154007 --theme moss \

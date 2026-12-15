@@ -130,7 +130,23 @@ def build_layout(style, width, height, bounds, rng):
                 tilt = -.35 if (i+j)%2 else .42
                 blocked &= np.abs(wx-x-tilt*dist) > 2.25+.45*((i+j)%2)
             shelves |= blocked
-        floor = envelope & ~shelves
+        # Broken pieces of the same rock seam form islands in the open
+        # lanes. Put them between the anchors and offset from the gate mouths.
+        # A seed-dependent edge warp keeps them from reading as placed ovals.
+        variation = Random()
+        variation.setstate(rng.getstate())
+        outcrops = np.zeros(xx.shape, dtype=bool)
+        for cx, cy, length, thickness in (
+                (19, 34, 5.8, 2.6), (38, 43, 6.0, 2.8),
+                (18, 55, 4.0, 2.45), (34, 55, 4.3, 2.6),
+                (18, 71, 5.5, 2.8), (36, 76, 5.0, 2.6)):
+            center_x = cx+variation.uniform(-.8,.8)
+            center_y = cy+variation.uniform(-.75,.75)
+            dx,dy = wx-center_x,wy-center_y
+            along = dx+slope*dy
+            across = dy-slope*dx
+            outcrops |= (along/length)**2+(across/thickness)**2 < 1
+        floor = envelope & ~(shelves | outcrops)
 
     else:
         raise ValueError(f"Unknown experimental cave layout: {style!r}")
