@@ -8,7 +8,7 @@ import pygame as p
 
 from reel_art import CELL, FIELD, ORE, nest_icon
 from reel_event_cues import TRUCE_LABEL_FRAMES
-from reel_portraits import ant_portrait
+from reel_portraits import FEELER_POSES, ant_portrait, layered_portrait
 from reel_war import OVERTIME_TICK, RALLY_ANTS
 from reel_timing import FPS
 
@@ -95,7 +95,7 @@ class ReelUI:
                        (0, y, FIELD.width, 1))
         return scrim
 
-    def opening(self, s, race, seconds):
+    def opening(self, s, race, seconds, *, frame=0):
         if self.open_background is None:
             self.open_background = p.transform.smoothscale(
                 p.transform.smoothscale(s, (32, 57)), s.get_size())
@@ -115,7 +115,12 @@ class ReelUI:
         for i, team in enumerate(race.teams):
             cx = 144 + (i % 2) * 211
             top = 345 + (i // 2) * 211
-            s.blit(ant_portrait(i, team.color), (cx-84, top))
+            if hybrid:
+                pose = (frame//5+2*i)%len(FEELER_POSES)
+                portrait = layered_portrait(i,team.color,pose)
+            else:
+                portrait = ant_portrait(i,team.color)
+            s.blit(portrait, (cx-84, top))
             txt(s, team.name, cx, top+180, 23, team.color, align="center", max_width=206)
         ticket(s, 36, 804, 150, 46, PAPER)
         txt(s, f"Starts in {seconds}", 49, 810, 26, max_width=128)

@@ -504,7 +504,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                         art.cave(canvas, race, show_deliveries=live, lead_focus=focus, closeup=shot,
                                  ant_poses=ant_poses, motion_tick=motion_tick, ant_facings=facing.poses)
                         if elapsed < 0:
-                            ui.opening(canvas, race, INTRO - frame // FPS)
+                            ui.opening(canvas, race, INTRO - frame // FPS, frame=frame)
                         elif elapsed >= match:
                             if war:
                                 ui.war_result(canvas, race)

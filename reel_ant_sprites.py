@@ -191,15 +191,16 @@ def paint_layered(surface, x, y, color, role, angle, tick, *, moving=True, offse
 
 
 @lru_cache(maxsize=3072)
-def layered_sprite(coat, role, facing, stride):
+def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0.):
     """Pixel rig: yaw the feet and shell, then project height above the floor."""
     from math import tau
 
-    tile = pg.Surface((2*LAYER_RADIUS+1,)*2, pg.SRCALPHA)
+    radius = LAYER_RADIUS*density
+    tile = pg.Surface((2*radius+1,)*2, pg.SRCALPHA)
     angle = facing*tau/DIRECTIONS
     co, si = cos(angle), sin(angle)
     hero = role == "hero"
-    size = 1.31 if hero else 1.
+    size = density*(1.31 if hero else 1.)
     dark = blend(INK, coat, .50)
     pale = blend(coat, WHITE, .42)
     foot_ink = blend(INK, coat, .70)
@@ -208,13 +209,13 @@ def layered_sprite(coat, role, facing, stride):
     def proj(u, v, z=0.):
         # Isotropic XY: movement direction stays correct on the map. Y is
         # offset only by the height of the projected part, not its heading.
-        return (round(LAYER_RADIUS+(co*u-si*v)*size),
-                round(LAYER_RADIUS+(si*u+co*v-z)*size))
+        return (round(radius+(co*u-si*v)*size),
+                round(radius+((si*u+co*v)*pitch-z)*size))
 
     def limb(points, tone, width=2):
         path = [proj(*p) for p in points]
-        pg.draw.lines(tile, INK, False, path, width)
-        pg.draw.lines(tile, tone, False, path)
+        pg.draw.lines(tile, INK, False, path, width*density)
+        pg.draw.lines(tile, tone, False, path, density)
 
     def shell(profile, high, color):
         bottom = [proj(u,v,.75) for u,v in profile]
@@ -222,12 +223,12 @@ def layered_sprite(coat, role, facing, stride):
         for i in range(len(profile)):
             pg.draw.polygon(tile, dark, (bottom[i-1],bottom[i],top[i],top[i-1]))
         pg.draw.polygon(tile, color, top)
-        pg.draw.polygon(tile, INK, top, 1)
+        pg.draw.polygon(tile, INK, top, density)
         # Pick the screen-lit rim, not a highlight that rotates with the ant.
         light = min(range(len(top)),key=lambda i: top[i][1]+.30*top[i][0])
         j = min(((light-1)%len(top),(light+1)%len(top)),
                 key=lambda i: top[i][1]+.30*top[i][0])
-        pg.draw.line(tile, blend(color,WHITE,.45), top[light],top[j])
+        pg.draw.line(tile, blend(color,WHITE,.45), top[light],top[j], density)
 
     legs = []
     for side in (-1,1):
@@ -246,7 +247,8 @@ def layered_sprite(coat, role, facing, stride):
     limb(((-6.2,0.,1.1),(-2.2,0.,1.6),(4.6,0.,1.6)), dark, 3)
 
     for side in (-1,1):
-        limb(((6.,side*1.25,2.6),(8.25,side*3.,2.7),(10.5,side*3.9,2.2)),
+        limb(((6.,side*1.25,2.6),(8.25,side*3.+feelers*.40,2.7),
+              (10.5-side*feelers*.16,side*3.9+feelers,2.2)),
              HERO_GOLD if hero else pale)
         if role != "worker":
             limb(((6.1,side*.95,1.8),(7.8,side*1.8,1.5),(8.9,side*.76,1.4)), pale)
