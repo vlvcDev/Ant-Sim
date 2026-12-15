@@ -19,6 +19,16 @@ class Cutscene:
     home_team: int | None
 
 
+@dataclass(frozen=True)
+class StandBeat:
+    tick: int
+    defender: int
+    attacker: int
+    defenders: int
+    main_fort: bool
+    center: tuple[float,float]
+
+
 def first_playback_frames(playback):
     """Map source ticks to their first one-based frame in the battle edit."""
     if playback is None:
@@ -29,8 +39,9 @@ def first_playback_frames(playback):
     return retime
 
 
-def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None, flood=None):
-    """One slot: a requested flood, cave-in or Hero preview, or Trapped Nest."""
+def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None,
+                    flood=None, stands=()):
+    """One slot for a selected preview, falling back to Trapped Nest."""
     def schedule(kind, tick, team, home_team):
         frame = tick if retime is None else retime.get(tick)
         if frame is None or frame < 2:
@@ -61,6 +72,14 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
             hero = schedule("hero-rises", tick, attacker, owner)
             if hero is not None:
                 return hero
+
+    for stand in stands:
+        if any(s.kind == "last-stand" and s.center == stand.center
+               and s.beat == stand.tick and s.payoff == stand.tick
+               for s in closeups):
+            cut = schedule("last-stand", stand.tick, stand.attacker, stand.defender)
+            if cut is not None:
+                return cut
 
     shot = next((s for s in closeups if s.kind == "trapped-nest"), None)
     if shot is None:
@@ -126,6 +145,17 @@ def insert_soundtrack(path, cutscene):
                            (2.35, 290, .15), (2.73, 235, .22), (3.14, 187, .25),
                            (3.48, 100, .21), (3.65, 136, .21)):
             tone(t, hz, .17, amp, sweep=-3*hz, grit=.78)
+    elif cutscene.kind == "last-stand":
+        # Uneven approaching feet and two low pulses build to the original
+        # in-match shockwave cue, which only plays once after the cut.
+        for t, hz in ((.22,150),(.47,177),(.71,133),(.85,187),(1.08,146),
+                      (1.19,193),(1.42,139),(1.65,157),(1.79,139)):
+            tone(t,hz,.15,.14,sweep=-2.4*hz,grit=.52)
+        tone(1.46,51,.64,.23,sweep=-20,grit=.21)
+        tone(2.34,45,.72,.32,sweep=-12,grit=.28)
+        tone(2.65,74,1.16,.21,sweep=37,grit=.32)
+        tone(2.89,217,.91,.13,sweep=74,grit=.15)
+        tone(3.24,347,.57,.12,sweep=128,grit=.20)
     else:
         # Soft footfalls and air, a stone tick, then an unreal mineral resonance.
         tone(0, 48, 1.7, .12, sweep=-7, grit=.18)

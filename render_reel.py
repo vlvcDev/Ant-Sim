@@ -36,7 +36,7 @@ from reel_war_map import FORTRESS_LAYOUTS
 from collections import Counter
 from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_pool_sizes
 from reel_motion import FacingHistory, capture_positions, facing_actors, midpoint_positions
-from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, choose_cutscene,
+from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, StandBeat, choose_cutscene,
                            first_playback_frames, insert_soundtrack)
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
@@ -114,7 +114,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                      shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None, hero_cutscene_events=None,
-                     cave_cutscene_events=None, flood_cutscene_events=None, exact_finish=False):
+                     cave_cutscene_events=None, flood_cutscene_events=None, stand_cutscene_events=None, exact_finish=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
@@ -137,6 +137,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                 pool_sites.append(site)
 
     pools_placed = False
+    stands_seen = 0
     while not trial.finished:
         if hybrid and trial.tick >= 150 * FPS:
             raise ValueError("Ore Siege did not finish in 150 simulation seconds; try another seed.")
@@ -146,6 +147,13 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
             if tick == trial.tick:
                 # Siege ownership can change by the end of preplay.
                 hero_cutscene_events.append((tick, owner, trial.forts[fort].siege.owner))
+        if stand_cutscene_events is not None and hybrid:
+            for tick, defender, site, count in trial.last_stands[stands_seen:]:
+                fort = trial.forts[site]
+                attacker = fort.siege.owner  # Snapshot before the besieger changes.
+                if attacker is not None:
+                    stand_cutscene_events.append(StandBeat(tick,defender,attacker,count,fort.home,fort.center))
+            stands_seen = len(trial.last_stands)
         if traffic is not None and trial.tick <= traffic_end and trial.tick % 4 == 0:
             traffic.update((int(ant.x),int(ant.y)) for ant in trial.ants)
         if flash_flood and needs_pool_sites and trial.tick == traffic_end:
@@ -209,7 +217,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
-           flood_cutscene=False):
+           flood_cutscene=False, stand_cutscene=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -227,6 +235,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--hero-cutscene requires Ore Siege, --hero-event, and cutaways enabled.")
     if cave_in_cutscene and not (hybrid and cave_in_event and event_cutscene):
         raise ValueError("--cave-in-cutscene requires Ore Siege, --cave-in-event, and cutaways enabled.")
+    if stand_cutscene and not (hybrid and last_stand and event_cutscene):
+        raise ValueError("--last-stand-cutscene requires Ore Siege, Last Stand, and cutaways enabled.")
     if event_cutscene and not hybrid:
         raise ValueError("--event-cutscene only applies to Ore Siege.")
     if trapped_nest and not hybrid:
@@ -310,6 +320,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     hero_cutscene_events = [] if hero_cutscene else None
     cave_cutscene_events = [] if cave_in_cutscene else None
     flood_cutscene_events = [] if flood_cutscene else None
+    stand_cutscene_events = [] if stand_cutscene else None
     retime = None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
@@ -326,7 +337,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  cutscene_events=cutscene_events,
                                  hero_cutscene_events=hero_cutscene_events,
                                  cave_cutscene_events=cave_cutscene_events,
-                                 flood_cutscene_events=flood_cutscene_events, exact_finish=hybrid)
+                                 flood_cutscene_events=flood_cutscene_events,
+                                 stand_cutscene_events=stand_cutscene_events, exact_finish=hybrid)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -347,6 +359,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         hero_arrival=next(iter(hero_cutscene_events or ()), None),
         collapse=next(iter(cave_cutscene_events or ()), None),
         flood=next(iter(flood_cutscene_events or ()), None),
+        stands=stand_cutscene_events or (),
     ) if event_cutscene else None
     pg.init()
     pg.display.set_mode((1, 1))
@@ -370,7 +383,15 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
-            if cutscene.kind == "hero-rises":
+            if cutscene.kind == "last-stand":
+                from reel_stand_cutaway import LastStandCutaway
+                stand = next(s for s in stand_cutscene_events if s.defender == cutscene.home_team
+                             and (s.tick if retime is None else retime.get(s.tick)) ==
+                             cutscene.frame-INTRO*FPS+1)
+                cutaway = LastStandCutaway(cave, race.teams[stand.defender].color,
+                                           race.teams[stand.attacker].color,
+                                           defenders=stand.defenders, main_fort=stand.main_fort)
+            elif cutscene.kind == "hero-rises":
                 from reel_hero_entrance import HeroEntrance
                 cutaway = HeroEntrance(cave, race.teams[cutscene.home_team].color,
                                        race.teams[cutscene.team].color)
@@ -416,6 +437,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 "hero-rises": ("The Last Guard", "Hero reveal"),
                                 "cave-in": ("The Ceiling Gives", "Cave-in impact"),
                                 "flash-flood": ("The Spillway", "Flood breakthrough"),
+                                "last-stand": ("Hold the Line", "Last Stand shockwave"),
                                 "trapped-nest": ("Trapped Nest cutaway", "impact"),
                             }[cutscene.kind]
                             print(f"{label} at {frame/FPS:.2f}s; {beat_name} at {(frame+CUTSCENE_FRAMES)/FPS:.2f}s.")
@@ -608,6 +630,8 @@ def main():
                         help="Ore Siege preview: give the one cutaway slot to a selected flood")
     parser.add_argument("--cave-in-cutscene", action="store_true",
                         help="Ore Siege preview: give the one cutaway slot to a selected cave-in")
+    parser.add_argument("--last-stand-cutscene", action="store_true",
+                        help="Ore Siege preview: give the one cutaway slot to a selected Last Stand")
     parser.add_argument("--hero-cutscene", action="store_true",
                         help="Ore Siege preview: give the one cutaway slot to a selected Hero arrival close-up")
     parser.add_argument("--invader", choices=INVADER_KINDS,
@@ -630,7 +654,7 @@ def main():
                         carved_forts=options.carved_forts, invader_kind=options.invader,
                         trapped_nest=options.trapped_nest, event_cutscene=options.event_cutscene,
                         hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene,
-                        flood_cutscene=options.flood_cutscene)
+                        flood_cutscene=options.flood_cutscene, stand_cutscene=options.last_stand_cutscene)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
