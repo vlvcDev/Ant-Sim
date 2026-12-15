@@ -154,11 +154,17 @@ def hero_recoil(age):
     return 4.0*(1-age/9)**2
 
 
-def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, motion=None):
+def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, motion=None, action=None):
     if motion is not None:
         angle, moving = motion
         art_tick = tick if pose_tick is None else pose_tick
-        recoil = hero_recoil(max(0,art_tick-strike)) if strike is not None else 0.
+        if action:
+            # Keep the body anchored, move the head and forelegs independently.
+            tile = layered_sprite(ant.colony["color"], "hero", direction_frame(angle),
+                                  -1, action=round(action*8)/8)
+            surface.blit(tile, (x-LAYER_RADIUS, y-LAYER_RADIUS))
+            return
+        recoil = hero_recoil(max(0,art_tick-strike)) if strike is not None and action is None else 0.
         paint_layered(surface, x-round(cos(angle)*recoil), y-round(sin(angle)*recoil),
                       ant.colony["color"], "hero", angle, art_tick,
                       moving=moving and not recoil, offset=ant.ready & 3)
@@ -191,7 +197,7 @@ def paint_layered(surface, x, y, color, role, angle, tick, *, moving=True, offse
 
 
 @lru_cache(maxsize=3072)
-def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0.):
+def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0., action=0.):
     """Pixel rig: yaw the feet and shell, then project height above the floor."""
     from math import tau
 
@@ -236,9 +242,11 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
             sign = 1 if (i+(side>0))%2 else -1
             swing = 0. if stride < 0 else sin(phase)*sign*1.65
             lift = 0. if stride < 0 else max(0.,cos(phase)*sign)*1.25
+            reach = action*2.15 if i == 2 else 0.
+            brace = max(0., -action)*1.05 if i == 2 else 0.
             legs.append(((root,side*1.0,2.25),
-                         (root*1.52+swing*.40,side*3.5,2.+lift*.5),
-                         (root*2.13+swing,side*(5.0 if i==1 else 4.45),lift)))
+                         (root*1.52+swing*.40+reach*.55,side*(3.5+brace*.5),2.+lift*.5),
+                         (root*2.13+swing+reach,side*((5.0 if i==1 else 4.45)+brace),lift)))
     legs.sort(key=lambda path: proj(*path[-1])[1])
     for path in legs[:3]:
         limb(path, foot_ink)
@@ -246,12 +254,16 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
         limb(path, blend(foot_ink,pale,.32))
     limb(((-6.2,0.,1.1),(-2.2,0.,1.6),(4.6,0.,1.6)), dark, 3)
 
+    def head_limb(points, tint):
+        limb(tuple((u+action*2.2, v, z-action*.65) for u,v,z in points), tint)
+
+    feelers += action*1.2
     for side in (-1,1):
-        limb(((6.,side*1.25,2.6),(8.25,side*3.+feelers*.40,2.7),
+        head_limb(((6.,side*1.25,2.6),(8.25,side*3.+feelers*.40,2.7),
               (10.5-side*feelers*.16,side*3.9+feelers,2.2)),
              HERO_GOLD if hero else pale)
         if role != "worker":
-            limb(((6.1,side*.95,1.8),(7.8,side*1.8,1.5),(8.9,side*.76,1.4)), pale)
+            head_limb(((6.1,side*.95,1.8),(7.8,side*1.8,1.5),(8.9,side*.76,1.4)), pale)
 
     abdomen = (((-10.4,0.),(-8.6,-2.9),(-5.5,-3.1),(-3.1,-1.2),(-3.1,1.2),
                 (-5.5,3.1),(-8.6,2.9)))
@@ -259,9 +271,10 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     wide = 2.9 if role != "worker" else 2.4
     head = ((2.7,0.),(4.25,-wide),(6.5,-wide),(7.65,-1.),
             (7.65,1.),(6.5,wide),(4.25,wide))
+    head = tuple((u+action*2.2,v) for u,v in head)
     for profile,z,tint,center in sorted((
             (abdomen,3.5,coat,-6.4), (thorax,3.5,HERO_GOLD if hero else coat,0.),
-            (head,3.15,pale if role != "worker" else coat,5.4)),
+            (head,3.15-action*.65,pale if role != "worker" else coat,5.4+action*2.2)),
             key=lambda part: proj(part[3],0.)[1]):
         shell(profile,z,tint)
     return tile

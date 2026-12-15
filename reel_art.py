@@ -9,6 +9,7 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
+from reel_hero_pose import hero_action
 from reel_ant_sprites import draw_hero_ant, draw_segmented_ant, paint_layered
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
@@ -430,8 +431,10 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
+                 foreground_parallax=False, hero_strike_ticks=None):
         self.palette = palette
+        self.hero_strike_ticks = hero_strike_ticks
         self.truce_presentation = truce_presentation
         self.flood_painter = FloodPainter()
         self.defeat_history = DefeatHistory()
@@ -471,6 +474,10 @@ class Art:
             for x, y in feature.narrow - feature.broad:
                 self.terrain.fill((206, 206, 206), (x*CELL, y*CELL, CELL, CELL),
                                   special_flags=pg.BLEND_RGB_MULT)
+        self.foreground = None
+        if foreground_parallax:
+            from reel_foreground import ForegroundRock
+            self.foreground = ForegroundRock(FIELD.size, CELL)
         self.trail_grid = pg.Surface((WIDTH, HEIGHT)).convert()
         self.trail_pixels = pg.Surface(FIELD.size).convert()
 
@@ -840,7 +847,10 @@ class Art:
             if segmented:
                 impacts = getattr(race, "hero_impacts", ())
                 strike = impacts[-1][0] if impacts else None
+                action = (None if self.hero_strike_ticks is None
+                          else hero_action(art_tick, self.hero_strike_ticks))
                 draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike,
+                              action=action,
                               motion=facings.get(id(hero), (hero.angle, False)))
             else:
                 for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
@@ -886,3 +896,6 @@ class Art:
         if view is not None:
             enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)
             s.blit(enlarged, FIELD)
+            if self.foreground is not None and ore_follow is not None:
+                self.foreground.draw(s, FIELD, self.terrain, race.cave,
+                                     ore_follow, view, art_tick, subject)
