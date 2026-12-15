@@ -41,8 +41,11 @@ def _rock_lips(cave, homes):
     return targets
 
 
-def choose_shafts(cave, seed, homes=()):
+def choose_shafts(cave, seed, homes=(), *, count=None):
     """Find a small number of distinct rock lips with room to cast light."""
+    if count == 0:
+        return ()
+    requested = count
     rng = Random(f"ant-arena/light-shafts/v1/{seed}")
     height, width = len(cave), len(cave[0])
     targets = _rock_lips(cave,homes)
@@ -50,6 +53,7 @@ def choose_shafts(cave, seed, homes=()):
     targets.sort(key=lambda point: not 4. <= point[2] <= 13.)
     chosen = []
     count = rng.choice((1,2,2,3))
+    count = requested if requested is not None else count
     for x,y,_ in targets:
         if any((x+.5-s.x)**2+(y-s.y)**2 < 14**2 for s in chosen):
             continue
@@ -108,7 +112,7 @@ class _Cast:
             # Contact light spreads across the floor independently of its core.
             across = world_x-center
             air_width = shaft.mouth+.27*np.maximum(0.,depth)
-            entry = _ease(depth/4.3)
+            entry = _ease(depth/min(4.3,shaft.reach*.26))
             air = _ease((1.-np.abs(across)/air_width)/.65)
             filament = _ease((.25-np.abs(across/air_width+.17))/.20)
             air_fade = _ease((.58-along)/.27)
@@ -337,6 +341,41 @@ def choose_ceiling_skylight(cave, seed, homes=()):
     return None
 
 
+def skylight_count(seed):
+    """Ordinary Ore Siege renders pick an even three-way cosmetic rotation."""
+    return Random(f"ore-siege/skylight-count/v1/{seed}").randrange(3)
+
+
+def choose_compact_skylights(cave, seed, homes, count):
+    """Find small detached pockets, separated so separate shafts read clearly."""
+    rng = Random(f"ore-siege/compact-skylights/v1/{seed}")
+    w,h = len(cave[0]),len(cave)
+    anchors = [(x,y) for y in range(6,h-8) for x in range(3,w-3)
+               if not any(cave[y+dy][x+dx] for dx,dy in
+                          ((0,0),(-1,0),(1,0),(0,-1),(0,1),(-1,-1),(1,-1),(-1,1),(1,1)))]
+    rng.shuffle(anchors)
+    anchors.sort(key=lambda p: not (6 <= min((hypot(p[0]+.5-a,p[1]+.5-b)
+                                              for a,b in homes),default=12) <= 22))
+    picked = []
+    for x,y in anchors:
+        if any(hypot(x+.5-beam.x,y+.5-beam.y) < 19. for beam in picked):
+            continue
+        slope = rng.choice((-1,1))*tan(radians(rng.uniform(6,31)))
+        reach = rng.uniform(10.,16.)
+        mouth,spill = rng.uniform(.9,1.5),rng.uniform(4.5,6.5)
+        for tilt in (slope,-slope,0.):
+            shaft = Shaft(x+.5,y+.5,tilt,reach,mouth,spill,.86)
+            raster = _Cast(shaft,cave,2,(178,178,178),sky=True,ceiling=True,
+                           intensity=CEILING_INTENSITY)
+            area = raster.floor_area(cave,SKYLIGHT_SPILL)
+            if area >= 26:
+                picked.append(shaft)
+                break
+        if len(picked)==count:
+            break
+    return tuple(picked)
+
+
 class _WallBounce(_Cast):
     """One diffuse reflected patch, using the same rock and fog mask as a shaft."""
 
@@ -425,7 +464,7 @@ def _choose_wall_bounce(shaft, cast, cave, tint):
 class _SkylightDust:
     """Sparse world-space dust. Its visibility comes from the actual light mask."""
 
-    def __init__(self, cast, cave, seed):
+    def __init__(self, cast, cave, seed, *, limit=42):
         cast._update_floor(cave)
         self.cell = cast.cell
         rng = Random(f"ore-siege/skylight-dust/{seed}")
@@ -442,7 +481,7 @@ class _SkylightDust:
             anchors.append((x,y))
             self.motes.append((a,b,rng.uniform(0,tau),rng.uniform(.72,1.55),
                                rng.uniform(.105,.235),rng.random(),rng.random() < .32))
-            if len(self.motes) >= 42:
+            if len(self.motes) >= limit:
                 break
 
     def draw(self, destination, cast, tick):
@@ -472,24 +511,42 @@ class _SkylightDust:
 
 
 class LightShafts:
-    def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False, ceiling=False):
-        shaft = (choose_ceiling_skylight(cave,seed,homes) if ceiling else
-                 choose_skylight(cave,seed,tint,homes) if skylight else None)
-        self.ceiling = ceiling and shaft is not None
-        self.skylight = shaft is not None
-        self.shafts = ((shaft,) if self.skylight else
-                       choose_broad_shafts(cave,seed,tint,homes) if broad or skylight or ceiling else
-                       choose_shafts(cave,seed,homes))
+    def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False,
+                 ceiling=False, count=None):
+        if count not in (None,0,1,2):
+            raise ValueError("Choose zero, one, or two ceiling shafts.")
+        chamber = (choose_ceiling_skylight(cave,seed,homes)
+                   if count==1 or (count is None and ceiling) else
+                   choose_skylight(cave,seed,tint,homes)
+                   if count is None and skylight else None)
+        compact = (choose_compact_skylights(cave,seed,homes,count)
+                   if count==2 or (count==1 and chamber is None) else ())
+        self.ceiling = bool(compact or (chamber is not None and (ceiling or count==1)))
+        self.skylight = chamber is not None or bool(compact)
+        if self.skylight:
+            self.shafts = (chamber,) if chamber is not None else compact
+        elif count is not None:
+            # On exceptionally cramped maps use only a safe rock lip rather
+            # than projecting light through walls just to meet the target count.
+            self.shafts = (choose_shafts(cave,seed,homes,count=count) if count else ())
+        else:
+            self.shafts = (choose_broad_shafts(cave,seed,tint,homes) if broad or skylight or ceiling else
+                           choose_shafts(cave,seed,homes))
         self.casts = tuple(_Cast(item,cave,cell,tint,sky=self.skylight,ceiling=self.ceiling,
                                  intensity=CEILING_INTENSITY if self.ceiling else 1.)
                            for item in self.shafts)
-        self.bounce = _choose_wall_bounce(shaft,self.casts[0],cave,tint) if self.ceiling else None
-        self.dust = _SkylightDust(self.casts[0],cave,seed) if self.skylight else None
+        self.bounce = (_choose_wall_bounce(chamber,self.casts[0],cave,tint)
+                       if self.ceiling and chamber is not None else None)
+        self._dust_layers = (tuple(_SkylightDust(cast,cave,seed if not i else f"{seed}/{i}",
+                                                limit=8 if compact else 42)
+                                   for i,cast in enumerate(self.casts)) if self.skylight else ())
+        self.dust = self._dust_layers[0] if self._dust_layers else None
 
     def draw(self, destination, cave, visible=None, *, fog=None, tick=None):
         for cast in self.casts:
             cast.draw(destination,cave,visible,fog=fog)
         if self.bounce is not None:
             self.bounce.draw(destination,cave,visible,fog=fog)
-        if self.dust is not None and tick is not None:
-            self.dust.draw(destination,self.casts[0],tick)
+        if tick is not None:
+            for dust,cast in zip(self._dust_layers,self.casts):
+                dust.draw(destination,cast,tick)

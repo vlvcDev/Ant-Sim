@@ -84,3 +84,12 @@ vertical. A blocked roll can mirror, flatten or shorten to fit the chamber;
 cave colors never reroll the shape. This does not create a
 second shaft or propagate through walls. The reference is the vertical skylight over
 a dark chamber in [Elena Bobrova's photo of Grubug Cave](https://www.nationalgeographic.com/photo-of-the-day/photo/light-of-heaven-jomblang-cave).
+
+
+Ore Siege now defaults to a seeded rotation with three equally likely rolls:
+no shafts, one ceiling shaft, or two smaller ceiling shafts. A small pair
+uses separate openings and 10–16-tile reaches; tight caves can use a compact
+single where a full shaft does not fit. The roll does not touch gameplay or
+change when the palette does. Use `--no-light-shafts` for a clean comparison,
+`--ceiling-skylight` to force one shaft, or `--two-small-shafts`
+to preview the pair. These overrides replace the rotation.

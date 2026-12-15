@@ -253,6 +253,41 @@ class LightShaftTests(unittest.TestCase):
         self.assertLess(min(angles),-25)
         self.assertGreater(max(angles),10)
 
+    def test_seeded_rotation_and_shot_geometry(self):
+        from collections import Counter
+        from math import hypot
+        from reel_light_shafts import skylight_count
+        from reel_art import CELL
+        rolls = Counter(skylight_count(seed) for seed in range(1200))
+        self.assertEqual(set(rolls),{0,1,2})
+        self.assertTrue(all(340 <= n <= 460 for n in rolls.values()))
+        for seed,layout in ((47,"grand-caverns"),(17,"anthill"),(1952,"classic"),
+                            (79,"broken-ring"),(311,"cavern-chain"),(14,"fault-lines")):
+            with self.subTest(layout=layout):
+                race = OreSiege(seed,cave_layout=layout)
+                self.assertIsNone(Art(race,seed,shaft_count=0).light_shafts)
+                lone = Art(race,seed,shaft_count=1).light_shafts
+                pair = Art(race,seed,shaft_count=2).light_shafts
+                self.assertEqual(len(lone.shafts),1)
+                self.assertEqual(len(pair.shafts),2)
+                self.assertTrue(pair.ceiling)
+                self.assertEqual(len(pair._dust_layers),2)
+                a,b = pair.shafts
+                self.assertGreaterEqual(hypot(a.x-b.x,a.y-b.y),19)
+                for shaft in pair.shafts:
+                    self.assertTrue(10 <= shaft.reach <= 16)
+                    self.assertLess(shaft.spill,7.)
+                if layout=="grand-caverns":
+                    self.assertGreaterEqual(lone.shafts[0].reach,30)
+                canvas = pg.Surface(FIELD.size)
+                pair.draw(canvas,race.cave,lambda x,y:False,tick=1200)
+                self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
+                pair.draw(canvas,race.cave,tick=1200)
+                pixels = pg.surfarray.array3d(canvas)
+                for shaft in pair.shafts:
+                    x,y=int(shaft.x*CELL),int((shaft.y+4)*CELL)
+                    self.assertGreater(pixels[x-20:x+20,y-20:y+20,:].max(),12)
+
     def test_ceiling_requires_an_open_chamber(self):
         race = OreSiege(17,cave_layout="anthill")
         light = Art(race,17,ceiling_skylight=True).light_shafts

@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from render_reel import render
+from reel_light_shafts import skylight_count
 
 
 class LightingDefaultTests(unittest.TestCase):
@@ -37,6 +38,8 @@ class LightingDefaultTests(unittest.TestCase):
             ("ore-siege", {"large_light_shafts": True}, (True, True)),
             ("ore-siege", {"cave_skylight": True}, (True, True)),
             ("ore-siege", {"ceiling_skylight": True}, (True, True)),
+            ("ore-siege", {"two_small_shafts": True}, (True, True)),
+            ("ore-siege", {"no_light_shafts": True}, (True, True)),
             ("war", {}, (False, False)),
             ("ore", {}, (False, False)),
         ):
@@ -55,6 +58,14 @@ class LightingDefaultTests(unittest.TestCase):
 
                     self.assertIs(art.call_args.kwargs["ceiling_skylight"],
                                   options.get("ceiling_skylight",False))
+
+                    count = (2 if options.get("two_small_shafts") else
+                             1 if options.get("ceiling_skylight") else
+                             0 if options.get("no_light_shafts") else
+                             skylight_count(913) if mode=="ore-siege" and not any(
+                                 options.get(flag) for flag in ("light_shafts","large_light_shafts",
+                                                                "cave_skylight","ceiling_skylight")) else None)
+                    self.assertEqual(art.call_args.kwargs["shaft_count"],count)
 
     def test_only_one_shaft_profile_can_be_selected(self):
         with self.assertRaisesRegex(ValueError, "only one"):
