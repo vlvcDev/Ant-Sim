@@ -54,6 +54,13 @@ class CutsceneTests(unittest.TestCase):
             self.assertEqual(right[4][2], 0)
         self.assertTrue(all(x[6] <= STANCE for x in entrance_legs(1.5)))
 
+    def test_hero_mandibles_flare_once_then_close_before_reveal(self):
+        from reel_hero_entrance import mandible_flare
+        self.assertEqual(mandible_flare(3.2), 0)
+        self.assertGreater(mandible_flare(3.45), .9)
+        self.assertEqual(mandible_flare(3.6), 0)
+        self.assertEqual(mandible_flare(4), 0)
+
     def test_original_audio_on_either_side_of_the_insert_is_exact(self):
         with TemporaryDirectory() as work:
             path = Path(work) / "audio.wav"

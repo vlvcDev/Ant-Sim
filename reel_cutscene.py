@@ -71,13 +71,16 @@ def insert_soundtrack(path, cutscene):
         mix[i:i+n] += amp * env * (np.sin(phase) + grit*np.sin(2.9*phase))
 
     if cutscene.kind == "hero-rises":
-        # Retreat, a short silence, then two dull steps rather than a heroic flourish.
+        # Retreat, a short silence, then dull steps rather than a heroic flourish.
         for t in (.17, .37, .55, .76, .94):
             tone(t, 177, .135, .076, sweep=-690, grit=.46)
         tone(1.51, 44, 2.09, .12, sweep=5, grit=.22)
         for t, hz in ((2.17, 93), (2.95, 84), (3.72, 79)):
             tone(t, hz, .40, .27, sweep=-113, grit=.61)
             tone(t+.018, 354, .145, .10, sweep=-996, grit=.63)
+        # One dry chitin snap, clear of the in-match spawn chime.
+        tone(3.57, 930, .092, .14, sweep=-4800, grit=.73)
+        tone(3.58, 238, .10, .085, sweep=-1030, grit=.31)
     else:
         # Soft footfalls and air, a stone tick, then an unreal mineral resonance.
         tone(0, 48, 1.7, .12, sweep=-7, grit=.18)

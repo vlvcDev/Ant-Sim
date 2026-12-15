@@ -466,8 +466,8 @@ python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
 
 Add `--hero-cutscene` with `--hero-event` to preview a four-second cutaway
 before a Hero arrival that gets a close-up. Retreating defenders clear the
-doorway; the armored Hero walks into view in three-quarter silhouette, but the full reveal and chime
-stay on the real spawn frame. This uses the same single-cutaway limit as the
+doorway. The armored Hero faces the camera and snaps his mandibles.
+The full reveal and chime stay on the real spawn frame. This uses the same single-cutaway limit as the
 default Trapped Nest scene, and never changes either event's gameplay.
 
 ```sh

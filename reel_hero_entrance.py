@@ -40,6 +40,11 @@ def entrance_legs(cycle):
                    (foot_u, side*toe_v, lift), planted, phase)
 
 
+def mandible_flare(t):
+    """Brief open, quick shut, then hold; no constant chomping."""
+    return smoothstep(clamped((t-3.26)/.20)) * (1.-smoothstep(clamped((t-3.47)/.10)))
+
+
 class HeroEntrance:
     def __init__(self, palette, coat):
         self.coat = coat
@@ -164,17 +169,17 @@ class HeroEntrance:
         cycle=1.5*clamped((t-1.40)/2.32)
         travel = cycle*STRIDE
         scale = 2.40
-        # The three-quarter turn puts the rear plates in clear view, not directly
-        # behind the head. All limbs use the same projection and ground plane.
-        bearing = 2.18
+        # Head-on, with enough downward pitch to keep the three body plates
+        # in view. Keep the same lenses, geometry and planted-foot gait.
+        bearing = pi/2
         c,q = cos(bearing),sin(bearing)
         settle = smoothstep(clamped((t-3.63)/.27))
         bob = .48*sin(cycle*4*pi)*(1.-settle)
 
         def project(u,v,h=0.):
             u += travel
-            return (round(153+(c*u-q*v)*scale),
-                    round(278+((q*u+c*v)*.73-h)*scale))
+            return (round(135+(c*u-q*v)*scale),
+                    round(274+((q*u+c*v)*.82-h)*scale))
 
         sx, sy = project(-4., 0.)
         shadow=pg.Surface((W,H),pg.SRCALPHA)
@@ -225,6 +230,7 @@ class HeroEntrance:
         hull(((-9,0),(-6,-6.2),(4,-7.1),(11,-4.),(11,4.),(4,7.1),(-6,6.2)),
              7.,20.,mix(IRON,BRONZE,.40),mix(COLD,RIM,.39))
 
+        flare=mandible_flare(t)
         for side in (-1,1):
             sway=sin(t*2.7+side)*1.15
             coords=[project(20.,side*3.8,15.),project(27.,side*7.2,17.6),
@@ -232,17 +238,22 @@ class HeroEntrance:
             pg.draw.lines(s,BLACK,False,coords,5)
             pg.draw.lines(s,mix(COLD,IRON,.25),False,coords,2)
             jaw=[project(u,side*v,h) for u,v,h in
-                 ((22,3.2,12),(26,6.8,10),(31,4.5,6),(28,2.7,6),(26,4.2,9))]
+                 ((22,3.2,12),(26,6.8+1.3*flare,10),(31,4.5+2.8*flare,6),
+                  (28,2.7+2.4*flare,6),(26,4.2+.7*flare,9))]
             poly(s,BLACK,jaw)
             pg.draw.lines(s,mix(BRONZE,RIM,.25),False,jaw[1:4],2)
 
         hull(((9,0),(13,-6.7),(22,-7.3),(26,-4.2),(26,4.2),(22,7.3),(13,6.7)),
              7.,15.6,mix(IRON,self.coat,.18),mix(COLD,IRON,.40))
         for side in (-1,1):
-            eye=project(22.,side*5.7,15.1)
-            pg.draw.rect(s,BLACK,(eye[0]-2,eye[1]-1,5,4))
-            if t>3.30:
-                s.fill(mix(IRON,RIM,.62),(eye[0],eye[1],2,1))
+            # Outer edge sits higher than the inner edge; slit, not glowing dots.
+            outside=project(23.8,side*5.6,14.9)
+            inside=project(25.4,side*2.0,14.1)
+            poly(s,BLACK,((outside[0],outside[1]-1),(inside[0],inside[1]-1),
+                          (inside[0],inside[1]+3),(outside[0],outside[1]+2)))
+            awake=smoothstep(clamped((t-2.47)/.30))
+            if awake:
+                pg.draw.line(s,mix(BLACK,(226,138,56),awake*.88),outside,inside,2)
 
         for n,(x,y,theta) in enumerate(((48,397,-1.04),(222,415,-2.11))):
             creep=smoothstep(clamped((t-2.12-n*.20)/.43))
