@@ -40,14 +40,15 @@ def first_playback_frames(playback):
 
 
 def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None,
-                    flood=None, stands=()):
-    """One slot for a selected preview, falling back to Trapped Nest."""
+                    flood=None, stands=(), preferred=None):
+    """One slot, chosen from real events with selected camera close-ups."""
     def schedule(kind, tick, team, home_team):
         frame = tick if retime is None else retime.get(tick)
         if frame is None or frame < 2:
             return None
         return Cutscene(kind, INTRO * FPS + frame - 1, team, home_team)
 
+    eligible = []
     if flood is not None and flood.burst_at is not None and any(
             shot.kind == "flash-flood" and shot.payoff == flood.burst_at for shot in closeups):
         teams = Counter(team for team, _ in flood.crossed.values()).most_common(2)
@@ -55,7 +56,7 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
         second = teams[1][0] if len(teams) > 1 else first
         wave = schedule("flash-flood", flood.burst_at, first, second)
         if wave is not None:
-            return wave
+            eligible.append(wave)
 
     if collapse is not None and collapse.fell_at is not None and any(
             shot.kind == "cave-in" and shot.payoff == collapse.fell_at for shot in closeups):
@@ -64,14 +65,14 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
         second = teams[1][0] if len(teams) > 1 else first
         cave = schedule("cave-in", collapse.fell_at, first, second)
         if cave is not None:
-            return cave
+            eligible.append(cave)
 
     if hero_arrival is not None:
         tick, owner, attacker = hero_arrival
         if any(shot.kind == "hero-rises" and shot.beat == tick for shot in closeups):
             hero = schedule("hero-rises", tick, attacker, owner)
             if hero is not None:
-                return hero
+                eligible.append(hero)
 
     for stand in stands:
         if any(s.kind == "last-stand" and s.center == stand.center
@@ -79,15 +80,42 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
                for s in closeups):
             cut = schedule("last-stand", stand.tick, stand.attacker, stand.defender)
             if cut is not None:
-                return cut
+                eligible.append(cut)
 
     shot = next((s for s in closeups if s.kind == "trapped-nest"), None)
-    if shot is None:
-        return None
-    event = next((t for t in traps if t.tick == shot.payoff), None)
-    return None if event is None else schedule(
-        "trapped-nest", event.tick, event.attacker, event.defender
-    )
+    if shot is not None:
+        event = next((t for t in traps if t.tick == shot.payoff), None)
+        if event is not None:
+            trapped = schedule("trapped-nest", event.tick, event.attacker, event.defender)
+            if trapped is not None:
+                eligible.append(trapped)
+    return next((cut for cut in eligible if cut.kind == preferred),
+                eligible[0] if eligible else None)
+
+
+class CutawayEvents:
+    """Share the same source events and cutaway selection with the seed scout."""
+
+    def __init__(self,enabled=True):
+        self.traps = [] if enabled else None
+        self.heroes = [] if enabled else None
+        self.caves = [] if enabled else None
+        self.floods = [] if enabled else None
+        self.stands = [] if enabled else None
+
+    def preplay(self):
+        return dict(cutscene_events=self.traps, hero_cutscene_events=self.heroes,
+                    cave_cutscene_events=self.caves, flood_cutscene_events=self.floods,
+                    stand_cutscene_events=self.stands)
+
+    def select(self, closeups, retime, *, preferred=None):
+        if self.traps is None:
+            return None
+        return choose_cutscene(self.traps,closeups,retime,
+                               hero_arrival=next(iter(self.heroes),None),
+                               collapse=next(iter(self.caves),None),
+                               flood=next(iter(self.floods),None),
+                               stands=self.stands,preferred=preferred)
 
 
 def insert_soundtrack(path, cutscene):

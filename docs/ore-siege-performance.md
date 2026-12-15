@@ -51,7 +51,7 @@ OPENBLAS_NUM_THREADS=1 ANT_SIM_ACCEL=1 taskset -c 1 python benchmark_ore_siege.p
   --seeds 1820 --repeat 3 --check-state
 # Use the same flags in both checkouts, setting ANT_SIM_ACCEL=1 only after.
 python render_reel.py --mode ore-siege --seed 1952 --theme glacier \
-  --hero-event --cave-in-event --carved-forts --output check.mp4
+  --hero-event --cave-in-event --output check.mp4
 ```
 
 ## Bound, not a global floor

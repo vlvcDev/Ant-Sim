@@ -240,12 +240,17 @@ If multiple captures eliminate the same colony on one tick, a home-fort
 capture takes priority, then the lowest site index breaks ties. Conversion
 does not revive dead ants or create new warriors.
 
-Add `--hero-event` to try an experimental comeback. After 15 seconds, the
+Ore Siege reels enable the Hero by default. Use `--no-hero-event` to disable it. After 15 seconds, the
 first eligible colony whose last site is under siege by at least ten enemy
 warriors and whose army is at most half the attacker's gets one Hero. The
 Hero has 24 HP, can strike up to three nearby enemies for four damage
 each, and lasts up to 18 seconds. It can be killed before then or disappear
-when its colony falls. No other free warriors are added.
+when its colony falls.
+
+Last Stand also musters ten 16-HP guards at the defended fort. The regular
+Last Stand damage boost still ends after eight seconds, but surviving guards
+keep their current health and stay at the fort. If their colony holds another
+site when this fort is captured, surviving guards resume ordinary orders.
 The arrival has a gold burst and landed knockouts flash at the impact point.
 A Hero that expires or falls leaves a separate particle burst at its final
 position. The compact Ore Siege scoreboard shows warriors and forts, with
@@ -268,7 +273,7 @@ or a close-up, the replay gives its banner, fort pulse, and chime one later
 beat together. The alliance itself still starts on the original tick, and
 a truce that ends before there is room to show it is not announced late.
 
-Add `--cave-in-event` to try a cave-in in Ore Siege. From 16 seconds in,
+Ore Siege reels enable cave-ins by default. Use `--no-cave-in-event` to disable them. From 16 seconds in,
 a narrow tunnel with at least six ants in the collapse zone can crack.
 After two-thirds of a second, falling rock crushes any ants still inside
 and permanently blocks the shortcut. A selected close-up starts before the warning and holds through impact; falling rubble and
@@ -298,16 +303,10 @@ Use `--cave-depth` to preview hard-edged wall shadows and narrow rock
 highlights. Ant contact shadows show only in close-ups. This is visual only
 and off by default.
 
-Use `--fort-handoff` to preview a single color sweep while an owned fort or
-camp is being captured. The attacker's color fills the ring with the actual
-siege progress. On capture, the completed ring briefly brightens the fort;
-there is no second sweep or ripple. First-time neutral claims keep their
-usual look. This is visual only and off by default.
-
-Use `--carved-forts` to preview stepped stone strongholds and smaller
-low-wall camps, centered on their capture zones. Inlaid stone bands fill with
-the attacking colony's color alongside the siege meter. This includes the
-owned-site handoff preview, leaves gameplay unchanged, and is off by default.
+Ore Siege always uses centered, carved forts and smaller stone camps. As
+a site is captured, the attacker's color takes over the inlaid bands and
+capture ring; the ring briefly brightens at the moment of capture. Ant War
+keeps its separate fort artwork.
 
 Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
 that bounce off the tunnel walls and settle beneath the ants. This is
@@ -391,7 +390,7 @@ To review one event without other headline event rolls, use:
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12121765 --theme moss \
-  --carved-forts --no-flash-flood --no-truce --invader fire --output fire-preview.mp4
+  --no-flash-flood --no-truce --invader fire --output fire-preview.mp4
 ```
 
 Change the species and output filename for the other two previews.
@@ -418,7 +417,7 @@ after installing:
 ```bash
 python -m pip install setuptools Cython
 CC=gcc python build_siege_bridge.py build_ext --inplace
-python render_reel.py --mode ore-siege --seed 1820 --hero-event --cave-in-event --carved-forts
+python render_reel.py --mode ore-siege --seed 1820 --hero-event --cave-in-event
 ```
 
 Use `ANT_SIM_ACCEL=0` to force the reference engine for debugging or
@@ -445,33 +444,24 @@ uses a separate seeded stream. Use `--no-trapped-nest` to disable it.
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
-  --no-truce --no-flash-flood --carved-forts --output trapped-nest.mp4
+  --no-truce --no-flash-flood --output trapped-nest.mp4
 ```
 
-### Trapped Nest cutaway
+### Event cutscenes
 
-Ore Siege includes one four-second Trapped Nest vignette by default when
-an actual trap gets a close-up. Use `--no-event-cutscene` to skip the vignette
-without disabling the event. It shows the attacking colony approaching the nest, triggering
-a stone, and an ember running through the cave floor. Then it returns to the
-first existing playback frame of the blast. No simulation tick is advanced
-during the insert; the original soundtrack and event cues resume at the cut.
+Ore Siege reels can insert **one four-second cutaway** for a real flood,
+cave-in, Hero arrival, Last Stand, or Trapped Nest that earns a camera
+close-up. If none qualifies, the match continues without a cutaway. Pick a
+Color still opens the reel, and the flag-raising victory ending remains
+separate. No simulation time is advanced during a cutaway, and the real
+event resumes on its original playback frame.
 
-```sh
-python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
-  --no-truce --no-flash-flood --carved-forts --output cutaway.mp4
-```
-
-### The Last Guard preview
-
-Add `--hero-cutscene` with `--hero-event` to preview a four-second cutaway
-before a Hero arrival that gets a close-up. Retreating defenders clear the
-doorway. The armored Hero faces the camera and snaps his mandibles.
-The full reveal and chime stay on the real spawn frame. This uses the same single-cutaway limit as the
-default Trapped Nest scene, and never changes either event's gameplay.
+The `--flood-cutscene`, `--cave-in-cutscene`, `--hero-cutscene`, and
+`--last-stand-cutscene` preview flags prioritize a requested eligible
+scene. Use `--no-event-cutscene` only for an explicit comparison export;
+it leaves the actual game events enabled.
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12143007 --theme moss \
-  --hero-event --hero-cutscene --no-trapped-nest --no-truce --no-flash-flood \
-  --carved-forts --output last-guard.mp4
+  --hero-cutscene --output last-guard.mp4
 ```

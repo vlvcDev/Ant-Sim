@@ -7,11 +7,12 @@ import numpy as np
 
 TICK_API = 1
 STATE_API = 2
+GARRISON_API = 1
 
 cdef enum Unit:
     X, Y, TEAM, WORKER, SPEED, ANGLE, RX, RY, CARGO, CELL, SCENT, CAMP, READY, HERO
 
-def pack(list ants, double[:, ::1] units, int width, int64_t[:, ::1] economy=None):
+def pack(list ants, double[:, ::1] units, int width, int64_t[:, ::1] economy=None, object posted=None):
     cdef int i
     cdef object a, cell, camp, site
     cdef bint worker
@@ -23,7 +24,7 @@ def pack(list ants, double[:, ::1] units, int width, int64_t[:, ::1] economy=Non
         a = ants[i]
         worker = a.worker
         if economy is not None:
-            if a.garrison is not None or a.opening or a.rally_target is not None:
+            if (a.garrison is not None and (posted is None or a not in posted)) or a.opening or a.rally_target is not None:
                 return False
             if worker:
                 site = a.site
@@ -450,7 +451,7 @@ cdef class NativeState:
                 counts[team] += 1
         return counts[0], counts[1], counts[2], counts[3]
 
-    def order(self, list ants, int64_t[::1] indices):
+    def order(self, list ants, int64_t[::1] indices, object posted=None):
         cdef Py_ssize_t i
         cdef NativeAnt ant
         if indices.shape[0] < len(ants):
@@ -459,7 +460,8 @@ cdef class NativeState:
             if type(ants[i]) is not NativeAnt:
                 return False
             ant = <NativeAnt>ants[i]
-            if ant.store is not self or ant.garrison is not None or ant.opening or ant.rally_target is not None:
+            if (ant.store is not self or (ant.garrison is not None and (posted is None or ant not in posted))
+                    or ant.opening or ant.rally_target is not None):
                 return False
             indices[i] = ant.slot
         return True

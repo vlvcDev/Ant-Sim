@@ -268,26 +268,31 @@ class OreSiegeTests(unittest.TestCase):
         match._last_stands()
         self.assertEqual(len(match.stand_waves), 1)
 
-    def test_last_stand_guards_hold_until_the_buff_ends_or_the_fort_is_lost(self):
+    def test_last_stand_guards_stay_beyond_the_buff_with_current_health(self):
         match = OreSiege(89,starting_workers=16)
         fort = match.forts[0]
         fort.siege.owner = 1
         match.tick = 100
         match._spawn_stand_guards(0)
         guards = set(match.stand_guards)
-        match._withdraw_stand_guards(100+STAND_TICKS)
+        wounded = next(iter(guards))
+        wounded.hp = 9
+        match.tick = 101+STAND_TICKS
+        match.step()
         self.assertTrue(guards.issubset(match.ants))
-        match._withdraw_stand_guards(101+STAND_TICKS)
-        self.assertFalse(guards.intersection(match.ants))
-        self.assertFalse(match.stand_guards)
+        self.assertEqual(set(match.stand_guards),guards)
+        self.assertEqual((wounded.hp,wounded.max_hp),(9,4*MAX_HP))
         self.assertFalse(match.noncombat_defeats)
 
+    def test_stand_guards_are_removed_normally_when_killed(self):
+        match = OreSiege(89,starting_workers=16)
+        match.forts[0].siege.owner = 1
         match._spawn_stand_guards(0)
-        guards = set(match.stand_guards)
-        fort.owner = 1
-        match._withdraw_stand_guards(101,check_ownership=True)
-        self.assertFalse(guards.intersection(match.ants))
-        self.assertFalse(match.stand_guards)
+        dead = next(iter(match.stand_guards))
+        match.ants.remove(dead)
+        match.step()
+        self.assertNotIn(dead,match.stand_guards)
+        self.assertEqual(len(match.stand_guards),9)
 
     def test_last_stand_wave_does_not_push_through_a_wall(self):
         match = OreSiege(89, starting_workers=16)

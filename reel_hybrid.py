@@ -445,7 +445,7 @@ class OreSiege(War):
             if old in remaining:
                 continue
             victor = captors.get(old)
-            if ant.hero_until or ant in self.stand_guards or victor not in remaining:
+            if ant.hero_until or victor not in remaining:
                 continue
             ant.colony = self.nests[victor]
             ant.guard, ant.garrison = False, None
@@ -806,9 +806,12 @@ class OreSiege(War):
             self.hero_exit = (self.tick+1, hero.colony["id"], (hero.x, hero.y), "expired")
             self.noncombat_defeats.append((self.tick+1, hero.x, hero.y, hero.colony["id"]))
             self.ants.remove(hero)
-        self._withdraw_stand_guards(self.tick+1)
         super().step()
-        self._withdraw_stand_guards(self.tick,check_ownership=True)
+        if self.stand_guards:
+            # Keep only actual living garrisons. The base capture rule clears
+            # a lost post without deleting a surviving warrior.
+            self.stand_guards = {a:site for a in self.ants if a in self.stand_guards
+                                 and (site := a.garrison) is not None}
         while self.noncombat_defeats and self.tick-self.noncombat_defeats[0][0] >= FPS:
             self.noncombat_defeats.popleft()
         if hero is not None and self.hero_exit is None and hero not in self.ants:
@@ -844,7 +847,7 @@ class OreSiege(War):
             self.hero_fear_revision = self.map.revision
             self.hero_fear_routes = {a: self._hero_retreat_goal(a) for a in self.ants
                                      if a in self.hero_fear_routes}
-        if (not self._accelerate or self.living_bridge is not None or self.hero_fear_routes or self.stand_guards
+        if (not self._accelerate or self.living_bridge is not None or self.hero_fear_routes
                 or "_movement" in self.__dict__ or "_fight" in self.__dict__):
             if self._kernels is not None:
                 self._kernels.invalidate_economy()
@@ -853,8 +856,9 @@ class OreSiege(War):
         if self._kernels is None:
             from reel_siege_accel import SiegeKernels
             self._kernels = SiegeKernels(self)
-        if not self._kernels.native_tick and any(
-                a.garrison is not None or a.opening or a.rally_target is not None for a in self.ants):
+        if (not self._kernels.native_tick and any(
+                (a.garrison is not None and a not in self.stand_guards) or a.opening or
+                a.rally_target is not None for a in self.ants)):
             return super()._advance_units(duel)
         strikes = self._kernels.advance(self, duel)
         if strikes is None:
@@ -951,26 +955,10 @@ class OreSiege(War):
             self._keep_ant(WarAnt(*point,self.nests[fort.owner],True,angle,
                                   .18*self.movement_scale,self.tick+1,
                                   garrison=index,hp=STAND_GUARD_HP,max_hp=STAND_GUARD_HP))
-            self.stand_guards[self.ants[-1]] = (index,self.tick+STAND_TICKS)
+            self.stand_guards[self.ants[-1]] = index
         if self._kernels is not None:
             self._kernels.fort_masks = None
             self._kernels.invalidate_economy()
-
-    def _withdraw_stand_guards(self, tick, *, check_ownership=False):
-        if not self.stand_guards:
-            return
-        if check_ownership:
-            alive = set(self.ants)
-            self.stand_guards = {a:post for a,post in self.stand_guards.items() if a in alive}
-        leaving = {a for a,(site,end) in self.stand_guards.items()
-                   if tick > end or (check_ownership and self.forts[site].owner != a.colony["id"])}
-        if leaving:
-            self.ants[:] = [ant for ant in self.ants if ant not in leaving]
-            for ant in leaving:
-                del self.stand_guards[ant]
-            if self._kernels is not None:
-                self._kernels.fort_masks = None
-                self._kernels.invalidate_economy()
 
     def _last_stands(self):
         if not self.last_stand_enabled:

@@ -174,13 +174,13 @@ def heal_spark(surface, ant, heal_age):
     pg.draw.line(surface, mint, (cx, cy-2), (cx, cy+2), 2)
 
 
-def fort_mark(surface, fort, teams, tick, *, capture_style=False, lock_age=None, carved_palette=None):
+def fort_mark(surface, fort, teams, tick, *, lock_age=None, carved_palette=None):
     cx, cy = (int(n*CELL) for n in fort.center)
     radius = round(fort.radius*CELL)
     circle = pg.Rect(cx-radius, cy-radius, radius*2, radius*2)
     neutral = (158, 174, 192)
     color = teams[fort.owner].color if fort.owner is not None else neutral
-    live_sweep = (capture_style and fort.owner is not None and not fort.siege.contested
+    live_sweep = (carved_palette is not None and fort.owner is not None and not fort.siege.contested
                   and fort.siege.owner is not None and fort.siege.ticks > 0)
     floor_weight = handoff_floor(lock_age) if lock_age is not None else .21
     pg.draw.circle(surface, mix(INK, color, floor_weight), (cx, cy), radius-2)
@@ -430,7 +430,7 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False, fort_handoff=False, carved_forts=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False):
         self.palette = palette
         self.truce_presentation = truce_presentation
         self.flood_painter = FloodPainter()
@@ -448,8 +448,6 @@ class Art:
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
         self.rubble = ()
         self.atmosphere = getattr(race, "ore_siege", False)
-        self.carved_forts = self.atmosphere and carved_forts
-        self.fort_handoff = self.atmosphere and (fort_handoff or carved_forts)
         self.cave_depth = self.atmosphere and cave_depth
         self.contact_mask = pg.Surface(FIELD.size).convert() if self.cave_depth else None
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
@@ -671,7 +669,7 @@ class Art:
 
         war = race.layout == "war"
         handoffs = (recent_stolen_forts(race.taken, race.tick)
-                    if self.fort_handoff and show_deliveries else {})
+                    if siege and show_deliveries else {})
         if war:
             for index, fort in enumerate(race.forts):
                 if fog is None or fog.fort_visible(fort, race.tick):
@@ -682,9 +680,7 @@ class Art:
                     lock_age = (max(0, art_tick-change[0])
                                 if change and change[1] == fort.owner else None)
                     fort_mark(s, fort, race.teams, race.tick,
-                              capture_style=self.fort_handoff and show_deliveries,
-                              lock_age=lock_age,
-                              carved_palette=self.palette if self.carved_forts else None)
+                              lock_age=lock_age, carved_palette=self.palette if siege else None)
             for tick, index, team, _, _ in getattr(race, "stand_waves", ()):
                 stand_ring(s, race.forts[index], race.cave, max(0, art_tick-tick),
                            race.teams[team].color, visible=terrain_visible)
@@ -801,7 +797,7 @@ class Art:
                                    motion=facings.get(id(ant), (ant.angle, False)))
                 if not ant.worker and 0 < ant.surge_until and race.tick <= ant.surge_until:
                     pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
-            elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not (ant.guard or ant.worker)):
+            elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not ant.worker and (siege or not ant.guard)):
                 pg.draw.polygon(s, INK, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
                 pg.draw.polygon(s, color, ((x, y-5), (x+5, y), (x, y+5), (x-5, y)))
                 if isinstance(ant, WarAnt) and 0 < ant.surge_until and race.tick <= ant.surge_until:
