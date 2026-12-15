@@ -345,7 +345,7 @@ class _SkylightDust:
                 if not (0 <= px < w and 0 <= py < h):
                     continue
                 beam = max(cast.surface.get_at((px,py))[:3])
-                level = round(max(0,beam-8)*2.0*glow*weight)
+                level = min(140,round(max(0,beam-8)*2.0*glow*weight))
                 if level:
                     destination.fill((level,level,round(level*.82)),
                                      (left+px,top+py,1,1),special_flags=pg.BLEND_RGB_ADD)

@@ -155,6 +155,20 @@ class LightShaftTests(unittest.TestCase):
         self.assertFalse(np.any(motes & ~np.any(bare,axis=2)))
         self.assertFalse(np.any(frame(450,lambda x,y:False)))
 
+    def test_dust_highlights_stay_in_rgb_range_even_in_the_brightest_beam(self):
+        from types import SimpleNamespace
+        from reel_light_shafts import _SkylightDust
+
+        dust = _SkylightDust.__new__(_SkylightDust)
+        dust.cell = 1
+        dust.motes = [(4,4,0.,1.,.25,.25,False)]
+        illumination = pg.Surface((8,8))
+        illumination.fill((255,255,255))
+        cast = SimpleNamespace(surface=illumination,origin=(0,0),size=(8,8))
+        canvas = pg.Surface((8,8))
+        dust.draw(canvas,cast,0)
+        self.assertEqual(canvas.get_at((4,4))[:3],(140,140,115))
+
     def test_tight_anthill_falls_back_to_broad_beams(self):
         race = OreSiege(17,cave_layout="anthill")
         art = Art(race,17,cave_skylight=True)
