@@ -197,7 +197,7 @@ class LightShaftTests(unittest.TestCase):
         self.assertEqual(amount(-2),0)
         self.assertLess(amount(1),10)
         self.assertGreater(amount(8),40)
-        self.assertGreater(light.casts[0].floor_area(race.cave,SKYLIGHT_SPILL),550)
+        self.assertGreater(light.casts[0].floor_area(race.cave,SKYLIGHT_SPILL),400)
         canvas.fill((0,0,0))
         light.draw(canvas,race.cave,lambda x,y:False,tick=450)
         self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
@@ -231,6 +231,27 @@ class LightShaftTests(unittest.TestCase):
         race.cave[y][x]=0
         bounce.draw(canvas,race.cave,None)
         self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
+
+    def test_ceiling_shape_rolls_are_repeatable_and_palette_independent(self):
+        from math import atan, degrees
+        from reel_art import CELL
+        from reel_light_shafts import LightShafts, choose_ceiling_skylight
+        shapes = []
+        for seed in (47, 311, 304, 153):
+            race = OreSiege(seed,cave_layout="grand-caverns")
+            homes = tuple(f.center for f in race.forts if f.home)
+            shaft = choose_ceiling_skylight(race.cave,seed,homes)
+            self.assertIsNotNone(shaft)
+            self.assertEqual(shaft,choose_ceiling_skylight(race.cave,seed,homes))
+            colors = ((255,132,81),(129,194,241))
+            self.assertTrue(all(LightShafts(race.cave,seed,CELL,tint,homes,ceiling=True)
+                                .shafts[0]==shaft for tint in colors))
+            shapes.append((shaft.reach,degrees(atan(shaft.slope))))
+        reaches,angles = zip(*shapes)
+        self.assertTrue(all(30 <= length <= 62 for length in reaches))
+        self.assertGreater(max(reaches)-min(reaches),20)
+        self.assertLess(min(angles),-25)
+        self.assertGreater(max(angles),10)
 
     def test_ceiling_requires_an_open_chamber(self):
         race = OreSiege(17,cave_layout="anthill")

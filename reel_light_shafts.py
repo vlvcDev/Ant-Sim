@@ -1,6 +1,6 @@
 """Seeded cave light with wall occlusion and fog attenuation."""
 from dataclasses import dataclass
-from math import ceil, cos, floor, gcd, hypot, sin, tau
+from math import ceil, cos, floor, gcd, hypot, radians, sin, tan, tau
 from random import Random
 
 import numpy as np
@@ -80,6 +80,11 @@ class _Cast:
         end = shaft.x + shaft.reach*shaft.slope
         left = max(0,floor(min(shaft.x-shaft.mouth,end-shaft.spill)))
         right = min(w,ceil(max(shaft.x+shaft.mouth,end+shaft.spill)))
+        if ceiling:
+            # The ellipsoidal spill can be wider partway along a slanted shaft
+            # than its tip is on that side. Give the entire spill room.
+            left = max(0,floor(min(shaft.x,end)-shaft.spill))
+            right = min(w,ceil(max(shaft.x,end)+shaft.spill))
         top = max(0,floor(shaft.y))
         bottom = min(h,ceil(shaft.y+shaft.reach))
         self.tiles = left,top,right,bottom
@@ -285,12 +290,20 @@ def choose_skylight(cave, seed, tint, homes=()):
     return best
 
 
-def choose_ceiling_skylight(cave, seed, tint, homes=()):
-    """Move a suitable chamber's light source into clear space below the roof."""
-    ledge = choose_skylight(cave,seed,tint,homes)
+def choose_ceiling_skylight(cave, seed, homes=()):
+    """Roll a roof shaft independently of the simulation, then fit it to rock."""
+    # Plan the new profile in neutral light so palette changes cannot reroll it.
+    planning_tint = (178,178,178)
+    ledge = choose_skylight(cave,seed,planning_tint,homes)
     if ledge is None:
         return None
     w,h = len(cave[0]),len(cave)
+    rng = Random(f"ore-siege/ceiling-shaft-shape/v1/{seed}")
+    reach = rng.uniform(30.,62.)
+    angle = rng.choice((-1,1))*rng.uniform(4.,38.)
+    slope = tan(radians(angle))
+
+    anchors = []
     for gap in (5.5,7.5,9.5,11.5):
         y = floor(ledge.y)+1+gap
         for side in (0,-2,2,-4,4):
@@ -301,9 +314,25 @@ def choose_ceiling_skylight(cave, seed, tint, homes=()):
             if any(cave[b+dy][a+dx] for dx in range(-4,5) for dy in range(-4,5)
                    if dx*dx+dy*dy <= 16):
                 continue
-            candidate = Shaft(x,y,ledge.slope,max(38.,ledge.reach-4),2.8,ledge.spill+3,1.)
-            footprint = _Cast(candidate,cave,2,tint,sky=True,ceiling=True)
-            if footprint.floor_area(cave,SKYLIGHT_SPILL) >= .105*w*h:
+            anchors.append((x,y))
+
+    # Preserve the original roll if it fits anywhere near the opening. The
+    # fallback may lean the other way or shorten rather than penetrate rock.
+    shapes = ((reach,slope),(reach,-slope),(reach,slope*.58),(reach,-slope*.58),
+              (min(reach,45.),ledge.slope),(min(reach,40.),ledge.slope))
+    for length,tilt in shapes:
+        spill = min(36.,max(23.,ledge.spill+3+(length-50.)*.38))
+        for x,y in anchors:
+            # Require a genuinely open path for the upper, airborne shaft.
+            # The landing can still split naturally behind rock spurs.
+            checks = [(int(x+tilt*depth),int(y+depth))
+                      for depth in range(2,round(length*.23)+1)]
+            if any(not (0 <= a < w and 0 <= b < h) or cave[b][a] for a,b in checks):
+                continue
+            candidate = Shaft(x,y,tilt,length,2.8,spill,1.)
+            footprint = _Cast(candidate,cave,2,planning_tint,sky=True,ceiling=True)
+            minimum = round(w*h*(.065+.038*length/62.))
+            if footprint.floor_area(cave,SKYLIGHT_SPILL) >= minimum:
                 return candidate
     return None
 
@@ -444,7 +473,7 @@ class _SkylightDust:
 
 class LightShafts:
     def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False, ceiling=False):
-        shaft = (choose_ceiling_skylight(cave,seed,tint,homes) if ceiling else
+        shaft = (choose_ceiling_skylight(cave,seed,homes) if ceiling else
                  choose_skylight(cave,seed,tint,homes) if skylight else None)
         self.ceiling = ceiling and shaft is not None
         self.skylight = shaft is not None

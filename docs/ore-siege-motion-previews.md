@@ -78,6 +78,9 @@ over the room, then spreads the light out across the floor. The roof opening
 is implied, not a new tile or an extra object. The beam and dust still respect
 rock occlusion and discovery fog. The direct beam is 30% dimmer than the first
 ceiling preview. If it hits a suitable rock face downstream, it adds one
-weak, diffuse reflection, attenuated by the same fog. This does not create a
+weak, diffuse reflection, attenuated by the same fog. Each map seed rolls a
+fixed 30–62-tile reach and a left or right tilt about 4–38 degrees from
+vertical. A blocked roll can mirror, flatten or shorten to fit the chamber;
+cave colors never reroll the shape. This does not create a
 second shaft or propagate through walls. The reference is the vertical skylight over
 a dark chamber in [Elena Bobrova's photo of Grubug Cave](https://www.nationalgeographic.com/photo-of-the-day/photo/light-of-heaven-jomblang-cave).
