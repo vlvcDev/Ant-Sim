@@ -163,6 +163,38 @@ class LightShaftTests(unittest.TestCase):
         self.assertTrue(art.light_shafts.casts)
         self.assertTrue(all(cast.floor_area(race.cave)<90 for cast in art.light_shafts.casts))
 
+    def test_ceiling_shaft_fades_in_away_from_the_wall(self):
+        from reel_art import CELL, PALETTES
+        from reel_light_shafts import SKYLIGHT_SPILL
+        race = OreSiege(47,cave_layout="grand-caverns")
+        old = Art(race,47,PALETTES["moss"],cave_skylight=True).light_shafts
+        light = Art(race,47,PALETTES["moss"],ceiling_skylight=True).light_shafts
+        self.assertTrue(light.ceiling)
+        self.assertIsNotNone(light.dust)
+        shaft = light.shafts[0]
+        self.assertGreaterEqual(shaft.y-old.shafts[0].y,5)
+        self.assertTrue(all(not race.cave[int(shaft.y)+dy][int(shaft.x)+dx]
+                            for dx in range(-3,4) for dy in range(-3,4)))
+        canvas = pg.Surface(FIELD.size)
+        light.draw(canvas,race.cave)
+        def amount(depth):
+            return max(canvas.get_at((round((shaft.x+shaft.slope*depth)*CELL),
+                                      round((shaft.y+depth)*CELL)))[:3])
+        self.assertEqual(amount(-2),0)
+        self.assertLess(amount(1),10)
+        self.assertGreater(amount(8),40)
+        self.assertGreater(light.casts[0].floor_area(race.cave,SKYLIGHT_SPILL),550)
+        canvas.fill((0,0,0))
+        light.draw(canvas,race.cave,lambda x,y:False,tick=450)
+        self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
+
+    def test_ceiling_requires_an_open_chamber(self):
+        race = OreSiege(17,cave_layout="anthill")
+        light = Art(race,17,ceiling_skylight=True).light_shafts
+        self.assertFalse(light.ceiling)
+        self.assertFalse(light.skylight)
+        self.assertIsNone(light.dust)
+
     def test_penumbra_fades_softly_and_respects_fog_and_current_walls(self):
         cave = [[0]*16 for _ in range(16)]
         cave[2][5] = 1

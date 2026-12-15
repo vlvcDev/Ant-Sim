@@ -75,7 +75,7 @@ def choose_shafts(cave, seed, homes=()):
 
 
 class _Cast:
-    def __init__(self, shaft, cave, cell, tint, *, sky=False):
+    def __init__(self, shaft, cave, cell, tint, *, sky=False, ceiling=False):
         h,w = len(cave),len(cave[0])
         end = shaft.x + shaft.reach*shaft.slope
         left = max(0,floor(min(shaft.x-shaft.mouth,end-shaft.spill)))
@@ -98,7 +98,23 @@ class _Cast:
         # Broad colored light with a brighter, offset core; no opaque overlay
         # and no straight strokes crossing the floor texture.
         core = _ease((.63-np.abs(side+.12))/.54)
-        if sky:
+        if ceiling:
+            # A narrow shaft fades in below an implied, off-plane ceiling.
+            # Contact light spreads across the floor independently of its core.
+            across = world_x-center
+            air_width = shaft.mouth+.27*np.maximum(0.,depth)
+            entry = _ease(depth/4.3)
+            air = _ease((1.-np.abs(across)/air_width)/.65)
+            filament = _ease((.25-np.abs(across/air_width+.17))/.20)
+            air_fade = _ease((.58-along)/.27)
+            landing_radius = ((across/(shaft.spill*.64))**2
+                              + ((along-.37)/.29)**2)**.5
+            landing = _ease(1.-landing_radius)
+            spill_radius = ((across/shaft.spill)**2 + ((along-.48)/.47)**2)**.5
+            spill = _ease(1.-spill_radius)
+            power = (entry*(air*.23+filament*.045)*air_fade
+                     + landing*.22 + spill*.20)*shaft.power
+        elif sky:
             # Low ambient spill across the chamber, one richer diagonal core.
             edge = _ease((1.-np.abs(side))/.64)
             core = _ease((.47-np.abs(side+.10))/.40)
@@ -106,7 +122,10 @@ class _Cast:
             power = (edge*.115+core*.17)*fade*shaft.power
         else:
             power = (edge*.135+core*.12)*fade*shaft.power
-        tint = tuple(round(c*.75+240*.25) for c in tint)
+        if ceiling:
+            tint = tuple(round(c*.59+n*.41) for c,n in zip(tint,(255,239,208)))
+        else:
+            tint = tuple(round(c*.75+240*.25) for c in tint)
         self.rgb = np.rint(power[:,:,None]*tint).astype(np.uint8)
 
         # Sample at two rays per tile axis for the large sheet. The feathered
@@ -122,9 +141,9 @@ class _Cast:
             ray_side = (ray_x-shaft.x-shaft.slope*ray_depth)/ray_radius
         else:
             ray_x,ray_y,ray_side = world_x,world_y,side
-        # Ray samples begin under the ledge and do not carry light through rock.
+        # Roof rays project from in-room air; wall rays start below the ledge.
         sx = shaft.x+np.clip(ray_side,-1.,1.)*(shaft.mouth*.7)
-        sy = floor(shaft.y)+1.10
+        sy = shaft.y if ceiling else floor(shaft.y)+1.10
         x,y = np.broadcast_arrays(ray_x,ray_y)
         self.rays = tuple((np.clip(((sx+(x-sx)*u)).astype(np.int16)-left,0,right-left-1),
                            np.clip(((sy+(y-sy)*u)).astype(np.int16)-top,0,bottom-top-1))
@@ -260,6 +279,29 @@ def choose_skylight(cave, seed, tint, homes=()):
     return best
 
 
+def choose_ceiling_skylight(cave, seed, tint, homes=()):
+    """Move a suitable chamber's light source into clear space below the roof."""
+    ledge = choose_skylight(cave,seed,tint,homes)
+    if ledge is None:
+        return None
+    w,h = len(cave[0]),len(cave)
+    for gap in (5.5,7.5,9.5,11.5):
+        y = floor(ledge.y)+1+gap
+        for side in (0,-2,2,-4,4):
+            x = ledge.x + side
+            a,b = int(x),int(y)
+            if not (4 <= a < w-4 and 4 <= b < h-4):
+                continue
+            if any(cave[b+dy][a+dx] for dx in range(-4,5) for dy in range(-4,5)
+                   if dx*dx+dy*dy <= 16):
+                continue
+            candidate = Shaft(x,y,ledge.slope,max(38.,ledge.reach-4),2.8,ledge.spill+3,1.)
+            footprint = _Cast(candidate,cave,2,tint,sky=True,ceiling=True)
+            if footprint.floor_area(cave,SKYLIGHT_SPILL) >= .105*w*h:
+                return candidate
+    return None
+
+
 class _SkylightDust:
     """Sparse world-space dust. Its visibility comes from the actual light mask."""
 
@@ -310,13 +352,16 @@ class _SkylightDust:
 
 
 class LightShafts:
-    def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False):
-        shaft = choose_skylight(cave,seed,tint,homes) if skylight else None
+    def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False, ceiling=False):
+        shaft = (choose_ceiling_skylight(cave,seed,tint,homes) if ceiling else
+                 choose_skylight(cave,seed,tint,homes) if skylight else None)
+        self.ceiling = ceiling and shaft is not None
         self.skylight = shaft is not None
         self.shafts = ((shaft,) if self.skylight else
-                       choose_broad_shafts(cave,seed,tint,homes) if broad or skylight else
+                       choose_broad_shafts(cave,seed,tint,homes) if broad or skylight or ceiling else
                        choose_shafts(cave,seed,homes))
-        self.casts = tuple(_Cast(item,cave,cell,tint,sky=self.skylight) for item in self.shafts)
+        self.casts = tuple(_Cast(item,cave,cell,tint,sky=self.skylight,ceiling=self.ceiling)
+                           for item in self.shafts)
         self.dust = _SkylightDust(self.casts[0],cave,seed) if self.skylight else None
 
     def draw(self, destination, cave, visible=None, *, fog=None, tick=None):

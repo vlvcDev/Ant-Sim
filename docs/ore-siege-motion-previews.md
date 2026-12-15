@@ -71,3 +71,10 @@ the map, simulation, fog discovery, or camera. Tiny seeded dust motes drift
 and glint inside the beam; the same light mask hides them in rock shadows and
 unexplored fog. If the cave has no suitable opening it
 falls back to the broad shafts instead of lighting through walls.
+
+`--ceiling-skylight` is a separate comparison profile. Instead of starting on
+the wall, it leaves a strip of unlit floor, fades a tighter shaft into the air
+over the room, then spreads the light out across the floor. The roof opening
+is implied, not a new tile or an extra object. The beam and dust still respect
+rock occlusion and discovery fog. The reference is the vertical skylight over
+a dark chamber in [Elena Bobrova's photo of Grubug Cave](https://www.nationalgeographic.com/photo-of-the-day/photo/light-of-heaven-jomblang-cave).
