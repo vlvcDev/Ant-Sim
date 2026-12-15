@@ -214,7 +214,8 @@ class PoolTests(unittest.TestCase):
         # Four separate patches can emit, one shared spot does not double-emit.
         self.assertEqual(len(pool.wakes),4)
         self.assertEqual({w[0] for w in pool.wakes},{0})
-        race.tick=31
+        race.tick=21
+        race.ants.clear()
         pool.observe(race)
         self.assertFalse(pool.wakes)
 
@@ -266,6 +267,20 @@ class PoolTests(unittest.TestCase):
                 self.assertAlmostEqual(spans[1][0]/spans[0][0], ratio, delta=.005)
                 self.assertEqual(spans[1][1], spans[0][1])
         _wake_stamp.cache_clear()
+
+    def test_directional_wake_fades_and_expires_in_twenty_ticks(self):
+        from reel_pond_wake import WAKE_TICKS, draw_wake
+        self.assertEqual(WAKE_TICKS, 20)
+        surface = pg.Surface((100, 100), pg.SRCALPHA)
+        peaks = []
+        for age in (0, 9, 18, 20):
+            surface.fill((0, 0, 0, 0))
+            draw_wake(surface, 50, 50, 0., age)
+            peaks.append(int(pg.surfarray.array_alpha(surface).max()))
+        self.assertGreater(peaks[0], peaks[1])
+        self.assertGreater(peaks[1], peaks[2])
+        self.assertGreater(peaks[2], 0)
+        self.assertEqual(peaks[3], 0)
 
     def test_wake_head_is_attached_to_recent_motion_and_expires_at_rest(self):
         ant=type("Ant",(),{})()

@@ -6,7 +6,7 @@ import numpy as np
 
 import pygame as pg
 
-WAKE_TICKS = 30
+WAKE_TICKS = 20
 STEP_TICKS = 10
 LOCAL_WAKE_SPACING = 5
 MAX_PER_TICK = 6
