@@ -1,17 +1,19 @@
 # Ore Siege cave layouts
 
-A standard Ore Siege reel selects one of Classic, Grand Caverns, Broken Ring
-or Cavern Chain using a separate, deterministic seed roll. Buffer's scout
+A standard Ore Siege reel selects Classic, Grand Caverns, Broken Ring,
+Cavern Chain, or Anthill by seed. One fifth of seeds select Anthill; the
+rest retain their previous layout. Buffer's scout
 uses the same selection as export. This doesn't change other game modes.
 An explicit fortress layout keeps the original cave generator.
 
 Use `--cave-layout classic` to rerender a pre-rotation match with its original
-geometry; use `grand-caverns`, `broken-ring`, or `cavern-chain` to pin a new one.
-The tighter Anthill preview is opt-in and is not yet in the default rotation:
+geometry; use `grand-caverns`, `broken-ring`, `cavern-chain`, or `anthill` to
+pin one of those layouts. Fault Lines, with staggered breaks in diagonal
+shelves, is a preview and stays out of the rotation:
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12154007 --theme moss \
-  --cave-layout anthill --output anthill.mp4
+  --cave-layout fault-lines --output fault-lines.mp4
 ```
 
 Anthill uses small rooms and winding passages around four to five tiles wide,

@@ -1,4 +1,5 @@
 from math import hypot
+from random import Random
 import unittest
 
 from reel_cave_layouts import CAVE_LAYOUTS, CAVE_ROTATION, select_cave_layout
@@ -30,10 +31,18 @@ class CaveLayoutTests(unittest.TestCase):
                                         >= MIN_FORT_ORE_DISTANCE
                                         for x,y in match.centers for v in match.food))
 
-    def test_rotation_is_seeded_and_does_not_include_anthill_until_approved(self):
+    def test_rotation_includes_anthill_but_not_fault_lines(self):
         actual = {select_cave_layout(seed) for seed in range(50)}
         self.assertEqual(actual, set(CAVE_ROTATION))
-        self.assertEqual(select_cave_layout(41, "anthill"), "anthill")
+        self.assertIn("anthill", actual)
+        self.assertNotIn("fault-lines", actual)
+        for seed in range(50):
+            layout = select_cave_layout(seed)
+            if layout != "anthill":
+                previous = Random(f"ant-arena/ore-siege/cave-rotation/v1/{seed}").choice(
+                    ("classic", "grand-caverns", "broken-ring", "cavern-chain"))
+                self.assertEqual(layout, previous)
+        self.assertEqual(select_cave_layout(41, "fault-lines"), "fault-lines")
         self.assertEqual(select_cave_layout(41, fortress_layout="wide"), "classic")
         self.assertEqual(select_cave_layout(41, ore_siege=False), "classic")
         with self.assertRaises(ValueError):

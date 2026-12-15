@@ -6,15 +6,17 @@ import numpy as np
 
 from map_gen import generate_cave_map
 
-CAVE_ROTATION = ("classic", "grand-caverns", "broken-ring", "cavern-chain")
-CAVE_LAYOUTS = CAVE_ROTATION + ("anthill",)
+CAVE_ROTATION = ("classic", "grand-caverns", "broken-ring", "cavern-chain", "anthill")
+CAVE_LAYOUTS = CAVE_ROTATION + ("fault-lines",)
 
 
 def select_cave_layout(seed, requested="auto", *, ore_siege=True, fortress_layout="auto"):
     if requested == "auto":
         if not ore_siege or fortress_layout not in (None, "auto"):
             return "classic"
-        return Random(f"ant-arena/ore-siege/cave-rotation/v1/{seed}").choice(CAVE_ROTATION)
+        if Random(f"ant-arena/ore-siege/anthill-rotation/v1/{seed}").randrange(5) == 0:
+            return "anthill"
+        return Random(f"ant-arena/ore-siege/cave-rotation/v1/{seed}").choice(CAVE_ROTATION[:-1])
     if requested not in CAVE_LAYOUTS:
         raise ValueError(f"Unknown cave layout: {requested!r}")
     if requested != "classic" and not ore_siege:
@@ -108,6 +110,28 @@ def build_layout(style, width, height, bounds, rng):
             ([(15,54),(22,56),(27,60),(35,62),(39,57)],1.92),
         ):
             floor |= tube(path,radius)
+    elif style == "fault-lines":
+        # Two long, fractured shelves separate three broad floors. The gaps
+        # are offset between the shelves, so crossing means changing lanes.
+        forts = [(10,28),(43,35),(11,77),(43,84)]
+        camps = [(28,32),(12,52),(42,60),(26,55),(27,82)]
+        slope = rng.uniform(.51,.66)
+        upper = 46+slope*(wx-26) + 1.7*np.sin(wx*.19+phase)
+        lower = 66+slope*(wx-26) + 1.9*np.sin(wx*.23+phase+1.5)
+        gate = [(13+rng.randint(-2,2),38+rng.randint(-2,2)),
+                (10+rng.randint(-2,2),29+rng.randint(-2,2))]
+        envelope = (room(25,34,26,18) | room(26,56,26,22) | room(26,78,26,18))
+        shelves = np.zeros(xx.shape,dtype=bool)
+        for i,(line,gaps) in enumerate(zip((upper,lower),gate)):
+            dist = wy-line
+            edge = 2.8+.55*np.sin(wx*.7+phase+i)
+            blocked = np.abs(dist)<=edge
+            for j,x in enumerate(gaps):
+                tilt = -.35 if (i+j)%2 else .42
+                blocked &= np.abs(wx-x-tilt*dist) > 2.25+.45*((i+j)%2)
+            shelves |= blocked
+        floor = envelope & ~shelves
+
     else:
         raise ValueError(f"Unknown experimental cave layout: {style!r}")
 

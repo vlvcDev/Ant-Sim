@@ -663,7 +663,7 @@ def main():
                         help="showcase one experimental Ore Siege reinforcement squad")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     parser.add_argument("--cave-layout", choices=("auto", *CAVE_LAYOUTS), default="auto",
-                        help="Ore Siege cave geometry; auto rotates the four released layouts")
+                        help="Ore Siege cave geometry; auto rotates the approved layouts")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
