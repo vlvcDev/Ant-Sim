@@ -10,6 +10,7 @@ from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
 from reel_flood_art import FOAM
 from reel_pool import tint_pool_floor
+from reel_motion import turn_toward
 from reel_timing import FPS
 
 
@@ -162,10 +163,12 @@ class FloodCutaway:
             side=(-1,1)[i]
             x=(27,243)[i] - side*(62*enter-60*step)
             y=(405,373)[i] - (23+6*i)*enter + (29+12*i)*step
-            approach=atan2(-.47,-side)
-            bearing=approach + side*2.77*smoothstep(clamped((t-2.26-i*.16)/.48))
+            approach = atan2(-(23+6*i)/.68,-side*62)
+            depart = atan2((29+12*i)/.68,side*60)
+            turn = smoothstep(clamped((t-2.07-i*.17)/.33))
+            bearing = depart if step else turn_toward(approach, depart, turn)
             walker(s,(x,y),2.12-i*.17,bearing,24*enter+22*step+i,
-                   mix(color,self.floor,.19),planted=enter==1 and step==0)
+                   mix(color,self.floor,.19),planted=(enter in (0,1) and step in (0,1)))
         s.fill(INK,(0,0,W,14))
         s.fill(INK,(0,H-14,W,14))
         pg.transform.scale(s,target.get_size(),target)

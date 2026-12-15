@@ -4,7 +4,7 @@ from math import atan2, cos, hypot, pi, sin
 
 import pygame as pg
 
-from reel_ant_sprites import RADIUS, segmented_sprite
+from reel_ant_sprites import RADIUS, paint_layered, segmented_sprite
 from reel_timing import FPS
 
 SLOW_FACTOR = .52
@@ -165,18 +165,23 @@ def _pixel(x, y, cell):
     return round(x*cell),round(y*cell)
 
 
-def _ant(surface, unit, color, cell, tick, index):
+def _ant(surface, unit, color, cell, tick, index, motion=None):
     phase = int(tick//4+index)%2
     curl = (0 <= tick-unit.sprayed < 9 or 0 <= unit.ready-tick <= 7)
     # Wood ants curl the abdomen toward the spray; the head faces away briefly.
     angle = unit.angle+pi if curl else unit.angle
     facing = round(angle*4/pi)%8
-    sprite = segmented_sprite(WOOD, False, facing,phase)
     x,y = _pixel(unit.x,unit.y,cell)
     # Colony trim remains readable in the overhead view and in smoke.
     pg.draw.circle(surface,(28,26,25),(x,y),7,1)
     pg.draw.circle(surface,color,(x,y),6,1)
-    surface.blit(sprite,(x-RADIUS,y-RADIUS))
+    if motion is None:
+        sprite = segmented_sprite(WOOD, False, facing,phase)
+        surface.blit(sprite,(x-RADIUS,y-RADIUS))
+    else:
+        travel_angle, moving = motion
+        paint_layered(surface, x, y, WOOD, "worker", travel_angle if moving else angle,
+                      tick, moving=moving, offset=index)
     pg.draw.rect(surface,color,(x-1,y-1,3,3))
     if curl:
         tail = x+round(cos(unit.angle)*5),y+round(sin(unit.angle)*5)
@@ -184,7 +189,7 @@ def _ant(surface, unit, color, cell, tick, index):
         pg.draw.rect(surface,HIGHLIGHT,(tail[0]-1,tail[1]-2,3,2))
 
 
-def draw(surface, match, event, cell, visual_tick, *, layer="all"):
+def draw(surface, match, event, cell, visual_tick, *, layer="all", facings=None):
     if not event.start <= visual_tick < event.end:
         return
     if layer in ("all","floor"):
@@ -205,7 +210,8 @@ def draw(surface, match, event, cell, visual_tick, *, layer="all"):
     if layer in ("all","actors"):
         color = match.teams[event.team].color
         for i,unit in enumerate(event.units):
-            _ant(surface,unit,color,cell,visual_tick,i)
+            motion = None if facings is None else facings.get(id(unit), (unit.angle, False))
+            _ant(surface,unit,color,cell,visual_tick,i,motion)
         for shot in event.traces:
             age = visual_tick-shot.tick
             if not 0 <= age < FPS*.65:

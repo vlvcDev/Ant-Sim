@@ -9,7 +9,7 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
-from reel_ant_sprites import RADIUS, draw_hero_ant, draw_segmented_ant, segmented_sprite
+from reel_ant_sprites import draw_hero_ant, draw_segmented_ant, paint_layered
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_cave_depth import paint_contacts, paint_depth_tile
@@ -588,7 +588,7 @@ class Art:
                 ore_flash(s, position, fort.center, race.tick-when, race.teams[team].color, CELL)
 
     def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None,
-             terrain_visible=None, ant_poses=None, motion_tick=None):
+             terrain_visible=None, ant_poses=None, motion_tick=None, ant_facings=None):
         tunnel = race.tunnel if race.layout == "war" else None
         if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
             self._repaint_terrain(race, tunnel.rock)
@@ -599,6 +599,7 @@ class Art:
         siege = getattr(race, "ore_siege", False)
         segmented = (siege and view is not None
                      and FIELD.width >= SEGMENTED_MIN_ZOOM * view.width)
+        facings = (ant_facings or {}) if segmented else {}
         if collapse and collapse.fell_at is not None and not self.cave_in_painted:
             self._repaint_terrain(race, collapse.cells)
             for i, (x, y) in enumerate(collapse.cells):
@@ -776,10 +777,9 @@ class Art:
                 if segmented:
                     # Laid crosswise with alternating heads, so the stationary
                     # linked workers read differently from moving traffic.
-                    facing = (round(4*bridge.gap.direction/pi)+2+4*(index%2)) % 8
-                    sprite = segmented_sprite(mix(pigment, (230,247,221), .28),
-                                              False, facing, 0)
-                    s.blit(sprite, (x-RADIUS,y-RADIUS))
+                    heading = bridge.gap.direction+pi/2+pi*(index%2)
+                    paint_layered(s,x,y,mix(pigment,(230,247,221),.28),"worker",
+                                  heading,art_tick,moving=False)
                 else:
                     pg.draw.circle(s, pigment, (x,y), 3)
         for ant in race.ants:
@@ -793,7 +793,8 @@ class Art:
                 heroes.append((x, y, ant))
                 continue
             if segmented:
-                draw_segmented_ant(s, x, y, ant, race.tick)
+                draw_segmented_ant(s, x, y, ant, art_tick,
+                                   motion=facings.get(id(ant), (ant.angle, False)))
                 if not ant.worker and 0 < ant.surge_until and race.tick <= ant.surge_until:
                     pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
             elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not (ant.guard or ant.worker)):
@@ -812,14 +813,15 @@ class Art:
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
         if show_invader:
             if race.invader_kind == "acid":
-                race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="actors")
+                race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="actors", facings=facings if segmented else None)
             else:
-                race.invader_rules.draw(s, race, invader, CELL, art_tick)
+                race.invader_rules.draw(s, race, invader, CELL, art_tick, facings=facings if segmented else None)
         for x, y, hero in heroes:
             if segmented:
                 impacts = getattr(race, "hero_impacts", ())
                 strike = impacts[-1][0] if impacts else None
-                draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike)
+                draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike,
+                              motion=facings.get(id(hero), (hero.angle, False)))
             else:
                 for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
                     pg.draw.polygon(s, color, ((x, y-radius), (x+radius, y),

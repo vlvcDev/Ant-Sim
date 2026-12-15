@@ -218,7 +218,7 @@ class TrappedNestCutaway:
         poly(s,self.stone,near)
         pg.draw.lines(s,self.light,False,near[:4],2)
         drift=smoothstep(clamped(t/.66))
-        walker(s,(42+72*drift,250+31*drift),4.1,.59,t*21,self.attacker,planted=t>.60)
+        walker(s,(42+72*drift,250+31*drift),4.1,atan2(31/.68,72),t*21,self.attacker,planted=t>.60)
         if t >= .57:
             crack=[(147,310),(162,317),(174,315),(190,330),(205,332),(224,348)]
             pg.draw.lines(s,INK,False,crack,3)

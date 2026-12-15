@@ -8,6 +8,7 @@ import pygame as pg
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
+from reel_motion import turn_toward
 from reel_timing import FPS
 
 
@@ -155,10 +156,13 @@ class CaveInCutaway:
             retreat=smoothstep(clamped((t-2.62-i*.18)/1.20))
             x=start+sign*(117*approach-53*retreat)
             y=(391,337)[i]+(8,-13)[i]*approach+13*retreat
-            turn=smoothstep(clamped((t-2.45-i*.19)/.39))
-            bearing=(.05,3.32)[i]+sign*3.02*turn
+            start_bearing = atan2((8,-13)[i]/.68, sign*117)
+            depart_bearing = atan2(13/.68,-sign*53)
+            turn_start = max(2.31+i*.18, 2.15+i*.37)
+            turn = smoothstep(clamped((t-turn_start)/(2.62+i*.18-turn_start)))
+            bearing = depart_bearing if retreat else turn_toward(start_bearing, depart_bearing, turn)
             walker(s,(x,y),(1.96,1.61)[i],bearing,approach*31+retreat*20+i,
-                   mix(color,self.floor,.18),planted=approach==1 and retreat==0)
+                   mix(color,self.floor,.18),planted=(approach in (0,1) and retreat in (0,1)))
 
         self._falling(s,t,wobble,drop)
         self.haze.fill((0,0,0,0))

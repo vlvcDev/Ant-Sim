@@ -19,7 +19,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import numpy as np
 import pygame as pg
 
-from reel_art import Art, MIDDLE, ORE, SIZE, panel, text
+from reel_art import Art, MIDDLE, ORE, SIZE, font, panel, text
 from reel_event_camera import GAP as CLOSEUP_GAP, active_closeup, event_closeups
 from reel_event_cues import TRUCE_LABEL_FRAMES, schedule_truce
 from reel_layout import LAYOUTS
@@ -29,13 +29,13 @@ from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, star
 from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
 from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
-from reel_ui import ReelUI
+from reel_ui import ReelUI, display_font
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
 from reel_war import MAX_STARTING_ANTS, MIN_ROLLED_ANTS, War, starting_count
 from reel_war_map import FORTRESS_LAYOUTS
 from collections import Counter
 from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_pool_sizes
-from reel_motion import capture_positions, midpoint_positions
+from reel_motion import FacingHistory, capture_positions, facing_actors, midpoint_positions
 from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, choose_cutscene,
                            first_playback_frames, insert_soundtrack)
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
@@ -409,6 +409,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                 try:
                     focus_team, focus_frame = None, -FPS
                     victory = None
+                    facing = FacingHistory()
                     for frame in range(reel_frames):
                         if cutscene is not None and frame == cutscene.frame:
                             label, beat_name = {
@@ -436,7 +437,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             continue
                         live = 0 <= frame-INTRO*FPS < match_frames
                         battle_elapsed, speed = elapsed, 1.
-                        ant_poses, motion_tick = None, None
+                        ant_poses, motion_tick, shot = None, None, None
                         if live and war:
                             index = frame - INTRO*FPS
                             tick = index + 1 if playback is None else playback[index]
@@ -447,8 +448,17 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 index+1 < len(playback) and playback[index+1] == tick and
                                 race.tick == tick-1)
                             previous = capture_positions(race.ants) if extra_picture else None
+                            shot = active_closeup(closeups, tick)
+                            if shot is None or not hybrid:
+                                facing.clear()
                             while race.tick < tick:
+                                before_facing = ({id(ant): (ant, x, y)
+                                                  for ant,x,y,_,_ in facing_actors(race)}
+                                                 if hybrid and shot is not None
+                                                 and race.tick+1 == tick else None)
                                 race.step()
+                                if before_facing is not None:
+                                    facing.update(before_facing, facing_actors(race))
                                 if hybrid and flash_flood and race.tick == OPENING_TRAFFIC_SECONDS*FPS:
                                     race.configure_flood(pool_sites or ())
                                 for pool in art.pools:
@@ -467,9 +477,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                         focus_age = frame - focus_frame
                         focus = ((focus_team, 1 - focus_age / FPS)
                                  if live and focus_team is not None and focus_age < FPS else None)
-                        shot = active_closeup(closeups, race.tick) if live and war else None
                         art.cave(canvas, race, show_deliveries=live, lead_focus=focus, closeup=shot,
-                                 ant_poses=ant_poses, motion_tick=motion_tick)
+                                 ant_poses=ant_poses, motion_tick=motion_tick, ant_facings=facing.poses)
                         if elapsed < 0:
                             ui.opening(canvas, race, INTRO - frame // FPS)
                         elif elapsed >= match:
@@ -495,6 +504,9 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             os.link(temp_video, output)
         return tuple(zip(race.teams, race.scores))
     finally:
+        # Font handles cannot outlive SDL_ttf; batch renders reinitialize it.
+        font.cache_clear()
+        display_font.cache_clear()
         pg.quit()
 
 

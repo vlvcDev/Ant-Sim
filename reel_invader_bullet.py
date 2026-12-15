@@ -5,7 +5,7 @@ from math import atan2, cos, hypot, pi, sin
 
 import pygame as pg
 
-from reel_ant_sprites import segmented_sprite
+from reel_ant_sprites import direction_frame, layered_sprite, segmented_sprite
 from reel_timing import FPS
 
 APPROACH = FPS
@@ -128,10 +128,14 @@ def step(match, event, sting):
         walk(match,event,event.entrance,.062)
 
 
-@lru_cache(maxsize=36)
-def body_sprite(facing, stride):
-    source = segmented_sprite(CARAPACE,True,facing,stride)
-    sprite = pg.transform.scale(source,(52,52))
+@lru_cache(maxsize=144)
+def body_sprite(facing, stride, layered=False):
+    if layered:
+        source = layered_sprite(CARAPACE,"warrior",facing,stride)
+        sprite = pg.transform.scale(source.subsurface((8,8,23,23)), (52,52))
+    else:
+        source = segmented_sprite(CARAPACE,True,facing,stride)
+        sprite = pg.transform.scale(source,(52,52))
     mask = pg.mask.from_surface(sprite)
     outlined = pg.Surface((56,56),pg.SRCALPHA)
     fill = mask.to_surface(setcolor=INK,unsetcolor=(0,0,0,0))
@@ -141,7 +145,7 @@ def body_sprite(facing, stride):
     return outlined
 
 
-def draw(surface, match, event, cell, visual_tick):
+def draw(surface, match, event, cell, visual_tick, *, facings=None):
     if not event.start <= visual_tick < event.end:
         return
     alpha = max(0.,min(1.,1+visual_tick-match.tick))
@@ -153,7 +157,13 @@ def draw(surface, match, event, cell, visual_tick):
     tint = match.teams[event.team].color
     facing = round(4*direction/pi)%8
     stride = 0 if wind else int(visual_tick//5)%2
-    sprite = body_sprite(facing,stride)
+    if facings is None:
+        sprite = body_sprite(facing,stride)
+    else:
+        angle, moving = facings.get(id(event), (event.angle, False))
+        sprite = body_sprite(direction_frame(angle), int(visual_tick*.5)%4 if moving else -1, True)
+        if moving:
+            direction = angle
     fade = min(1.,(event.end-visual_tick)/12)
     if fade < 1.:
         sprite=sprite.copy()

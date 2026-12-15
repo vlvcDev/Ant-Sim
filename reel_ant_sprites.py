@@ -69,7 +69,12 @@ def segmented_sprite(color, warrior, facing, stride):
     return tile
 
 
-def draw_segmented_ant(surface, x, y, ant, tick):
+def draw_segmented_ant(surface, x, y, ant, tick, *, motion=None):
+    if motion is not None:
+        angle, moving = motion
+        paint_layered(surface, x, y, ant.colony["color"], "worker" if ant.worker else "warrior",
+                      angle, tick, moving=moving, offset=ant.ready & 3)
+        return
     facing = round(4*ant.angle/pi) % 8
     stride = (tick//4 + (ant.ready & 1)) % 2
     surface.blit(segmented_sprite(ant.colony["color"], not ant.worker, facing, stride),
@@ -149,7 +154,15 @@ def hero_recoil(age):
     return 4.0*(1-age/9)**2
 
 
-def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None):
+def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, motion=None):
+    if motion is not None:
+        angle, moving = motion
+        art_tick = tick if pose_tick is None else pose_tick
+        recoil = hero_recoil(max(0,art_tick-strike)) if strike is not None else 0.
+        paint_layered(surface, x-round(cos(angle)*recoil), y-round(sin(angle)*recoil),
+                      ant.colony["color"], "hero", angle, art_tick,
+                      moving=moving and not recoil, offset=ant.ready & 3)
+        return
     facing = round(4*ant.angle/pi) % 8
     stride = (tick//4 + (ant.ready & 1)) % 2
     if strike is not None:
@@ -161,3 +174,92 @@ def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None):
             y -= round(sin(facing*pi/4)*recoil)
     surface.blit(hero_sprite(ant.colony["color"], facing, stride),
                  (x-HERO_RADIUS, y-HERO_RADIUS))
+
+
+DIRECTIONS = 24
+LAYER_RADIUS = 19
+
+
+def direction_frame(angle):
+    return round(angle*DIRECTIONS/(2*pi)) % DIRECTIONS
+
+
+def paint_layered(surface, x, y, color, role, angle, tick, *, moving=True, offset=0):
+    stride = (int(tick*.5)+offset)%4 if moving else -1
+    tile = layered_sprite(color, role, direction_frame(angle), stride)
+    surface.blit(tile, (x-LAYER_RADIUS, y-LAYER_RADIUS))
+
+
+@lru_cache(maxsize=3072)
+def layered_sprite(coat, role, facing, stride):
+    """Pixel rig: yaw the feet and shell, then project height above the floor."""
+    from math import tau
+
+    tile = pg.Surface((2*LAYER_RADIUS+1,)*2, pg.SRCALPHA)
+    angle = facing*tau/DIRECTIONS
+    co, si = cos(angle), sin(angle)
+    hero = role == "hero"
+    size = 1.31 if hero else 1.
+    dark = blend(INK, coat, .50)
+    pale = blend(coat, WHITE, .42)
+    foot_ink = blend(INK, coat, .70)
+    phase = (stride+.35)*pi*.5
+
+    def proj(u, v, z=0.):
+        # Isotropic XY: movement direction stays correct on the map. Y is
+        # offset only by the height of the projected part, not its heading.
+        return (round(LAYER_RADIUS+(co*u-si*v)*size),
+                round(LAYER_RADIUS+(si*u+co*v-z)*size))
+
+    def limb(points, tone, width=2):
+        path = [proj(*p) for p in points]
+        pg.draw.lines(tile, INK, False, path, width)
+        pg.draw.lines(tile, tone, False, path)
+
+    def shell(profile, high, color):
+        bottom = [proj(u,v,.75) for u,v in profile]
+        top = [proj(u,v,high) for u,v in profile]
+        for i in range(len(profile)):
+            pg.draw.polygon(tile, dark, (bottom[i-1],bottom[i],top[i],top[i-1]))
+        pg.draw.polygon(tile, color, top)
+        pg.draw.polygon(tile, INK, top, 1)
+        # Pick the screen-lit rim, not a highlight that rotates with the ant.
+        light = min(range(len(top)),key=lambda i: top[i][1]+.30*top[i][0])
+        j = min(((light-1)%len(top),(light+1)%len(top)),
+                key=lambda i: top[i][1]+.30*top[i][0])
+        pg.draw.line(tile, blend(color,WHITE,.45), top[light],top[j])
+
+    legs = []
+    for side in (-1,1):
+        for i,root in enumerate((-1.9,0.,1.9)):
+            sign = 1 if (i+(side>0))%2 else -1
+            swing = 0. if stride < 0 else sin(phase)*sign*1.65
+            lift = 0. if stride < 0 else max(0.,cos(phase)*sign)*1.25
+            legs.append(((root,side*1.0,2.25),
+                         (root*1.52+swing*.40,side*3.5,2.+lift*.5),
+                         (root*2.13+swing,side*(5.0 if i==1 else 4.45),lift)))
+    legs.sort(key=lambda path: proj(*path[-1])[1])
+    for path in legs[:3]:
+        limb(path, foot_ink)
+    for path in legs[3:]:
+        limb(path, blend(foot_ink,pale,.32))
+    limb(((-6.2,0.,1.1),(-2.2,0.,1.6),(4.6,0.,1.6)), dark, 3)
+
+    for side in (-1,1):
+        limb(((6.,side*1.25,2.6),(8.25,side*3.,2.7),(10.5,side*3.9,2.2)),
+             HERO_GOLD if hero else pale)
+        if role != "worker":
+            limb(((6.1,side*.95,1.8),(7.8,side*1.8,1.5),(8.9,side*.76,1.4)), pale)
+
+    abdomen = (((-10.4,0.),(-8.6,-2.9),(-5.5,-3.1),(-3.1,-1.2),(-3.1,1.2),
+                (-5.5,3.1),(-8.6,2.9)))
+    thorax = ((-3.,0.),(-1.6,-2.3),(1.7,-2.3),(3.,0.),(1.7,2.3),(-1.6,2.3))
+    wide = 2.9 if role != "worker" else 2.4
+    head = ((2.7,0.),(4.25,-wide),(6.5,-wide),(7.65,-1.),
+            (7.65,1.),(6.5,wide),(4.25,wide))
+    for profile,z,tint,center in sorted((
+            (abdomen,3.5,coat,-6.4), (thorax,3.5,HERO_GOLD if hero else coat,0.),
+            (head,3.15,pale if role != "worker" else coat,5.4)),
+            key=lambda part: proj(part[3],0.)[1]):
+        shell(profile,z,tint)
+    return tile

@@ -8,6 +8,7 @@ import pygame as pg
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
+from reel_motion import turn_toward
 from reel_timing import FPS
 
 BLACK = (8, 12, 17)
@@ -134,7 +135,7 @@ class HeroEntrance:
         return layer
 
     def _attackers(self, s, t):
-        # One continuous shot. The same ants approach, brace, and backpedal;
+        # One continuous shot. The same ants approach, brace, and flee;
         # no pose or screen-position reset when the Hero enters the light.
         for n, (start, stop, flee, delay, size) in enumerate((
                 ((35,444),(98,335),(43,397),.02,2.05),
@@ -146,10 +147,18 @@ class HeroEntrance:
             x=start[0]+(stop[0]-start[0])*u+(flee[0]-stop[0])*back
             y=start[1]+(stop[1]-start[1])*u+(flee[1]-stop[1])*back
             approach=atan2((stop[1]-start[1])/.68,stop[0]-start[0])
-            lookout=atan2((298-y)/.68,135-x)
-            bearing=approach+(lookout-approach)*smoothstep(clamped((t-delay-.75)/.60))
+            lookout = atan2((298-stop[1])/.68,135-stop[0])
+            depart = atan2((flee[1]-stop[1])/.68, flee[0]-stop[0])
+            if retreat_t > 0:
+                bearing = depart
+            elif approach_t < 1:
+                bearing = approach
+            elif t-delay < 1.32:
+                bearing = turn_toward(approach, lookout, smoothstep(clamped((t-delay-1.03)/.29)))
+            else:
+                bearing = turn_toward(lookout, depart, smoothstep(clamped((t-delay-1.32)/.33)))
             # Tie leg phase to traveled distance, so the feet naturally stop.
-            phase=25*u-18*back+n*pi
+            phase=25*u+18*back+n*pi
             walker(s,(x,y),size,bearing,phase,self.attacker,
                    gait=4*(approach_t*(1-approach_t)+retreat_t*(1-retreat_t)))
 
