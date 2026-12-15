@@ -44,3 +44,17 @@ def draw_wake(surface, x, y, heading, age):
         if gain == 1. and local < 14:
             # A flick of lighter water at the strongest part of the crest.
             pg.draw.lines(surface,(215,247,239,round(183*strength)),False,ridge[4:7],1)
+
+
+def draw_wake_head(surface,x,y,heading,age):
+    """Connect the dispersing crescents to the ant as a short split wake."""
+    if not 0 <= age < 9:
+        return
+    fx,fy=cos(heading),sin(heading)
+    strength=1-age/10
+    def point(rear,side):
+        return round(x-fx*rear-fy*side),round(y-fy*rear+fx*side)
+    for direction in (-1,1):
+        points=[point(rear,direction*wide) for rear,wide in ((4,1.5),(7,3.5),(10,5.5),(13,8))]
+        for i,(a,b) in enumerate(zip(points,points[1:])):
+            pg.draw.line(surface,(198,238,229,round((200-38*i)*strength)),a,b)

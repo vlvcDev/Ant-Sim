@@ -10,7 +10,8 @@ import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
 from reel_hero_pose import hero_action
-from reel_ant_sprites import draw_hero_ant, draw_segmented_ant, paint_layered
+from reel_ant_sprites import (direction_frame, draw_hero_ant, draw_segmented_ant,
+                              layered_sprite, paint_layered)
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_cave_depth import paint_contacts, paint_depth_tile
@@ -432,9 +433,10 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False):
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
+        self.pond_ant_reflections = pond_ant_reflections
         self.hero_foot_dust = None
         if hero_foot_dust and hero_strike_ticks is not None:
             from reel_hero_dust import HeroFootDust
@@ -635,9 +637,22 @@ class Art:
         flood = getattr(race, "flash_flood", None)
         if self.flood_wet_floor is not None and flood is not None and show_deliveries:
             self.flood_wet_floor.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
+        reflections = []
+        if self.pond_ant_reflections and segmented and self.pools:
+            wet = {point for pool in self.pools for point in pool.cells}
+            for ant in race.ants:
+                x,y = (ant_poses.get(ant,(ant.x,ant.y)) if ant_poses is not None else (ant.x,ant.y))
+                if (int(x),int(y)) not in wet or not view.collidepoint(round(x*CELL),round(y*CELL)):
+                    continue
+                angle,moving=facings.get(id(ant),(ant.angle,False))
+                stride=(int(art_tick*.5)+(ant.ready & 3))%4 if moving else -1
+                role="hero" if ant.is_hero else "worker" if ant.worker else "warrior"
+                sprite=layered_sprite(ant.colony["color"],role,direction_frame(angle),stride)
+                reflections.append((x*CELL,y*CELL,sprite))
         for pool in self.pools:
             pool.draw(s, race, art_tick, animate=show_deliveries,
-                      event_lighting=self.event_light is not None, visible=terrain_visible)
+                      event_lighting=self.event_light is not None, visible=terrain_visible,
+                      reflections=reflections)
         if self.event_light and show_deliveries:
             source = (None if collapse is None else
                       tuple(n/CELL for n in cave_in_bounds(collapse).center))

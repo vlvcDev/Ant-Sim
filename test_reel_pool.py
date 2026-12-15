@@ -224,3 +224,35 @@ class PoolTests(unittest.TestCase):
         draw_wake(surface,50,50,0.,15)
         self.assertGreaterEqual(surface.get_bounding_rect().height,37)
         self.assertLess(surface.get_bounding_rect().right,50)
+
+    def test_wake_head_is_attached_to_recent_motion_and_expires_at_rest(self):
+        ant=type("Ant",(),{})()
+        ant.x,ant.y,ant.angle=5.,5.,0.
+        race=SimpleNamespace(tick=0,ants=[ant],cave=[[0]*12 for _ in range(12)])
+        pool=MineralPool(PoolSite(3,3,6,6),PALETTES["amethyst"],10,directional_wakes=True)
+        pool.observe(race)
+        self.assertEqual(len(pool.wake_heads),1)
+        race.tick=1;ant.x+=.2
+        pool.observe(race)
+        self.assertAlmostEqual(pool.wake_heads[0][1],22)
+        self.assertEqual(len(pool.wakes),1)
+        race.tick=2
+        pool.observe(race)
+        self.assertFalse(pool.wake_heads)
+        self.assertEqual(len(pool.wakes),1)
+
+    def test_reflection_does_not_cross_bank_or_render_from_hidden_source(self):
+        pool=MineralPool(PoolSite(4,4,3,3),PALETTES["amethyst"],10)
+        race=SimpleNamespace(tick=0,ants=[],cave=[[0]*12 for _ in range(12)])
+        sprite=pg.Surface((17,17),pg.SRCALPHA)
+        pg.draw.rect(sprite,(190,170,120,255),(2,2,13,13))
+        baseline=pg.Surface((120,120)); baseline.fill((1,2,3))
+        frame=baseline.copy()
+        pool.draw(baseline,race,0)
+        pool.draw(frame,race,0,reflections=[(65,62,sprite),(39,50,sprite)])
+        self.assertNotEqual(pg.image.tobytes(frame,"RGB"),pg.image.tobytes(baseline,"RGB"))
+        self.assertEqual(frame.get_at((70,65)),baseline.get_at((70,65)))
+        a=pg.Surface((120,120));b=a.copy()
+        pool.draw(a,race,0,visible=lambda x,y:x<5)
+        pool.draw(b,race,0,visible=lambda x,y:x<5,reflections=[(65,62,sprite)])
+        self.assertEqual(pg.image.tobytes(a,"RGB"),pg.image.tobytes(b,"RGB"))

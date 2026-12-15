@@ -33,3 +33,9 @@ ripple, oriented opposite travel. Separate patches can ripple at once, with
 per-ant and local spacing to avoid a white mass. Wake pixels stop
 at the shore and fog, and motion and simulation are unchanged. This preview
 flag is off by default.
+
+Directional wakes also have a short split head that follows the ant's movement
+before it spreads into the detached crescents. `--pond-ant-reflections` separately
+enables a faint, compressed mirror of the existing ant sprites in pond close-ups.
+The reflection is drawn below the ants and clipped to explored water. It does
+not appear in overhead shots, and neither pond preview changes gameplay.

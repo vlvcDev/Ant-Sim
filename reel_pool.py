@@ -10,7 +10,7 @@ import pygame as pg
 from reel_event_light import clear_path, HERO_RADIUS
 from reel_timing import FPS
 from reel_pond_wake import (LOCAL_WAKE_SPACING, MAX_PER_TICK, MAX_WAKES, STEP_TICKS,
-                            WAKE_TICKS, draw_wake)
+                            WAKE_TICKS, draw_wake, draw_wake_head)
 
 RIPPLE_TICKS = 4*FPS//5
 RIPPLE_SPACING = FPS//6
@@ -271,6 +271,7 @@ class MineralPool:
         self.directional_wakes = directional_wakes
         self.wakes = deque(maxlen=MAX_WAKES) if directional_wakes else None
         self.waders = {}
+        self.wake_heads = ()
         self.wake_bins = {}
         self.inside = set()
         self.tick = -1
@@ -308,6 +309,7 @@ class MineralPool:
         inside = set()
         waders = {} if self.directional_wakes else None
         emitted = 0
+        heads = []
         if self.wakes is not None:
             while self.wakes and race.tick-self.wakes[0][0]>WAKE_TICKS:
                 self.wakes.popleft()
@@ -336,6 +338,8 @@ class MineralPool:
                     self.wakes.append((race.tick,ax,ay,facing))
                     self.wake_bins[patch] = last = race.tick
                     emitted += 1
+                if moving and 0 <= race.tick-last < 9 and len(heads)<MAX_PER_TICK:
+                    heads.append((last,ax,ay,facing))
                 waders[ant]=(ax,ay,last)
             elif ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
                 self.ripples.append((race.tick,x,y))
@@ -343,20 +347,36 @@ class MineralPool:
         self.inside = inside
         if waders is not None:
             self.waders = waders
+            self.wake_heads = tuple(heads)
 
-    def draw(self,surface,race,visual_tick,*,animate=True,event_lighting=False,visible=None):
+    def draw(self,surface,race,visual_tick,*,animate=True,event_lighting=False,visible=None,reflections=()):
         covered = {(x,y) for x,y in self.cells if not dry_bank(race.cave,x,y)}
         if len(covered) == len(self.cells):
             return
         self.motion.fill((0,0,0,0))
         w,h = self.size
         if animate:
+            def visible_source(x,y):
+                return visible is None or visible(self.site.x+int(x)//self.cell,
+                                                  self.site.y+int(y)//self.cell)
+            if reflections:
+                from reel_pond_reflection import draw_reflection
+                for px,py,sprite in reflections:
+                    x,y=px-self.origin[0],py-self.origin[1]
+                    if not (0 <= x < w and 0 <= y < h and self.mask.get_at((int(x),int(y))).a):
+                        continue
+                    cell=(self.site.x+int(x)//self.cell,self.site.y+int(y)//self.cell)
+                    if cell in covered or not visible_source(x,y):
+                        continue
+                    draw_reflection(self.motion,sprite,x,y)
             if self.wakes is not None:
                 for then,x,y,heading in self.wakes:
-                    if visible is not None and not visible(self.site.x+int(x)//self.cell,
-                                                           self.site.y+int(y)//self.cell):
+                    if not visible_source(x,y):
                         continue
                     draw_wake(self.motion,x,y,heading,visual_tick-then)
+                for then,x,y,heading in self.wake_heads:
+                    if visible_source(x,y):
+                        draw_wake_head(self.motion,x,y,heading,visual_tick-then)
             for then,x,y in self.ripples:
                 age = max(0,visual_tick-then)
                 if age >= RIPPLE_TICKS:
