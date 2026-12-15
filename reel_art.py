@@ -1,7 +1,7 @@
 """Pixel cave art, race HUD, and opening and result cards."""
 
 import random
-from math import hypot, pi
+from math import cos, hypot, pi, sin
 from functools import lru_cache
 from pathlib import Path
 
@@ -518,6 +518,8 @@ class Art:
             self._paint_tile(race.cave, x, y, rng, True)
 
     def _closeup_center(self, race, shot, motion_tick=None):
+        if shot.kind == "ore-follow":
+            return shot.center_at(race.tick if motion_tick is None else motion_tick)
         if self.camera_shot != shot:
             self.camera_shot = shot
             self.camera_center = shot.center
@@ -600,6 +602,8 @@ class Art:
         segmented = (siege and view is not None
                      and FIELD.width >= SEGMENTED_MIN_ZOOM * view.width)
         facings = (ant_facings or {}) if segmented else {}
+        ore_follow = closeup if view is not None and closeup.kind=="ore-follow" else None
+        subject = ore_follow.subject_at(race.tick) if ore_follow is not None else None
         if collapse and collapse.fell_at is not None and not self.cave_in_painted:
             self._repaint_terrain(race, collapse.cells)
             for i, (x, y) in enumerate(collapse.cells):
@@ -805,8 +809,28 @@ class Art:
             else:
                 pg.draw.circle(s, INK, (x, y), 5)
                 pg.draw.circle(s, color, (x, y), 4)
+            followed = (subject is not None and ant.colony["id"]==ore_follow.team
+                        and ant.worker==(race.tick < ore_follow.payoff)
+                        and (ant.x,ant.y)==subject)
             if isinstance(ant, WarAnt) and ant.worker and ant.cargo:
-                pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+                if followed:
+                    # A bright piece of ore carried in the mandibles, not a HUD badge.
+                    angle = facings.get(id(ant),(ant.angle,False))[0]
+                    ox,oy = x+round(8*cos(angle)),y+round(8*sin(angle))-2
+                    pg.draw.polygon(s, INK,((ox-5,oy),(ox,oy-5),(ox+5,oy),(ox,oy+5)))
+                    pg.draw.polygon(s, ORE_LIGHT,((ox-3,oy),(ox,oy-4),(ox+3,oy),(ox,oy+3)))
+                    pg.draw.line(s, (255,255,233),(ox,oy-2),(ox+1,oy-1))
+                else:
+                    pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+            elif followed:
+                # Brief ground-level footfall dust singles out the actual newborn.
+                age = art_tick-ore_follow.payoff
+                if 0 <= age < 13:
+                    radius = 5+age*.48
+                    for i in range(5):
+                        a = i*2*pi/5+.30
+                        px,py = x+round(radius*cos(a)),y+round(radius*sin(a)*.64)
+                        pg.draw.rect(s, mix(color,ORE_LIGHT,.72*(1-age/13)),(px,py,2,2))
             if isinstance(ant, WorkerAnt) and ant.has_resource:
                 if lead_focus is not None and lead_focus[0] == ant.colony["id"]:
                     pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)
