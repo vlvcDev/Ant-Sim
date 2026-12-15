@@ -9,9 +9,11 @@ from reel_cutscene import FRAMES
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
 from reel_timing import FPS
 
-GOLD = (238, 184, 99)
-EDGE = (255, 233, 162)
-BRONZE = (131, 79, 50)
+BLACK = (8, 12, 17)
+IRON = (42, 44, 46)
+BRONZE = (105, 78, 55)
+RIM = (151, 139, 99)
+COLD = (111, 150, 145)
 
 
 class HeroEntrance:
@@ -32,6 +34,12 @@ class HeroEntrance:
         s = pg.Surface((W, H)).convert()
         s.fill(self.dark)
         if close:
+            # A low, cool shaft from behind the tunnel leaves the front in silhouette.
+            poly(s, mix(self.dark, COLD, .27),
+                 ((80, 74), (179, 66), (204, 108), (184, 285),
+                  (83, 285), (61, 120)))
+            poly(s, mix(self.dark, COLD, .15),
+                 ((88, 85), (171, 80), (186, 116), (175, 258), (94, 264), (78, 122)))
             poly(s, self.floor, ((0, 326), (61, 284), (148, 274), (227, 295),
                                  (270, 326), (270, 480), (0, 480)))
             poly(s, self.rock, ((226, 0), (261, 0), (255, 100), (244, 128),
@@ -42,7 +50,7 @@ class HeroEntrance:
             poly(s, mix(self.floor, self.edge, .16),
                  ((130, 296), (164, 295), (201, 334), (235, 404), (193, 428),
                   (73, 395), (104, 339)))
-            glow(s, (155, 363), 90, self.edge, .71)
+            glow(s, (133, 331), 78, COLD, .67)
             pg.draw.lines(s, mix(self.rock, self.edge, .38), False,
                           [(227, 75), (222, 129), (234, 210), (219, 288)], 3)
             seams = [((64,360),(109,373),(139,364),(183,378),(254,369)),
@@ -94,87 +102,106 @@ class HeroEntrance:
 
     def _retreat(self, s, t):
         s.blit(self.wide, (0, 0))
-        # They race inward in our fictional insert, without moving the real units.
-        for n, (start, goal, delay, size) in enumerate((
-                ((49,382),(112,207),.03,2.25), ((211,423),(157,224),.14,2.0))):
-            u=clamped((t-delay)/1.53)
-            p=smoothstep(u)
-            x=start[0]+(goal[0]-start[0])*p
-            y=start[1]+(goal[1]-start[1])*p
-            turn=atan2(goal[1]-start[1],(goal[0]-start[0])*.68)
-            walker(s,(x,y),size*(1-.21*p),turn,t*33+n*pi,self.coat)
-            for j in range(4):
-                age=((t*7-j*.2) % 1)
-                s.fill(mix(self.floor,self.edge,.34*(1-age)),
-                       (round(x+(j-2)*4),round(y+9+age*16),2,1))
+        for n, (start, stop, flee, delay, size) in enumerate((
+                ((59,365),(118,239),(76,264),.02,2.22),
+                ((199,390),(157,250),(199,280),.12,2.0))):
+            u=smoothstep(clamped((t-delay)/.96))
+            braced=smoothstep(clamped((t-1.07-delay)/.32))
+            xa=start[0]+(stop[0]-start[0])*u+(flee[0]-stop[0])*braced
+            ya=start[1]+(stop[1]-start[1])*u+(flee[1]-stop[1])*braced
+            heading=atan2((stop[1]-start[1])/0.68,stop[0]-start[0])
+            if braced:
+                heading=atan2((flee[1]-stop[1])/0.68,flee[0]-stop[0])
+            walker(s,(xa,ya),size*(1-.13*u),heading,t*31+n*pi,
+                   mix(self.coat,self.floor,.20),planted=u>.98 and braced==0)
+        # The entrance itself blocks off the last bit of reflected light.
+        if t>.97:
+            opacity=smoothstep(clamped((t-.97)/.45))
+            cave_glass=pg.Surface((W,H),pg.SRCALPHA)
+            pg.draw.polygon(cave_glass,(*BLACK,round(172*opacity)),
+                            ((104,184),(110,149),(123,135),(150,135),(166,148),(171,182)))
+            s.blit(cave_glass,(0,0))
 
-    def _joint(self,s,a,b,wa,wb,coat):
+    def _segment(self, s, a, b, wa, wb, shade):
         dx,dy=b[0]-a[0],b[1]-a[1]
-        mag=max(1,hypot(dx,dy))
-        x,y=-dy/mag,dx/mag
-        outline=((a[0]+x*wa,a[1]+y*wa),(b[0]+x*wb,b[1]+y*wb),
-                 (b[0]-x*wb,b[1]-y*wb),(a[0]-x*wa,a[1]-y*wa))
-        poly(s,INK,outline)
-        poly(s,coat,((a[0]+x*wa*.66,a[1]+y*wa*.66),(b[0]+x*wb*.58,b[1]+y*wb*.58),
-                     (b[0]-x*wb*.70,b[1]-y*wb*.70),(a[0]-x*wa*.70,a[1]-y*wa*.70)))
-        pg.draw.line(s,mix(coat,EDGE,.58),
-                     (round(a[0]+x*wa*.33),round(a[1]+y*wa*.33)),
-                     (round(b[0]+x*wb*.38),round(b[1]+y*wb*.38)),2)
+        length=max(1,hypot(dx,dy))
+        nx,ny=-dy/length,dx/length
+        outline=((a[0]+nx*wa,a[1]+ny*wa),(b[0]+nx*wb,b[1]+ny*wb),
+                 (b[0]-nx*wb,b[1]-ny*wb),(a[0]-nx*wa,a[1]-ny*wa))
+        poly(s, BLACK, outline)
+        inner=tuple((x*.77+anchor[0]*.23,y*.77+anchor[1]*.23)
+                    for (x,y),anchor in zip(outline,(a,b,b,a)))
+        poly(s, shade, inner)
+        # A very thin edge where the backlight catches the armor, no flash.
+        pg.draw.line(s, mix(COLD, shade, .34), inner[0], inner[1], 2)
 
-    def _plant(self,s,t):
+    def _loom(self,s,t):
         s.blit(self.detail,(0,0))
-        # A Hero leg uncoils from the unlit tunnel. Never draw the head or body.
-        reach=smoothstep(clamped((t-1.72)/.98))
-        settle=max(0.,1-(t-2.70)/.22) if t>=2.70 else 0.
-        knee=(193-32*reach,257+17*reach)
-        foot=(188-60*reach,305+54*reach+3*settle)
-        ankle=(foot[0]+10, foot[1]-10*reach)
-        if reach>.05:
-            glow(s,(145,346),round(18+53*reach),GOLD,reach*.77)
-            pg.draw.ellipse(s,self.dark,(round(foot[0]-28),round(foot[1]+1),
-                                        round(24+28*reach),max(3,round(13*reach))))
-            self._joint(s,(219,234),knee,19,11,mix(BRONZE,INK,.10))
-            self._joint(s,knee,ankle,12,5,mix(BRONZE,GOLD,.60))
-            self._joint(s,ankle,foot,6,3,mix(BRONZE,GOLD,.46))
-            # Two plate seams and a hooked toe break the silhouette into an insect limb.
-            for u in (.29,.53):
-                sx=knee[0]+(ankle[0]-knee[0])*u
-                sy=knee[1]+(ankle[1]-knee[1])*u
-                pg.draw.line(s,BRONZE,(round(sx-7),round(sy-4)),(round(sx+7),round(sy+3)),2)
-            poly(s,INK,((foot[0]-1,foot[1]-5),(foot[0]+5,foot[1]+1),
-                        (foot[0]-7,foot[1]+4),(foot[0]-8,foot[1]+1)))
-            pg.draw.line(s,GOLD,(round(foot[0]-2),round(foot[1])),
-                         (round(foot[0]-6),round(foot[1]+2)),2)
-            pg.draw.circle(s,INK,(round(knee[0]),round(knee[1])),10)
-            pg.draw.circle(s,BRONZE,(round(knee[0]),round(knee[1])),7)
-            pg.draw.line(s,EDGE,(round(knee[0]-5),round(knee[1]-2)),
-                         (round(knee[0]),round(knee[1]-5)),2)
-            if t>3.08:
-                a=smoothstep(clamped((t-3.08)/.50))
-                px=knee[0]+(foot[0]-knee[0])*a
-                py=knee[1]+(foot[1]-knee[1])*a
-                s.fill(EDGE,(round(px-3),round(py-1),5,2))
-        age=t-2.70
-        if 0<=age<.52:
-            for x,y,dy,width in self.dust:
-                u=age/.52
-                px=128+x*(.33+u)
-                py=359-y*4*u*(1-u)+dy*u
-                c=mix(self.edge,self.floor,u)
-                s.fill(c,(round(px),round(py),width,1))
-        # The defenders turn to look up, then hold; the cut doesn't reveal their fate.
-        for index,(x,y,bearing) in enumerate(((56,399,-1.1),(210,414,-2.4))):
-            turn=smoothstep(clamped((t-2.62-index*.09)/.24))
-            walker(s,(x,y),2.22-index*.26,bearing+.32*(1-turn),index*pi,self.coat,planted=True)
-        poly(s,self.dark,((194,0),(270,0),(270,251),(247,240),(220,247),(201,226),(204,158)))
+        push=smoothstep(clamped((t-1.40)/1.97))
+        size=.61+.52*push
+        cy=169+48*push
+        # Only head, antennae and front limbs emerge; the body is still behind the doorway.
+        def pt(a,b):
+            return round(135+a*size), round(cy+b*size)
+
+        shadow=pg.Surface((W,H),pg.SRCALPHA)
+        pg.draw.ellipse(shadow,(4,8,12,183),
+                       (round(28-9*push),round(332-6*push),round(215+21*push),round(73+26*push)))
+        s.blit(shadow,(0,0))
+        for side,at in ((-1,2.13),(1,2.99)):
+            plant=smoothstep(clamped((t-at+.32)/.32))
+            elbow=pt(side*(65+7*plant),34+10*plant)
+            ankle=pt(side*(54+18*plant),92+29*plant)
+            toe=pt(side*(45+18*plant),102+30*plant)
+            self._segment(s,pt(side*37,4),elbow,13*size,11*size,IRON)
+            self._segment(s,elbow,ankle,11*size,5.9*size,mix(IRON,BRONZE,.21))
+            pg.draw.circle(s,BLACK,elbow,max(2,round(9*size)))
+            self._segment(s,ankle,toe,5*size,2.6*size,mix(IRON,BRONZE,.28))
+            pg.draw.line(s,BRONZE,pt(side*(49+18*plant),100+30*plant),toe,2)
+            age=t-at
+            if 0<=age<.43:
+                for x,y,drift,width in self.dust[:10]:
+                    u=age/.43
+                    px=toe[0]+x*(.15+.56*u)
+                    py=toe[1]-y*2*u*(1-u)+drift*u
+                    s.fill(mix(self.edge,self.floor,u),(round(px),round(py),width,1))
+
+        # Both antennae bend out of the silhouette. The tapered jaws read as
+        # an ant in profile rather than a helmet with a glowing face.
+        for side in (-1,1):
+            sway=sin(t*3.1+side)*2
+            points=[pt(side*22,-22),pt(side*39,-62),pt(side*(63+sway),-69)]
+            pg.draw.lines(s,BLACK,False,points,max(3,round(5*size)))
+            pg.draw.lines(s,mix(COLD,IRON,.41),False,points,max(1,round(1.5*size)))
+            outline=[pt(side*a,b) for a,b in ((10,25),(37,20),(44,40),(29,63),(14,58),(27,40),(13,40))]
+            poly(s,BLACK,outline)
+            pg.draw.lines(s,mix(BRONZE,RIM,.26),False,outline[1:4],2)
+        head=[pt(a,b) for a,b in ((-47,8),(-44,-22),(-30,-38),(0,-40),(33,-36),
+                                  (48,-20),(47,8),(30,27),(0,34),(-31,27))]
+        poly(s,BLACK,head)
+        crown=[pt(a,b) for a,b in ((-39,-19),(-27,-33),(0,-36),(28,-32),(39,-19),
+                                   (27,-14),(-23,-14))]
+        poly(s,mix(IRON,self.coat,.12),crown)
+        pg.draw.lines(s,mix(COLD,IRON,.49),False,head[1:6],2)
+        visor=[pt(a,b) for a,b in ((-41,-9),(-20,-15),(0,-11),(20,-15),(40,-8),
+                                   (22,-4),(0,-7),(-22,-4))]
+        poly(s,mix(IRON,BRONZE,.36),visor)
+        # Tiny late glints, positioned at the sides of the head, not a sparkle.
+        if t>3.36:
+            for sign in (-1,1):
+                pg.draw.line(s,mix(IRON,RIM,.57),pt(sign*27,2),pt(sign*33,0),2)
+        for n,(x,y,theta) in enumerate(((49,402,-1.02),(222,417,-2.01))):
+            creep=smoothstep(clamped((t-2.12-n*.20)/.42))
+            walker(s,(x+(-1 if n==0 else 1)*17*creep,y+7*creep),1.89-n*.23,
+                   theta,n*pi,mix(self.coat,self.floor,.28),planted=True)
 
     def draw(self,target,frame):
         t=max(0,min(FRAMES-1,frame))/FPS
         s=self.canvas
-        if t<1.64:
+        if t<1.40:
             self._retreat(s,t)
         else:
-            self._plant(s,t)
+            self._loom(s,t)
         s.fill(INK,(0,0,W,14))
         s.fill(INK,(0,H-14,W,14))
         pg.transform.scale(s,target.get_size(),target)

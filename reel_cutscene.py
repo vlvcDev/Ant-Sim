@@ -71,13 +71,13 @@ def insert_soundtrack(path, cutscene):
         mix[i:i+n] += amp * env * (np.sin(phase) + grit*np.sin(2.9*phase))
 
     if cutscene.kind == "hero-rises":
-        # Retreating feet taper to silence; the real reveal cue stays on the match.
-        tone(.04, 43, 1.18, .10, sweep=-9, grit=.16)
-        for t in (.23, .47, .65, .90, 1.14):
-            tone(t, 225, .13, .085, sweep=-900, grit=.48)
-        tone(2.68, 82, .43, .26, sweep=-125, grit=.46)
-        tone(2.70, 330, .16, .12, sweep=-740, grit=.32)
-        tone(3.14, 460, .37, .08, sweep=-20, grit=.20)
+        # Retreat, a short silence, then two dull steps rather than a heroic flourish.
+        for t in (.17, .37, .55, .76, .94):
+            tone(t, 177, .135, .076, sweep=-690, grit=.46)
+        tone(1.51, 44, 2.09, .12, sweep=5, grit=.22)
+        for t, hz in ((2.13, 93), (2.99, 79)):
+            tone(t, hz, .40, .27, sweep=-113, grit=.61)
+            tone(t+.018, 354, .145, .10, sweep=-996, grit=.63)
     else:
         # Soft footfalls and air, a stone tick, then an unreal mineral resonance.
         tone(0, 48, 1.7, .12, sweep=-7, grit=.18)
