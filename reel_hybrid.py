@@ -132,7 +132,8 @@ class OreSiege(War):
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True):
+                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
+                 cave_layout="classic"):
         self.trap_rng = Random(f"ant-arena/ore-siege/trapped-nest/v1/{seed}") if trapped_nest else None
         self.trapped_nests = []
         self.invader_kind = invader_kind
@@ -186,7 +187,7 @@ class OreSiege(War):
         self.hero_impacts = deque(maxlen=72)
         self.first_territory_hits = {}
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
-                         tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
+                         tunnels=False, lifesteal=.25, fortress_layout=fortress_layout, cave_layout=cave_layout)
         self.shelf_chamber = None
         if shelf_chambers:
             protected = {}

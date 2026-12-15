@@ -150,7 +150,7 @@ class War:
 
     def __init__(self, seed, *, starting_ants=None, lifesteal=LIFESTEAL_CHANCE,
                  rally=True, strategies=True, adaptive_spawns=True, tunnels=True,
-                 fortress_layout="auto"):
+                 fortress_layout="auto", cave_layout="classic"):
         self.starting_ants = starting_ants = starting_count(seed, starting_ants)
         if not 0 <= lifesteal <= 1:
             raise ValueError("Lifesteal must be a probability from 0 to 1.")
@@ -175,7 +175,7 @@ class War:
         self.fallen = set()
         self.taken = []
         self.ants = []
-        self.map = WarMap(seed, fortress_layout=fortress_layout)
+        self.map = WarMap(seed, fortress_layout=fortress_layout, cave_layout=cave_layout)
         self.cave = self.map.tiles
         self.recruited = []
         self.tunnel_at = scheduled_breach(seed) if tunnels else None

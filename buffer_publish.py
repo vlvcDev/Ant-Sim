@@ -200,6 +200,7 @@ def render_candidates(day, slot):
 
 
 def choose_seed(candidates):
+    from reel_cave_layouts import select_cave_layout
     from reel_cutscene import CutawayEvents, SECONDS as CUTAWAY_SECONDS, first_playback_frames
     from reel_flash_flood import flood_roll
     from render_reel import INTRO, REVEAL, FPS, war_match_length
@@ -211,6 +212,7 @@ def choose_seed(candidates):
         flood = flood_roll(seed)
         try:
             war_match_length(seed, hybrid=True, hero_event=True, cave_in_event=True,
+                             cave_layout=select_cave_layout(seed),
                              flash_flood=flood, pool_sites=[] if flood else None,
                              playback=frames, event_ticks=cues, closeups=shots,
                              tunnel_ticks=tunnel, truce_cues=truce, ore_follow_shots=ore_follow_shots,
