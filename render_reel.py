@@ -114,7 +114,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                      shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None, hero_cutscene_events=None,
-                     cave_cutscene_events=None, exact_finish=False):
+                     cave_cutscene_events=None, flood_cutscene_events=None, exact_finish=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
@@ -167,6 +167,9 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
             tunnel_ticks.append((collapse.fell_at, "collapse"))
     if cave_cutscene_events is not None and collapse and collapse.fell_at is not None:
         cave_cutscene_events.append(collapse)
+    flood = getattr(trial, "flash_flood", None)
+    if flood_cutscene_events is not None and flood and flood.burst_at is not None:
+        flood_cutscene_events.append(flood)
     if cutscene_events is not None:
         cutscene_events.extend(getattr(trial, "trapped_nests", ()))
     total_frames = trial.tick if exact_finish else full_match_frames(trial.tick)
@@ -205,7 +208,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
-           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False):
+           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
+           flood_cutscene=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -252,6 +256,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     if shallow_pool is None:
         shallow_pool = hybrid
     shallow_pool = shallow_pool or pool_tiles is not None
+    if flood_cutscene and not (hybrid and event_cutscene and flash_flood and shallow_pool):
+        raise ValueError("--flood-cutscene requires Ore Siege, a flood-enabled match, ponds, and cutaways.")
     if shallow_pool and not hybrid:
         raise ValueError("--shallow-pool only applies to Ore Siege.")
     if discovery_fog is None:
@@ -303,6 +309,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     cutscene_events = [] if event_cutscene else None
     hero_cutscene_events = [] if hero_cutscene else None
     cave_cutscene_events = [] if cave_in_cutscene else None
+    flood_cutscene_events = [] if flood_cutscene else None
     retime = None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
@@ -318,7 +325,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  invader_kind=invader_kind, trapped_nest=trapped_nest,
                                  cutscene_events=cutscene_events,
                                  hero_cutscene_events=hero_cutscene_events,
-                                 cave_cutscene_events=cave_cutscene_events, exact_finish=hybrid)
+                                 cave_cutscene_events=cave_cutscene_events,
+                                 flood_cutscene_events=flood_cutscene_events, exact_finish=hybrid)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -338,6 +346,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         cutscene_events, closeups, retime,
         hero_arrival=next(iter(hero_cutscene_events or ()), None),
         collapse=next(iter(cave_cutscene_events or ()), None),
+        flood=next(iter(flood_cutscene_events or ()), None),
     ) if event_cutscene else None
     pg.init()
     pg.display.set_mode((1, 1))
@@ -365,6 +374,11 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                 from reel_hero_entrance import HeroEntrance
                 cutaway = HeroEntrance(cave, race.teams[cutscene.home_team].color,
                                        race.teams[cutscene.team].color)
+            elif cutscene.kind == "flash-flood":
+                from reel_flood_cutaway import FloodCutaway
+                colors = tuple(race.teams[i].color for i in (cutscene.team, cutscene.home_team)
+                               if i is not None)
+                cutaway = FloodCutaway(cave, colors)
             elif cutscene.kind == "cave-in":
                 from reel_cave_cutaway import CaveInCutaway
                 colors = tuple(race.teams[i].color for i in (cutscene.team, cutscene.home_team)
@@ -400,6 +414,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             label, beat_name = {
                                 "hero-rises": ("The Last Guard", "Hero reveal"),
                                 "cave-in": ("The Ceiling Gives", "Cave-in impact"),
+                                "flash-flood": ("The Spillway", "Flood breakthrough"),
                                 "trapped-nest": ("Trapped Nest cutaway", "impact"),
                             }[cutscene.kind]
                             print(f"{label} at {frame/FPS:.2f}s; {beat_name} at {(frame+CUTSCENE_FRAMES)/FPS:.2f}s.")
@@ -577,6 +592,8 @@ def main():
     cutaways.add_argument("--no-event-cutscene", dest="event_cutscene", action="store_false",
                           help="Ore Siege: skip cutaways without disabling the events")
     parser.set_defaults(event_cutscene=None)
+    parser.add_argument("--flood-cutscene", action="store_true",
+                        help="Ore Siege preview: give the one cutaway slot to a selected flood")
     parser.add_argument("--cave-in-cutscene", action="store_true",
                         help="Ore Siege preview: give the one cutaway slot to a selected cave-in")
     parser.add_argument("--hero-cutscene", action="store_true",
@@ -600,7 +617,8 @@ def main():
                         cave_depth=options.cave_depth, fort_handoff=options.fort_handoff,
                         carved_forts=options.carved_forts, invader_kind=options.invader,
                         trapped_nest=options.trapped_nest, event_cutscene=options.event_cutscene,
-                        hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene)
+                        hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene,
+                        flood_cutscene=options.flood_cutscene)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

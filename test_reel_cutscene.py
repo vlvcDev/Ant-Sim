@@ -8,6 +8,7 @@ import numpy as np
 from reel_cutscene import Cutscene, FRAMES, choose_cutscene, first_playback_frames, insert_soundtrack
 from reel_event_camera import Closeup
 from reel_cave_in import CaveIn
+from reel_flash_flood import FlashFlood, Spillway
 from reel_hybrid import TrappedNest
 from reel_timing import FPS, INTRO
 
@@ -75,6 +76,43 @@ class CutsceneTests(unittest.TestCase):
         for before, after in zip(frames[:3], frames[1:4]):
             self.assertGreater(np.any(before != after, axis=2).sum(), 200)
 
+    def test_flood_cutaway_bridges_to_first_burst_with_actual_team_colors(self):
+        wave = FlashFlood(Spillway((3,4), (1,0), (((4,4),),)), 90)
+        wave.burst_at = 116
+        wave.crossed = {1: (2, True), 2: (0, False), 3: (2, False)}
+        shot = Closeup("flash-flood", 80, (4.,4.), 160, 1.8, 2, beat=90, payoff=116)
+        frames = {90: 94, 96: 102, 116: 124}
+        self.assertEqual(choose_cutscene([self.event], [self.shot, shot], frames, flood=wave),
+                         Cutscene("flash-flood", INTRO*FPS+123, 2, 0))
+        self.assertEqual(choose_cutscene([self.event], [self.shot], frames, flood=wave).kind,
+                         "trapped-nest")
+        wave.burst_at = None
+        self.assertIsNone(choose_cutscene([], [shot], frames, flood=wave))
+
+    def test_flood_cutaway_front_advances_and_frames_are_deterministic(self):
+        import pygame as pg
+        from reel_cutscene_art import H, W
+        from reel_flood_cutaway import FloodCutaway, crest_points, flood_front
+        from reel_palette import PALETTES
+
+        if not pg.display.get_init():
+            pg.display.init()
+            self.addCleanup(pg.display.quit)
+        if pg.display.get_surface() is None:
+            pg.display.set_mode((1, 1))
+        self.assertGreater(flood_front(3.8)-flood_front(1), 130)
+        near = crest_points(3.8, flood_front(3.8))
+        far = crest_points(.5, flood_front(.5))
+        self.assertGreater(near[-1][0]-near[0][0], 3*(far[-1][0]-far[0][0]))
+        scene = FloodCutaway(PALETTES["glacier"], ((229, 162, 187), (180, 221, 133)))
+        target = pg.Surface((W,H))
+        scene.draw(target, 21)
+        quiet = pg.surfarray.array3d(target)
+        scene.draw(target, FRAMES-1)
+        self.assertGreater(np.any(quiet != pg.surfarray.array3d(target), axis=2).sum(), 3000)
+        scene.draw(target, 21)
+        self.assertTrue(np.array_equal(quiet, pg.surfarray.array3d(target)))
+
     def test_hero_six_leg_gait_has_fixed_ground_contacts(self):
         from reel_hero_entrance import STRIDE, STANCE, entrance_legs
         a = list(entrance_legs(.12))
@@ -140,7 +178,7 @@ class CutsceneTests(unittest.TestCase):
             path = Path(work) / "audio.wav"
             rate = 44100
             pcm = np.arange(rate * 4, dtype="<i2").tobytes()
-            for kind in ("trapped-nest", "hero-rises", "cave-in"):
+            for kind in ("trapped-nest", "hero-rises", "cave-in", "flash-flood"):
                 with self.subTest(kind=kind):
                     with wave.open(str(path), "wb") as handle:
                         handle.setparams((1, 2, rate, 0, "NONE", "not compressed"))

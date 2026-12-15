@@ -29,13 +29,22 @@ def first_playback_frames(playback):
     return retime
 
 
-def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None):
-    """One slot: an eligible cave-in preview, Hero preview, or Trapped Nest."""
+def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None, flood=None):
+    """One slot: a requested flood, cave-in or Hero preview, or Trapped Nest."""
     def schedule(kind, tick, team, home_team):
         frame = tick if retime is None else retime.get(tick)
         if frame is None or frame < 2:
             return None
         return Cutscene(kind, INTRO * FPS + frame - 1, team, home_team)
+
+    if flood is not None and flood.burst_at is not None and any(
+            shot.kind == "flash-flood" and shot.payoff == flood.burst_at for shot in closeups):
+        teams = Counter(team for team, _ in flood.crossed.values()).most_common(2)
+        first = teams[0][0] if teams else None
+        second = teams[1][0] if len(teams) > 1 else first
+        wave = schedule("flash-flood", flood.burst_at, first, second)
+        if wave is not None:
+            return wave
 
     if collapse is not None and collapse.fell_at is not None and any(
             shot.kind == "cave-in" and shot.payoff == collapse.fell_at for shot in closeups):
@@ -91,6 +100,18 @@ def insert_soundtrack(path, cutscene):
         # One dry chitin snap, clear of the in-match spawn chime.
         tone(3.57, 930, .092, .14, sweep=-4800, grit=.73)
         tone(3.58, 238, .10, .085, sweep=-1030, grit=.31)
+    elif cutscene.kind == "flash-flood":
+        # Seeded filtered noise, not a pitched alarm or a borrowed sample.
+        # The rising wash yields to the original in-match splash.
+        rng = np.random.default_rng(884)
+        t = np.arange(len(mix), dtype=np.float32)/rate
+        source = rng.normal(0, 1, len(mix)).astype(np.float32)
+        wash = np.convolve(source, np.ones(25, dtype=np.float32)/25, mode="same")
+        swell = np.clip((t-.15)/3.52, 0, 1)**2.1 * np.clip((3.86-t)/.14, 0, 1)
+        mix += .7*wash*swell + .12*np.sin(2*np.pi*(37*t+3.6*t*t))*swell
+        for beat, hz, volume in ((.42, 690, .075), (1.05, 570, .09), (1.66, 490, .10),
+                                 (2.30, 325, .13), (2.83, 266, .16), (3.13, 214, .15)):
+            tone(beat, hz, .24, volume, sweep=-2.7*hz, grit=.51)
     elif cutscene.kind == "cave-in":
         # High stone ticks give way to a low strain; the actual boom still
         # belongs to the unmodified in-match collapse cue.
