@@ -67,5 +67,7 @@ one suitable chamber with a faint spill targeting 15% of the full map and a
 brighter diagonal core. Rock casts a shadow into the footprint. The light is
 composited over the complete cave scene, including ants, forts, ore, and water,
 and attenuated by the same fog fade. It stays below the HUD and does not change
-the map, simulation, fog discovery, or camera. If the cave has no suitable opening it
+the map, simulation, fog discovery, or camera. Tiny seeded dust motes drift
+and glint inside the beam; the same light mask hides them in rock shadows and
+unexplored fog. If the cave has no suitable opening it
 falls back to the broad shafts instead of lighting through walls.

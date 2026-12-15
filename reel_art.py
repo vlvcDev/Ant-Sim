@@ -953,7 +953,8 @@ class Art:
                          dust_visible=terrain_visible, settling_rubble=self.settling_rubble)
         if sky is not None:
             # Light all world layers once, in cave coordinates, before the zoom.
-            sky.draw(s, race.cave, terrain_visible, fog=fog)
+            sky.draw(s, race.cave, terrain_visible, fog=fog,
+                     tick=art_tick if show_deliveries else None)
             for x, y, hero in heroes:
                 hero_health(x,y,hero)
         s.set_clip(old_clip)

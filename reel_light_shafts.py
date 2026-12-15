@@ -1,10 +1,12 @@
-"""Seeded skylight on cave floors, composited before the spectator fog."""
+"""Seeded cave light with wall occlusion and fog attenuation."""
 from dataclasses import dataclass
-from math import ceil, floor, gcd
+from math import ceil, cos, floor, gcd, sin, tau
 from random import Random
 
 import numpy as np
 import pygame as pg
+
+from reel_timing import FPS
 
 
 def _ease(t):
@@ -258,6 +260,55 @@ def choose_skylight(cave, seed, tint, homes=()):
     return best
 
 
+class _SkylightDust:
+    """Sparse world-space dust. Its visibility comes from the actual light mask."""
+
+    def __init__(self, cast, cave, seed):
+        cast._update_floor(cave)
+        self.cell = cast.cell
+        rng = Random(f"ore-siege/skylight-dust/{seed}")
+        sites = list(cast.lit_tiles)
+        rng.shuffle(sites)
+        anchors = []
+        self.motes = []
+        for x, y in sites:
+            a, b = (x+.5)*self.cell, (y+.5)*self.cell
+            if int(cast.floor[int(a),int(b)].max()) < 26:
+                continue
+            if any((x-u)**2+(y-v)**2 < 5 for u,v in anchors):
+                continue
+            anchors.append((x,y))
+            self.motes.append((a,b,rng.uniform(0,tau),rng.uniform(.72,1.55),
+                               rng.uniform(.105,.235),rng.random(),rng.random() < .32))
+            if len(self.motes) >= 42:
+                break
+
+    def draw(self, destination, cast, tick):
+        left,top = cast.origin
+        w,h = cast.size
+        for a,b,phase,speed,pulse,offset,large in self.motes:
+            # Slowly change direction rather than flying across the screen.
+            t = phase + tick*speed/FPS
+            x = round(a + self.cell*(.68*sin(t)+.22*cos(t*1.43+phase)))
+            y = round(b + self.cell*.49*sin(t*.68+phase))
+            fade = max(0., (sin((tick/FPS*pulse+offset)*tau)+.30)/1.30)
+            glow = fade*fade*(3.-2.*fade)
+            if glow <= .05:
+                continue
+            # Sample every drawn pixel. No sparks on blocked rock, outside the
+            # beam, or through fog; no alternate mask to drift during a zoom.
+            spots = ((0,0,1.),(1,0,.35),(0,1,.28)) if large else ((0,0,1.),)
+            for dx,dy,weight in spots:
+                px,py = x+dx,y+dy
+                if not (0 <= px < w and 0 <= py < h):
+                    continue
+                beam = max(cast.surface.get_at((px,py))[:3])
+                level = round(max(0,beam-8)*2.0*glow*weight)
+                if level:
+                    destination.fill((level,level,round(level*.82)),
+                                     (left+px,top+py,1,1),special_flags=pg.BLEND_RGB_ADD)
+
+
 class LightShafts:
     def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False):
         shaft = choose_skylight(cave,seed,tint,homes) if skylight else None
@@ -266,7 +317,10 @@ class LightShafts:
                        choose_broad_shafts(cave,seed,tint,homes) if broad or skylight else
                        choose_shafts(cave,seed,homes))
         self.casts = tuple(_Cast(item,cave,cell,tint,sky=self.skylight) for item in self.shafts)
+        self.dust = _SkylightDust(self.casts[0],cave,seed) if self.skylight else None
 
-    def draw(self, destination, cave, visible=None, *, fog=None):
+    def draw(self, destination, cave, visible=None, *, fog=None, tick=None):
         for cast in self.casts:
             cast.draw(destination,cave,visible,fog=fog)
+        if self.dust is not None and tick is not None:
+            self.dust.draw(destination,self.casts[0],tick)

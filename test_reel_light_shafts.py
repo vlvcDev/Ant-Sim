@@ -106,7 +106,7 @@ class LightShaftTests(unittest.TestCase):
         control.cave(base,race)
         art.cave(actual,race)
         fog = art.discovery_fog
-        art.light_shafts.draw(light,race.cave,fog.tile_visible,fog=fog)
+        art.light_shafts.draw(light,race.cave,fog.tile_visible,fog=fog,tick=race.tick)
         # The actual match includes ore, forts and wide-shot ants. Lighting
         # must match additive composition over the finished scene, not under it.
         before = pg.surfarray.array3d(base)
@@ -133,10 +133,33 @@ class LightShaftTests(unittest.TestCase):
             self.assertEqual(canvas.get_at((74,76))[:3],
                              tuple((c*(255-opacity)+127)//255 for c in full))
 
+    def test_skylight_dust_drifts_reproducibly_inside_visible_light(self):
+        from reel_art import PALETTES
+        race = OreSiege(47,cave_layout="grand-caverns")
+        art = Art(race,47,PALETTES["moss"],cave_skylight=True)
+        light = art.light_shafts
+        self.assertTrue(light.skylight)
+        self.assertGreaterEqual(len(light.dust.motes),20)
+
+        def frame(tick, visible=None):
+            canvas = pg.Surface(FIELD.size)
+            light.draw(canvas,race.cave,visible,tick=tick)
+            return pg.surfarray.array3d(canvas)
+
+        bare = frame(None)
+        first = frame(450)
+        self.assertTrue(np.array_equal(first,frame(450)))
+        self.assertFalse(np.array_equal(first,frame(480)))
+        motes = np.any(first != bare,axis=2)
+        self.assertGreater(motes.sum(),8)
+        self.assertFalse(np.any(motes & ~np.any(bare,axis=2)))
+        self.assertFalse(np.any(frame(450,lambda x,y:False)))
+
     def test_tight_anthill_falls_back_to_broad_beams(self):
         race = OreSiege(17,cave_layout="anthill")
         art = Art(race,17,cave_skylight=True)
         self.assertFalse(art.light_shafts.skylight)
+        self.assertIsNone(art.light_shafts.dust)
         self.assertTrue(art.light_shafts.casts)
         self.assertTrue(all(cast.floor_area(race.cave)<90 for cast in art.light_shafts.casts))
 
