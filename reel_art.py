@@ -346,16 +346,6 @@ def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_vi
         outline = box.inflate(8, 8)
         pg.draw.rect(surface, INK, outline.inflate(4, 4), 3)
         pg.draw.rect(surface, glow, outline, 2)
-        # Arrowheads mark the tunnel, not the nearest fort or clash.
-        for sign in (-1, 1):
-            x = cx + sign*(box.w//2+10)
-            points = ((x, cy), (x+sign*6, cy-4), (x+sign*6, cy+4))
-            pg.draw.polygon(surface, INK, points)
-            pg.draw.lines(surface, glow, False, (points[1], points[0], points[2]), 2)
-        crack = [(box.left+box.w*i/6, box.top+box.h*(.22+.21*(i % 2)))
-                 for i in range(7)]
-        pg.draw.lines(surface, INK, False, crack, 4)
-        pg.draw.lines(surface, chalk, False, crack, 2)
         # A few angular chips break off the ceiling and accelerate downward.
         # Each has one staggered fall, rather than looping sparkle streaks.
         for i in range(min(6, len(event.cells)+2)):

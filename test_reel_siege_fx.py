@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from reel_art import CELL, FIELD, cave_in_mark, stand_ring
+from reel_art import CELL, FIELD, cave_in_bounds, cave_in_mark, stand_ring
 from reel_cave_in import CaveIn
 from reel_palette import PALETTES
 from reel_hybrid import ORE_FLASH_SPACING, OreSiege, Truce
@@ -32,6 +32,28 @@ class SiegeEffectTests(unittest.TestCase):
         s.fill((0,0,0))
         stand_ring(s, fort, cave, 18, (240, 140, 90))
         self.assertEqual(s.get_at(east)[:3], (0,0,0))
+
+    def test_cave_in_warning_is_a_rectangle_without_interior_marks(self):
+        s = pg.Surface(FIELD.size)
+        floor = (37, 48, 57)
+        s.fill(floor)
+        event = CaveIn(((4, 4), (5, 4), (6, 4), (4, 5), (5, 5), (6, 5)), 100)
+        box = cave_in_bounds(event)
+        outline = box.inflate(8, 8)
+        border = outline.inflate(4, 4)
+        # At the first beat of the warning no physical chips have fallen yet.
+        cave_in_mark(s, event, 101, PALETTES["moss"])
+        self.assertNotEqual(s.get_at(outline.topleft)[:3], floor)
+        fill = s.get_at(box.center)[:3]
+        self.assertNotEqual(fill, floor)
+        self.assertTrue(all(s.get_at((x, y))[:3] == fill
+                            for x in range(box.left, box.right)
+                            for y in range(box.top, box.bottom)))
+        scan = border.inflate(26, 12)
+        self.assertTrue(all(s.get_at((x, y))[:3] == floor
+                            for x in range(scan.left, scan.right)
+                            for y in range(scan.top, scan.bottom)
+                            if not border.collidepoint(x, y)))
 
     def test_ceiling_shakes_off_staggered_chips_before_the_actual_drop(self):
         s = pg.Surface(FIELD.size)
