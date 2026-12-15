@@ -34,9 +34,13 @@ def draw_wake(surface, x, y, heading, age):
         radius = 7.1+local*.97
         span = min(1.16,.80+local*.031)
         crease = wake_arc(x,y,heading,local,radius+2.8,span)
-        pg.draw.lines(surface,(8,30,43,round(197*strength*gain)),False,crease,2)
+        pg.draw.lines(surface,(13,42,50,round(170*strength*gain)),False,crease,2)
         ridge = wake_arc(x,y,heading,local,radius,span)
-        pg.draw.lines(surface,(179,234,229,round(229*strength*gain)),False,ridge,2 if gain == 1. and local < 19 else 1)
+        stroke = 2 if gain == 1. and local < 19 else 1
+        # The old crest was one pixel wide. Spread its light over the wider
+        # stroke instead of giving every pixel the old full opacity.
+        opacity = 227 if stroke == 1 else 142
+        pg.draw.lines(surface,(179,234,229,round(opacity*strength*gain)),False,ridge,stroke)
         if gain == 1. and local < 14:
             # A flick of lighter water at the strongest part of the crest.
             pg.draw.lines(surface,(215,247,239,round(183*strength)),False,ridge[4:7],1)
