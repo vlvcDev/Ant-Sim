@@ -433,7 +433,7 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False):
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
         self.pond_ant_reflections = pond_ant_reflections
@@ -472,11 +472,11 @@ class Art:
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
         self.light_shafts = None
-        if self.atmosphere and (light_shafts or large_light_shafts):
+        if self.atmosphere and (light_shafts or large_light_shafts or cave_skylight):
             from reel_light_shafts import LightShafts
             homes = tuple(fort.center for fort in race.forts if fort.home)
             self.light_shafts = LightShafts(race.cave, seed, CELL, self.wall_tint, homes,
-                                            broad=large_light_shafts)
+                                            broad=large_light_shafts, skylight=cave_skylight)
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
@@ -811,6 +811,10 @@ class Art:
                 return None
             # Follow the same broad seeded pockets that light the cave walls.
             level = min(8, round(10*max(0., wall_light_strength(self.seed, x/CELL-.5, y/CELL-.5)-.10)))
+            if self.light_shafts is not None:
+                beam = self.light_shafts.shell_light(x,y)
+                if beam is not None:
+                    return (beam[0],min(8,level+max(1,beam[1]//2)))
             return (self.wall_tint, level) if level else None
 
         # All units use simplified silhouettes in wide shots. Draw the Hero

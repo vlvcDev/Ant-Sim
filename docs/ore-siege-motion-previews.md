@@ -61,3 +61,10 @@ render-only and off by default.
 or two pools of light targeting about 50 floor tiles each after wall occlusion.
 Narrow or blocked caves can have fewer beams. The threshold counts noticeably
 lit floor tiles, not the fainter penumbra; in play, fog still hides unexplored portions.
+
+`--cave-skylight` is a third, separate opt-in profile. It opens up the look of
+one suitable chamber with a faint spill targeting 15% of the full map and a
+brighter diagonal core. Rock casts a shadow into the footprint, and passing
+shells catch some added light in existing close-ups. The map, actors, fog
+discovery, and camera do not change. If the cave has no suitable opening it
+falls back to the broad shafts instead of lighting through walls.

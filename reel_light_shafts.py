@@ -1,6 +1,6 @@
 """Seeded skylight on cave floors, composited before the spectator fog."""
 from dataclasses import dataclass
-from math import ceil, floor
+from math import ceil, floor, gcd
 from random import Random
 
 import numpy as np
@@ -73,7 +73,7 @@ def choose_shafts(cave, seed, homes=()):
 
 
 class _Cast:
-    def __init__(self, shaft, cave, cell, tint):
+    def __init__(self, shaft, cave, cell, tint, *, sky=False):
         h,w = len(cave),len(cave[0])
         end = shaft.x + shaft.reach*shaft.slope
         left = max(0,floor(min(shaft.x-shaft.mouth,end-shaft.spill)))
@@ -96,16 +96,34 @@ class _Cast:
         # Broad colored light with a brighter, offset core; no opaque overlay
         # and no straight strokes crossing the floor texture.
         core = _ease((.63-np.abs(side+.12))/.54)
-        power = (edge*.135+core*.12)*fade*shaft.power
+        if sky:
+            # Low ambient spill across the chamber, one richer diagonal core.
+            edge = _ease((1.-np.abs(side))/.64)
+            core = _ease((.47-np.abs(side+.10))/.40)
+            fade = _ease(depth/2.2) * _ease((1.-along)/.70)
+            power = (edge*.115+core*.17)*fade*shaft.power
+        else:
+            power = (edge*.135+core*.12)*fade*shaft.power
         tint = tuple(round(c*.75+240*.25) for c in tint)
         self.rgb = np.rint(power[:,:,None]*tint).astype(np.uint8)
-        # Ray samples begin under the ledge. The shaft can terminate on a new
-        # collapse wall, but cannot project across it onto a hidden chamber.
-        sx = shaft.x+np.clip(side,-1.,1.)*(shaft.mouth*.7)
+
+        # Sample at two rays per tile axis for the large sheet. The feathered
+        # light itself stays full resolution, without storing full-res rays.
+        ray_cell = gcd(cell,2) if sky else cell
+        self.ray_scale = cell//ray_cell
+        self.ray_size = ((right-left)*ray_cell,(bottom-top)*ray_cell)
+        if self.ray_scale != 1:
+            xx,yy = np.ogrid[left*ray_cell:right*ray_cell,top*ray_cell:bottom*ray_cell]
+            ray_x,ray_y = (xx+.5)/ray_cell,(yy+.5)/ray_cell
+            ray_depth = ray_y-shaft.y
+            ray_radius = shaft.mouth+(shaft.spill-shaft.mouth)*np.clip(ray_depth/shaft.reach,0.,1.)
+            ray_side = (ray_x-shaft.x-shaft.slope*ray_depth)/ray_radius
+        else:
+            ray_x,ray_y,ray_side = world_x,world_y,side
+        # Ray samples begin under the ledge and do not carry light through rock.
+        sx = shaft.x+np.clip(ray_side,-1.,1.)*(shaft.mouth*.7)
         sy = floor(shaft.y)+1.10
-        # The bounding box contains penumbra pixels outside the beam. Their
-        # coordinates are clipped for the gather; they carry no light.
-        x,y = np.broadcast_arrays(world_x,world_y)
+        x,y = np.broadcast_arrays(ray_x,ray_y)
         self.rays = tuple((np.clip(((sx+(x-sx)*u)).astype(np.int16)-left,0,right-left-1),
                            np.clip(((sy+(y-sy)*u)).astype(np.int16)-top,0,bottom-top-1))
                           for u in np.linspace(0,1,ceil(shaft.reach*3)+1))
@@ -120,9 +138,11 @@ class _Cast:
         if signature != self.signature:
             self.signature = signature
             walls = np.asarray(signature,dtype=bool).T
-            open_pixels = np.ones(self.size,dtype=bool)
+            open_pixels = np.ones(self.ray_size,dtype=bool)
             for x,y in self.rays:
                 open_pixels &= ~walls[x,y]
+            if self.ray_scale != 1:
+                open_pixels = open_pixels.repeat(self.ray_scale,0).repeat(self.ray_scale,1)
             self.floor = self.rgb*open_pixels[:,:,None]
             lit = np.any(self.floor,axis=2).reshape(x1-x0,self.cell,y1-y0,self.cell)
             xs,ys = np.where(np.any(lit,axis=(1,3)))
@@ -198,12 +218,59 @@ def choose_broad_shafts(cave, seed, tint, homes=()):
     return tuple(chosen)
 
 
+SKYLIGHT_FOOTPRINT = .15
+SKYLIGHT_SPILL = 6
+
+
+def choose_skylight(cave, seed, tint, homes=()):
+    """Find one footprint near 15% of the arena without punching through walls."""
+    width,height = len(cave[0]),len(cave)
+    target = round(width*height*SKYLIGHT_FOOTPRINT)
+    rng = Random(f"ant-arena/skylight/v1/{seed}")
+    lips = [(x,y) for x,y,_ in _rock_lips(cave,homes)
+            if .36*width <= x <= .72*width and .18*height <= y <= .53*height]
+    rng.shuffle(lips)
+    # Prefer mouths overlooking roomy, shared chambers, not a home nest.
+    lips.sort(key=lambda point: -sum(not cave[y][x]
+              for x in range(max(0,point[0]-14),min(width,point[0]+15))
+              for y in range(point[1]+3,min(height,point[1]+23))))
+    best,error = None,float("inf")
+    for x,y in lips[:20]:
+        slopes = (-.55,-.35,.35,.55)
+        for slope in slopes:
+            for reach,mouth,spill in ((46,11,23),(53,13,27),(57,15,31)):
+                shaft = Shaft(x+.5,y-.015,slope,reach,mouth,spill,1.)
+                area = _Cast(shaft,cave,1,tint,sky=True).floor_area(cave,SKYLIGHT_SPILL)
+                delta = abs(area-target)
+                if .83*target <= area <= 1.17*target and delta < error:
+                    best,error = shaft,delta
+            if error <= .02*target:
+                return best
+    return best
+
+
 class LightShafts:
-    def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False):
-        self.shafts = (choose_broad_shafts(cave,seed,tint,homes) if broad
-                       else choose_shafts(cave,seed,homes))
-        self.casts = tuple(_Cast(shaft,cave,cell,tint) for shaft in self.shafts)
+    def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False):
+        shaft = choose_skylight(cave,seed,tint,homes) if skylight else None
+        self.skylight = shaft is not None
+        self.tint = tint
+        self.shafts = ((shaft,) if self.skylight else
+                       choose_broad_shafts(cave,seed,tint,homes) if broad or skylight else
+                       choose_shafts(cave,seed,homes))
+        self.casts = tuple(_Cast(item,cave,cell,tint,sky=self.skylight) for item in self.shafts)
 
     def draw(self, destination, cave, visible=None):
         for cast in self.casts:
             cast.draw(destination,cave,visible)
+
+    def shell_light(self, x, y):
+        if not self.skylight:
+            return None
+        cast = self.casts[0]
+        px,py = x-cast.origin[0],y-cast.origin[1]
+        if cast.floor is None or not (0 <= px < cast.size[0] and 0 <= py < cast.size[1]):
+            return None
+        amount = int(cast.floor[px,py].max())
+        # Ignore faint spill. A passing shell catches the bright core only.
+        level = min(7,max(0,round((amount-29)/4)))
+        return (self.tint,level) if level else None

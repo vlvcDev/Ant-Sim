@@ -60,6 +60,49 @@ class LightShaftTests(unittest.TestCase):
                 for x,y in np.argwhere(changed):
                     self.assertEqual(race.cave[y//CELL][x//CELL],0)
 
+    def test_chamber_skylight_matches_target_and_respects_live_terrain(self):
+        from reel_art import CELL, PALETTES
+        from reel_light_shafts import SKYLIGHT_SPILL
+        race = OreSiege(47,cave_layout="grand-caverns")
+        palette = PALETTES["moss"]
+        control = Art(race,47,palette,discovery_fog=True)
+        art = Art(race,47,palette,discovery_fog=True,cave_skylight=True)
+        light = art.light_shafts
+        self.assertTrue(light.skylight)
+        self.assertEqual(len(light.casts),1)
+        cast = light.casts[0]
+        area = cast.floor_area(race.cave,SKYLIGHT_SPILL)
+        self.assertAlmostEqual(area/(len(race.cave)*len(race.cave[0])),.15,delta=.01)
+        self.assertLess(cast.floor_area(race.cave,34),.45*area)
+        for _ in range(120):
+            race.step()
+        base,beam = pg.Surface(SIZE),pg.Surface(SIZE)
+        control.cave(base,race)
+        art.cave(beam,race)
+        delta = np.any(pg.surfarray.array3d(base.subsurface(FIELD)) !=
+                       pg.surfarray.array3d(beam.subsurface(FIELD)),axis=2)
+        self.assertGreater(np.count_nonzero(delta),1000)
+        for i,j in np.argwhere(delta.reshape(FIELD.width//CELL,CELL,FIELD.height//CELL,CELL)
+                                           .any(axis=(1,3))):
+            self.assertFalse(race.cave[j][i])
+            self.assertTrue(art.discovery_fog.tile_visible(i,j))
+        peak = np.unravel_index(cast.floor.max(axis=2).argmax(),cast.floor.shape[:2])
+        x,y = tuple(a+b for a,b in zip(cast.origin,peak))
+        self.assertIsNotNone(light.shell_light(x,y))
+        self.assertIsNone(light.shell_light(0,0))
+        race.cave[y//CELL][x//CELL] = 1
+        beam.fill((0,0,0))
+        light.draw(beam,race.cave)
+        self.assertIsNone(light.shell_light(x,y))
+        self.assertEqual(beam.get_at((x,y))[:3],(0,0,0))
+
+    def test_tight_anthill_falls_back_to_broad_beams(self):
+        race = OreSiege(17,cave_layout="anthill")
+        art = Art(race,17,cave_skylight=True)
+        self.assertFalse(art.light_shafts.skylight)
+        self.assertTrue(art.light_shafts.casts)
+        self.assertTrue(all(cast.floor_area(race.cave)<90 for cast in art.light_shafts.casts))
+
     def test_penumbra_fades_softly_and_respects_fog_and_current_walls(self):
         cave = [[0]*16 for _ in range(16)]
         cave[2][5] = 1

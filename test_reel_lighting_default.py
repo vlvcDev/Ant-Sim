@@ -35,6 +35,7 @@ class LightingDefaultTests(unittest.TestCase):
             ("ore-siege", {"ant_cave_lighting": False}, (True, False)),
             ("ore-siege", {"light_shafts": True}, (True, True)),
             ("ore-siege", {"large_light_shafts": True}, (True, True)),
+            ("ore-siege", {"cave_skylight": True}, (True, True)),
             ("war", {}, (False, False)),
             ("ore", {}, (False, False)),
         ):
@@ -49,6 +50,7 @@ class LightingDefaultTests(unittest.TestCase):
                     self.assertIs(art.call_args.kwargs["light_shafts"],options.get("light_shafts",False))
                     self.assertIs(art.call_args.kwargs["large_light_shafts"],
                                   options.get("large_light_shafts",False))
+                    self.assertIs(art.call_args.kwargs["cave_skylight"],options.get("cave_skylight",False))
 
     def test_cave_depth_does_not_apply_to_other_modes(self):
         with self.assertRaisesRegex(ValueError, "only applies to Ore Siege"):
