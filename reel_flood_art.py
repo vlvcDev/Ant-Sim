@@ -99,6 +99,20 @@ class FloodPainter:
             tile.set_alpha(alpha)
             s.blit(tile,(x*cell,y*cell))
         phase = (wave % FRONT_TICKS)/FRONT_TICKS
+        # Small foam rings mark where an ant went under. They fade into the
+        # water, with no persistent marks or extra HUD elements.
+        for tick,x,y,_ in reversed(event.drowned):
+            loss_age = visual_tick-tick
+            if loss_age >= 12:
+                break
+            if loss_age < 0 or not open_tile(int(x),int(y)):
+                continue
+            radius = max(2, round(cell*(.20+loss_age*.062)))
+            at = round(x*cell),round(y*cell)
+            foam = pg.Surface((2*radius+3,2*radius+3),pg.SRCALPHA)
+            pg.draw.circle(foam,(*FOAM,round(205*(1-loss_age/12))),
+                           (radius+1,radius+1),radius,max(1,3-round(loss_age/5)))
+            s.blit(foam,(at[0]-radius-1,at[1]-radius-1))
         for edge in foam_edges(event.arrivals,layers_wet):
             x,y,dx,dy = edge
             if open_tile(x,y) and open_tile(x+dx,y+dy):
