@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from reel_art import trail_colors
 from reel_hybrid import HERO_HP, HERO_OPENING_DELAY, HERO_TICKS, ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
+from reel_hybrid import HERO_FEAR_SPEED, HERO_FEAR_TICKS
 from reel_hybrid import TRUCE_LEAD_TICKS, TRUCE_OPENING_DELAY, TRUCE_TICKS, Truce
 from reel_timing import FPS
 from reel_war import MAX_HP, RALLY_HOLD
@@ -470,6 +471,52 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(match.hero_exit, (hero.hero_until, 0, terminal, "expired"))
         match._maybe_spawn_hero()
         self.assertFalse(any(a.hero_until for a in match.ants))
+
+    def test_hero_panics_both_colonies_once_and_resumes_after_three_seconds(self):
+        match = OreSiege(89, hero_event=True, last_stand=False)
+        fort = match.forts[0]
+        cx, cy = fort.center
+        match.tick = HERO_OPENING_DELAY
+        fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+        for _ in range(10):
+            match._spawn(1, guard=False)
+        attacker = match.ants[-1]
+        attacker.x, attacker.y, attacker.ready = cx+1, cy, 0
+        worker = next(a for a in match.ants if a.worker and a.colony["id"] == 0)
+        worker.x, worker.y, worker.cargo = cx, cy-.2, True
+        outsider = match.ants[-2]
+        outsider.x, outsider.y = cx+fort.radius+.01, cy
+        match._maybe_spawn_hero()
+        spawn = match.tick
+        hero = match.hero_unit
+
+        self.assertIn(attacker, match.hero_fear_routes)
+        self.assertIn(worker, match.hero_fear_routes)
+        self.assertNotIn(outsider, match.hero_fear_routes)
+        self.assertNotIn(hero, match.hero_fear_routes)
+        self.assertEqual(match.hero_fear_until-spawn, 3*FPS)
+        self.assertEqual(match._siege_occupants(fort), {0})
+        attacker.x = cx+.6
+        self.assertFalse(any(attacker in hitters for hitters in match._select_strikes().values()))
+        match._mine_workers()
+        self.assertTrue(worker.cargo)
+
+        for ant in (attacker, worker):
+            x, y = ant.x, ant.y
+            nx, ny = match._movement(ant, {ant: (x, y)})
+            self.assertGreater(dist((nx, ny), (cx, cy)), dist((x, y), (cx, cy)))
+            self.assertAlmostEqual(dist((nx, ny), (x, y)), ant.speed*HERO_FEAR_SPEED)
+            self.assertTrue(match.map.clear(x, y, nx, ny))
+
+        # Entering after the spawn must not add an ant to the original pulse.
+        outsider.x, outsider.y = fort.center
+        match.tick = spawn + HERO_FEAR_TICKS-1
+        match.step()
+        self.assertIn(attacker, match.hero_fear_routes)
+        self.assertNotIn(outsider, match.hero_fear_routes)
+        match.step()
+        self.assertEqual(match.tick, spawn + HERO_FEAR_TICKS+1)
+        self.assertFalse(match.hero_fear_routes)
 
     def test_hero_hits_three_enemies_and_no_more(self):
         match = OreSiege(89, hero_event=True)

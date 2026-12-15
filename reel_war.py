@@ -346,10 +346,10 @@ class War:
     def _record_defeat(self, attacker, victim):
         pass
 
-    def _select_strikes(self):
+    def _select_strikes(self, *, excluded=()):
         strikes = {}
         for ant in self.ants:
-            if ant.worker or self.tick < ant.ready:
+            if ant.worker or self.tick < ant.ready or ant in excluded:
                 continue
             ally = self._ally(ant.colony["id"])
             attack_radius = 1.4 if ant.hero_until else .9

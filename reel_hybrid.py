@@ -31,6 +31,8 @@ TRUCE_LEAD_TICKS = 2 * FPS
 TRUCE_OPENING_DELAY = 15 * FPS
 HERO_HP = 24
 HERO_TICKS = 18 * FPS
+HERO_FEAR_TICKS = 3 * FPS
+HERO_FEAR_SPEED = 1.65
 HERO_OPENING_DELAY = 15 * FPS
 HERO_RIVAL_MIN = 10
 HERO_BURST_FRAMES = 27
@@ -158,6 +160,10 @@ class OreSiege(War):
         self.hero_arrival = None
         self.hero_unit = None
         self.hero_exit = None
+        self.hero_fear_until = -1
+        self.hero_fear_center = None
+        self.hero_fear_revision = -1
+        self.hero_fear_routes = {}
         self.hero_defeats = []
         self.hero_impacts = deque(maxlen=72)
         self.first_territory_hits = {}
@@ -333,6 +339,8 @@ class OreSiege(War):
     def _movement(self, ant, positions, duel=False):
         bridge = self.living_bridge
         x, y = positions[ant]
+        if self.hero_fear_routes and ant in self.hero_fear_routes:
+            return self._hero_retreat(ant, x, y)
         if bridge and bridge.closed_at is None and ant in bridge.crew:
             if bridge.active:
                 # Builders lock in place and do not mine or deliver while linked.
@@ -499,8 +507,8 @@ class OreSiege(War):
                  for x in range(cx-2, cx+2) for y in range(cy-2, cy+2)}
                 for sites in held)
         for ant in workers:
-            if (self.living_bridge and self.living_bridge.closed_at is None
-                    and ant in self.living_bridge.crew):
+            if ant in self.hero_fear_routes or (self.living_bridge
+                    and self.living_bridge.closed_at is None and ant in self.living_bridge.crew):
                 continue
             if ant.cargo:
                 team = ant.colony["id"]
@@ -553,6 +561,45 @@ class OreSiege(War):
                 return result
         return Counter(a.colony["id"] for a in self.ants if not a.worker)
 
+    def _hero_retreat_goal(self, ant):
+        cx, cy = self.hero_fear_center
+        self.map._routes_to((cx, cy))
+        reachable = self.map.distances[cx, cy]
+        here = int(ant.x), int(ant.y)
+        if here not in reachable:
+            # A cave-in can cut this ant off from the original nest.
+            self.map._routes_to(here)
+            reachable = self.map.distances[here]
+        dx, dy = ant.x-cx, ant.y-cy
+        length = hypot(dx, dy)
+        ux, uy = (dx/length, dy/length) if length else (cos(ant.angle), sin(ant.angle))
+        # Aim beyond the sprint's reach; prefer the ant's own sector so the
+        # crowd fans out instead of queuing for one exit. Route around rock.
+        reach = max(12., length + ant.speed*HERO_FEAR_SPEED*HERO_FEAR_TICKS + 3.)
+        gx, gy = cx + ux*reach, cy + uy*reach
+        # Nearest walkable destination to the desired point, within the
+        # connected cave. Coordinate tie-breaks agree on both route engines.
+        return min(reachable, key=lambda p: ((p[0]+.5-gx)**2+(p[1]+.5-gy)**2, p[1], p[0]))
+
+    def _hero_retreat(self, ant, x, y):
+        gx, gy = self.hero_fear_routes[ant]
+        if not self.map.open(gx+.5, gy+.5) or hypot(gx+.5-x, gy+.5-y) < .4:
+            gx, gy = self.hero_fear_routes[ant] = self._hero_retreat_goal(ant)
+        tx, ty = self.map.waypoint(x, y, gx+.5, gy+.5)
+        dx, dy = tx-x, ty-y
+        length = hypot(dx, dy)
+        if length:
+            ant.angle = atan2(dy, dx)
+        speed = ant.speed * HERO_FEAR_SPEED
+        pace = min(1., speed/max(.001, length))
+        point = self.map.slide(x, y, x+dx*pace+ant.recoil_x, y+dy*pace+ant.recoil_y)
+        ant.recoil_x *= .42
+        ant.recoil_y *= .42
+        return point
+
+    def _select_strikes(self):
+        return super()._select_strikes(excluded=self.hero_fear_routes)
+
     def _maybe_spawn_hero(self):
         if not self.hero_event or self.hero_arrival is not None or self.tick < HERO_OPENING_DELAY:
             return
@@ -578,6 +625,12 @@ class OreSiege(War):
         hero.ready = self.tick + 2
         hero.hero_until = self.tick + HERO_TICKS
         self.hero_unit = hero
+        self.hero_fear_until = self.tick + HERO_FEAR_TICKS
+        self.hero_fear_center = fort.center
+        self.hero_fear_revision = self.map.revision
+        cx, cy = fort.center
+        self.hero_fear_routes = {ant: self._hero_retreat_goal(ant) for ant in self.ants
+                                 if ant is not hero and hypot(ant.x-cx, ant.y-cy) <= fort.radius}
 
     def _ally(self, team):
         if self.truce is not None and self.truce_ended is None:
@@ -601,7 +654,11 @@ class OreSiege(War):
 
     def _siege_occupants(self, fort):
         k = self._kernels
-        if k is not None and k.fort_masks is not None and id(fort) in k.fort_indices:
+        if self.hero_fear_routes:
+            x, y = fort.center
+            occupants = {a.colony["id"] for a in self.ants if not a.worker
+                         and a not in self.hero_fear_routes and hypot(a.x-x, a.y-y) <= fort.radius}
+        elif k is not None and k.fort_masks is not None and id(fort) in k.fort_indices:
             mask = int(k.fort_masks[k.fort_indices[id(fort)]])
             occupants = _TEAM_SETS[mask]
         else:
@@ -619,7 +676,7 @@ class OreSiege(War):
         else:
             x, y = fort.center
             nearest = min((hypot(u.x-x, u.y-y), u.colony["id"]) for u in self.ants
-                          if not u.worker and u.colony["id"] in (a, b) and
+                          if not u.worker and u not in self.hero_fear_routes and u.colony["id"] in (a, b) and
                           hypot(u.x-x, u.y-y) <= fort.radius)
             claimant = nearest[1]
         return occupants.difference((a, b)) | {claimant}
@@ -697,6 +754,10 @@ class OreSiege(War):
         self._choose_targets()
 
     def step(self):
+        # A spawn happens after that tick's movement. The next 90 movement
+        # ticks are afraid, and normal orders resume on the following tick.
+        if self.hero_fear_routes and self.tick >= self.hero_fear_until:
+            self.hero_fear_routes.clear()
         if self.truce is not None and self.truce_ended is None and self.tick >= self.truce.tick+TRUCE_TICKS:
             self._end_truce()
         hero = self.hero_unit
@@ -737,10 +798,15 @@ class OreSiege(War):
         return self._advance_siege_units(duel)
 
     def _advance_siege_units(self, duel):
-        if (not self._accelerate or self.living_bridge is not None
+        if self.hero_fear_routes and self.map.revision != self.hero_fear_revision:
+            self.hero_fear_revision = self.map.revision
+            self.hero_fear_routes = {a: self._hero_retreat_goal(a) for a in self.ants
+                                     if a in self.hero_fear_routes}
+        if (not self._accelerate or self.living_bridge is not None or self.hero_fear_routes
                 or "_movement" in self.__dict__ or "_fight" in self.__dict__):
             if self._kernels is not None:
                 self._kernels.invalidate_economy()
+                self._kernels.fort_masks = None
             return super()._advance_units(duel)
         if self._kernels is None:
             from reel_siege_accel import SiegeKernels
