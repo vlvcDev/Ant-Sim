@@ -1,4 +1,5 @@
 """One authored edit beat per reel, independent of the simulation clock."""
+from collections import Counter
 from dataclasses import dataclass
 import wave
 
@@ -14,8 +15,8 @@ FRAMES = SECONDS * FPS
 class Cutscene:
     kind: str
     frame: int          # Zero-based on the *uncut* video timeline.
-    team: int
-    home_team: int
+    team: int | None
+    home_team: int | None
 
 
 def first_playback_frames(playback):
@@ -28,13 +29,22 @@ def first_playback_frames(playback):
     return retime
 
 
-def choose_cutscene(traps, closeups, retime, *, hero_arrival=None):
-    """At most one cutaway; prefer a requested Hero preview over the trap."""
+def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None):
+    """One slot: an eligible cave-in preview, Hero preview, or Trapped Nest."""
     def schedule(kind, tick, team, home_team):
         frame = tick if retime is None else retime.get(tick)
         if frame is None or frame < 2:
             return None
         return Cutscene(kind, INTRO * FPS + frame - 1, team, home_team)
+
+    if collapse is not None and collapse.fell_at is not None and any(
+            shot.kind == "cave-in" and shot.payoff == collapse.fell_at for shot in closeups):
+        teams = Counter(team for _, _, team, _ in collapse.losses).most_common(2)
+        first = teams[0][0] if teams else None
+        second = teams[1][0] if len(teams) > 1 else first
+        cave = schedule("cave-in", collapse.fell_at, first, second)
+        if cave is not None:
+            return cave
 
     if hero_arrival is not None:
         tick, owner, attacker = hero_arrival
@@ -81,6 +91,20 @@ def insert_soundtrack(path, cutscene):
         # One dry chitin snap, clear of the in-match spawn chime.
         tone(3.57, 930, .092, .14, sweep=-4800, grit=.73)
         tone(3.58, 238, .10, .085, sweep=-1030, grit=.31)
+    elif cutscene.kind == "cave-in":
+        # High stone ticks give way to a low strain; the actual boom still
+        # belongs to the unmodified in-match collapse cue.
+        def bed(start, stop, hz, amp):
+            a, b = round(start*rate), round(stop*rate)
+            t = np.arange(b-a, dtype=np.float32)/rate
+            envelope = np.minimum(t/.24, 1) * np.minimum((stop-start-t)/.14, 1)
+            mix[a:b] += amp * envelope * (np.sin(2*np.pi*(hz*t+1.1*t*t))
+                                         + .22*np.sin(t*373+.4*np.sin(t*13)))
+        bed(.62, 3.85, 36, .15)
+        for t, hz, amp in ((.97, 390, .11), (1.49, 325, .15), (2.12, 485, .18),
+                           (2.35, 290, .15), (2.73, 235, .22), (3.14, 187, .25),
+                           (3.48, 100, .21), (3.65, 136, .21)):
+            tone(t, hz, .17, amp, sweep=-3*hz, grit=.78)
     else:
         # Soft footfalls and air, a stone tick, then an unreal mineral resonance.
         tone(0, 48, 1.7, .12, sweep=-7, grit=.18)

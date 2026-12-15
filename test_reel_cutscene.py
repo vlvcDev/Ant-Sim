@@ -7,6 +7,7 @@ import numpy as np
 
 from reel_cutscene import Cutscene, FRAMES, choose_cutscene, first_playback_frames, insert_soundtrack
 from reel_event_camera import Closeup
+from reel_cave_in import CaveIn
 from reel_hybrid import TrappedNest
 from reel_timing import FPS, INTRO
 
@@ -37,6 +38,42 @@ class CutsceneTests(unittest.TestCase):
         self.assertEqual(choose_cutscene([self.event], [self.shot], frames, hero_arrival=hero),
                          Cutscene("trapped-nest", INTRO * FPS + 99, 1, 0))
         self.assertIsNone(choose_cutscene([], [hero_shot], frames))
+
+    def test_cave_in_requires_a_selected_impact_and_preserves_colony_colors(self):
+        collapse = CaveIn(((5, 9), (6, 9)), 100, 120,
+                          ((5.1, 9.1, 3, False), (6.1, 9.1, 0, True), (5.9, 9.3, 3, True)))
+        shot = Closeup("cave-in", 89, (6., 9.), 150, 2.7, 3, beat=100, payoff=120)
+        frames = {96: 100, 100: 105, 120: 134}
+        cut = choose_cutscene([self.event], [self.shot, shot], frames, collapse=collapse)
+        self.assertEqual(cut, Cutscene("cave-in", INTRO * FPS + 133, 3, 0))
+        self.assertEqual(choose_cutscene([self.event], [self.shot], frames, collapse=collapse).kind,
+                         "trapped-nest")
+        self.assertIsNone(choose_cutscene([], [shot], {100: 105}, collapse=collapse))
+        self.assertIsNone(choose_cutscene([], [shot], frames, collapse=CaveIn((), 100)))
+        empty = CaveIn(((5, 9),), 100, 120)
+        self.assertEqual(choose_cutscene([], [shot], frames, collapse=empty),
+                         Cutscene("cave-in", INTRO * FPS + 133, None, None))
+
+    def test_cave_in_cutaway_draws_a_repeatable_moving_scene(self):
+        import pygame as pg
+        from reel_cave_cutaway import CaveInCutaway
+        from reel_cutscene_art import H, W
+        from reel_palette import PALETTES
+
+        if not pg.display.get_init():
+            pg.display.init()
+            self.addCleanup(pg.display.quit)
+        if pg.display.get_surface() is None:
+            pg.display.set_mode((1, 1))
+        scene = CaveInCutaway(PALETTES["moss"], ((210, 80, 120), (72, 200, 190)))
+        surface = pg.Surface((W, H))
+        frames = []
+        for n in (0, 37, 84, FRAMES-1, 37):
+            scene.draw(surface, n)
+            frames.append(pg.surfarray.array3d(surface))
+        self.assertTrue(np.array_equal(frames[1], frames[-1]))
+        for before, after in zip(frames[:3], frames[1:4]):
+            self.assertGreater(np.any(before != after, axis=2).sum(), 200)
 
     def test_hero_six_leg_gait_has_fixed_ground_contacts(self):
         from reel_hero_entrance import STRIDE, STANCE, entrance_legs
@@ -103,17 +140,19 @@ class CutsceneTests(unittest.TestCase):
             path = Path(work) / "audio.wav"
             rate = 44100
             pcm = np.arange(rate * 4, dtype="<i2").tobytes()
-            with wave.open(str(path), "wb") as handle:
-                handle.setparams((1, 2, rate, 0, "NONE", "not compressed"))
-                handle.writeframes(pcm)
-            frame = 67
-            insert_soundtrack(path, Cutscene("trapped-nest", frame, 1, 0))
-            with wave.open(str(path), "rb") as handle:
-                after = handle.readframes(handle.getnframes())
-            a = frame * rate // FPS * 2
-            b = a + FRAMES * rate // FPS * 2
-            self.assertEqual(after[:a] + after[b:], pcm)
-            self.assertGreater(sum(v != 0 for v in after[a:b]), 8000)
+            for kind in ("trapped-nest", "hero-rises", "cave-in"):
+                with self.subTest(kind=kind):
+                    with wave.open(str(path), "wb") as handle:
+                        handle.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+                        handle.writeframes(pcm)
+                    frame = 67
+                    insert_soundtrack(path, Cutscene(kind, frame, 1, 0))
+                    with wave.open(str(path), "rb") as handle:
+                        after = handle.readframes(handle.getnframes())
+                    a = frame * rate // FPS * 2
+                    b = a + FRAMES * rate // FPS * 2
+                    self.assertEqual(after[:a] + after[b:], pcm)
+                    self.assertGreater(sum(v != 0 for v in after[a:b]), 8000)
 
 
 if __name__ == "__main__":
