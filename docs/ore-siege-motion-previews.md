@@ -28,7 +28,8 @@ matched controls. `--flash-flood` can preview a flood on a seed with a valid spi
 ## Pond wakes and ant reflections
 
 Moving ants leave an open crest paired with a trough and a softer second ripple, oriented
-opposite travel. A short V follows the ant before the wake spreads. The crest, trough, and
+opposite travel. A short V follows the ant before the wake spreads. Its strokes start at
+half width and ease to full width over nine ticks. The crest, trough, and
 tips fade into the underlying water rather than ending in a hard outline. Multiple patches
 can ripple at once, with per-ant and local spacing to avoid clutter. Faint mirrors of
 the ant sprites sit beneath their feet in pond close-ups only. Both effects are clipped

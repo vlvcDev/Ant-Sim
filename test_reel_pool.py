@@ -244,6 +244,22 @@ class PoolTests(unittest.TestCase):
         self.assertTrue(any(0 < a < 30 for a in bands))
         self.assertGreater(max(bands), 90)
 
+    def test_wake_stroke_spreads_from_half_to_full_width(self):
+        from unittest.mock import patch
+        from reel_pond_wake import _wake_stamp, WAKE_SPREAD_TICKS
+        for head, initial_radius in ((True, 1.6), (False, 1.95)):
+            ages = [0, WAKE_SPREAD_TICKS/2, WAKE_SPREAD_TICKS-(1 if head else 0)]
+            observed = []
+            for age in ages:
+                _wake_stamp.cache_clear()
+                with patch("reel_pond_wake._stroke") as stroke:
+                    _wake_stamp(0, age, head)
+                    observed.append(stroke.call_args_list[0].args[4])
+            self.assertAlmostEqual(observed[0], initial_radius*.5)
+            self.assertAlmostEqual(observed[1], initial_radius*.75)
+            self.assertGreater(observed[2], initial_radius*.98)
+            _wake_stamp.cache_clear()
+
     def test_wake_head_is_attached_to_recent_motion_and_expires_at_rest(self):
         ant=type("Ant",(),{})()
         ant.x,ant.y,ant.angle=5.,5.,0.

@@ -11,6 +11,7 @@ STEP_TICKS = 10
 LOCAL_WAKE_SPACING = 5
 MAX_PER_TICK = 6
 MAX_WAKES = 36
+WAKE_SPREAD_TICKS = 9
 
 
 def _arc(x, y, heading, age, radius, span):
@@ -57,6 +58,12 @@ _WAKE_DIRECTIONS = 48
 _TIP_TAPER = (.12,.37,.76,.94,1.,1.,1.,.94,.76,.37,.12)
 
 
+def wake_width_scale(age):
+    """Start with a fine waterline, then ease into the usual stroke width."""
+    t = min(1., max(0., age/WAKE_SPREAD_TICKS))
+    return .5 + .5*t*t*(3-2*t)
+
+
 @lru_cache(maxsize=1024)
 def _wake_stamp(direction, age, head):
     heading = direction*tau/_WAKE_DIRECTIONS
@@ -92,8 +99,9 @@ def _wake_stamp(direction, age, head):
     xs, ys = zip(*coordinates)
     ox, oy = floor(min(xs))-2, floor(min(ys))-2
     stamp = pg.Surface((ceil(max(xs))+3-ox, ceil(max(ys))+3-oy), pg.SRCALPHA)
+    width = wake_width_scale(age)
     for points, color, opacities, radius in strokes:
-        _stroke(stamp, points, color, opacities, radius, (ox, oy))
+        _stroke(stamp, points, color, opacities, radius*width, (ox, oy))
     return stamp, ox, oy
 
 
