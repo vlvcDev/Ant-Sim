@@ -19,7 +19,7 @@ from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
-from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Siege, War, WarAnt
+from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Siege, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 MIN_ROLLED_WORKERS = 16
@@ -41,6 +41,8 @@ HERO_IMPACT_FRAMES = 11
 TRAPPED_NEST_CHANCE = .06
 STAND_SECONDS = 8
 STAND_TICKS = STAND_SECONDS * FPS
+STAND_GUARDS = 10
+STAND_GUARD_HP = 4 * MAX_HP
 STAND_WAVE_FLASH = 18
 STAND_WAVE_FRINGE = .9
 WORKER_RESPAWN_TICKS = 4 * FPS
@@ -168,6 +170,7 @@ class OreSiege(War):
         self.last_stands = []
         self.stand_shockwave = stand_shockwave
         self.stand_waves = []
+        self.stand_guards = {}
         self.territory_damage = territory_damage
         self.hero_event = hero_event
         self.hero_arrival = None
@@ -442,7 +445,7 @@ class OreSiege(War):
             if old in remaining:
                 continue
             victor = captors.get(old)
-            if ant.hero_until or victor not in remaining:
+            if ant.hero_until or ant in self.stand_guards or victor not in remaining:
                 continue
             ant.colony = self.nests[victor]
             ant.guard, ant.garrison = False, None
@@ -803,7 +806,9 @@ class OreSiege(War):
             self.hero_exit = (self.tick+1, hero.colony["id"], (hero.x, hero.y), "expired")
             self.noncombat_defeats.append((self.tick+1, hero.x, hero.y, hero.colony["id"]))
             self.ants.remove(hero)
+        self._withdraw_stand_guards(self.tick+1)
         super().step()
+        self._withdraw_stand_guards(self.tick,check_ownership=True)
         while self.noncombat_defeats and self.tick-self.noncombat_defeats[0][0] >= FPS:
             self.noncombat_defeats.popleft()
         if hero is not None and self.hero_exit is None and hero not in self.ants:
@@ -839,7 +844,7 @@ class OreSiege(War):
             self.hero_fear_revision = self.map.revision
             self.hero_fear_routes = {a: self._hero_retreat_goal(a) for a in self.ants
                                      if a in self.hero_fear_routes}
-        if (not self._accelerate or self.living_bridge is not None or self.hero_fear_routes
+        if (not self._accelerate or self.living_bridge is not None or self.hero_fear_routes or self.stand_guards
                 or "_movement" in self.__dict__ or "_fight" in self.__dict__):
             if self._kernels is not None:
                 self._kernels.invalidate_economy()
@@ -928,6 +933,45 @@ class OreSiege(War):
             cleared += int(distance <= fort.radius < hypot(ant.x-x, ant.y-y))
         self.stand_waves.append((self.tick, index, fort.owner, pushed, cleared))
 
+    def _spawn_stand_guards(self,index):
+        """Muster real garrison units at the defended fort, not free raiders."""
+        fort = self.forts[index]
+        cx,cy = fort.center
+        # Rotate the ten posts to face the siege; no ordinary RNG draw needed.
+        rival = self.forts[fort.siege.owner].center
+        bearing = atan2(rival[1]-cy,rival[0]-cx)
+        for i in range(STAND_GUARDS):
+            angle = bearing+i*2*pi/STAND_GUARDS
+            point = cx,cy
+            for radius in (fort.radius*.73, fort.radius*.52, .6):
+                x,y = cx+radius*cos(angle),cy+radius*sin(angle)
+                if self.map.clear(cx,cy,x,y):
+                    point = x,y
+                    break
+            self._keep_ant(WarAnt(*point,self.nests[fort.owner],True,angle,
+                                  .18*self.movement_scale,self.tick+1,
+                                  garrison=index,hp=STAND_GUARD_HP,max_hp=STAND_GUARD_HP))
+            self.stand_guards[self.ants[-1]] = (index,self.tick+STAND_TICKS)
+        if self._kernels is not None:
+            self._kernels.fort_masks = None
+            self._kernels.invalidate_economy()
+
+    def _withdraw_stand_guards(self, tick, *, check_ownership=False):
+        if not self.stand_guards:
+            return
+        if check_ownership:
+            alive = set(self.ants)
+            self.stand_guards = {a:post for a,post in self.stand_guards.items() if a in alive}
+        leaving = {a for a,(site,end) in self.stand_guards.items()
+                   if tick > end or (check_ownership and self.forts[site].owner != a.colony["id"])}
+        if leaving:
+            self.ants[:] = [ant for ant in self.ants if ant not in leaving]
+            for ant in leaving:
+                del self.stand_guards[ant]
+            if self._kernels is not None:
+                self._kernels.fort_masks = None
+                self._kernels.invalidate_economy()
+
     def _last_stands(self):
         if not self.last_stand_enabled:
             return
@@ -956,3 +1000,4 @@ class OreSiege(War):
                     ant.hp = ant.max_hp
                     ant.healed_at = self.tick
                 ant.surge_until = self.tick + STAND_TICKS
+            self._spawn_stand_guards(i)

@@ -43,6 +43,23 @@ class StandCutawayTests(unittest.TestCase):
         self.assertTrue(any(edited[start:stop]))
         self.assertFalse(any(edited[stop-2*round(.14*rate):stop]))
 
+    def test_cast_uses_only_existing_survivors_and_caps_at_ten(self):
+        if not pg.display.get_init():
+            pg.display.init()
+            self.addCleanup(pg.display.quit)
+        if pg.display.get_surface() is None:
+            pg.display.set_mode((1,1))
+        color = (125,211,166)
+        cases = ((1,1,2),(1,14,10),(10,0,10),(14,0,10))
+        for warriors,workers,cast in cases:
+            with self.subTest(warriors=warriors,workers=workers):
+                scene = LastStandCutaway(PALETTES["moss"],color,(228,199,135),
+                                         defenders=warriors,workers=workers,main_fort=True)
+                poses = list(scene._defenders(3.5))
+                self.assertEqual(len(poses),cast)
+                self.assertEqual(len({(round(x),round(y)) for x,y,*_ in poses}),cast)
+                self.assertTrue(all(pose[5] == color for pose in poses))
+
     def test_draws_a_deterministic_four_second_animated_scene(self):
         if not pg.display.get_init():
             pg.display.init()

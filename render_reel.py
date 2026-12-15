@@ -25,7 +25,7 @@ from reel_event_cues import TRUCE_LABEL_FRAMES, schedule_truce
 from reel_layout import LAYOUTS
 from reel_invaders import KINDS as INVADER_KINDS
 from reel_flash_flood import OPENING_TRAFFIC_SECONDS, flood_roll
-from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, OreSiege, starting_worker_count
+from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, STAND_GUARDS, OreSiege, starting_worker_count
 from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
 from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
@@ -152,7 +152,8 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                 fort = trial.forts[site]
                 attacker = fort.siege.owner  # Snapshot before the besieger changes.
                 if attacker is not None:
-                    stand_cutscene_events.append(StandBeat(tick,defender,attacker,count,fort.home,fort.center))
+                    stand_cutscene_events.append(
+                        StandBeat(tick,defender,attacker,STAND_GUARDS,fort.home,fort.center))
             stands_seen = len(trial.last_stands)
         if traffic is not None and trial.tick <= traffic_end and trial.tick % 4 == 0:
             traffic.update((int(ant.x),int(ant.y)) for ant in trial.ants)
@@ -390,7 +391,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                              cutscene.frame-INTRO*FPS+1)
                 cutaway = LastStandCutaway(cave, race.teams[stand.defender].color,
                                            race.teams[stand.attacker].color,
-                                           defenders=stand.defenders, main_fort=stand.main_fort)
+                                           defenders=stand.defenders,
+                                           main_fort=stand.main_fort)
             elif cutscene.kind == "hero-rises":
                 from reel_hero_entrance import HeroEntrance
                 cutaway = HeroEntrance(cave, race.teams[cutscene.home_team].color,

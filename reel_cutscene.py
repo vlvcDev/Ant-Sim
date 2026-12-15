@@ -146,16 +146,15 @@ def insert_soundtrack(path, cutscene):
                            (3.48, 100, .21), (3.65, 136, .21)):
             tone(t, hz, .17, amp, sweep=-3*hz, grit=.78)
     elif cutscene.kind == "last-stand":
-        # Uneven approaching feet and two low pulses build to the original
-        # in-match shockwave cue, which only plays once after the cut.
-        for t, hz in ((.22,150),(.47,177),(.71,133),(.85,187),(1.08,146),
-                      (1.19,193),(1.42,139),(1.65,157),(1.79,139)):
-            tone(t,hz,.15,.14,sweep=-2.4*hz,grit=.52)
-        tone(1.46,51,.64,.23,sweep=-20,grit=.21)
-        tone(2.34,45,.72,.32,sweep=-12,grit=.28)
-        tone(2.65,74,1.16,.21,sweep=37,grit=.32)
-        tone(2.89,217,.91,.13,sweep=74,grit=.15)
-        tone(3.24,347,.57,.12,sweep=128,grit=.20)
+        # Feet on grit, two stones shove into place, then the lines meet.
+        # No charge-up sound; the existing shockwave cue owns the cut.
+        for t,hz in ((.16,136),(.30,197),(.51,145),(.64,186),(.72,173),
+                     (.91,154),(1.08,161),(1.19,192),(1.42,139),(1.65,157),(1.78,139)):
+            tone(t,hz,.13,.13,sweep=-2.4*hz,grit=.52)
+        for t,hz in ((1.54,495),(1.82,384),(2.06,465),(2.25,307)):
+            tone(t,hz,.17,.10,sweep=-500,grit=.81)
+        for t,hz in ((2.87,148),(2.97,104),(3.09,132),(3.26,118),(3.58,109),(3.69,147)):
+            tone(t,hz,.17,.29,sweep=-2.8*hz,grit=.70)
     else:
         # Soft footfalls and air, a stone tick, then an unreal mineral resonance.
         tone(0, 48, 1.7, .12, sweep=-7, grit=.18)

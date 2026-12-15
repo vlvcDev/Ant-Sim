@@ -219,8 +219,16 @@ class OreSiegeTests(unittest.TestCase):
         fort.siege.ticks = RALLY_HOLD
         before = tuple(match.ants)
         match._last_stands()
-        self.assertEqual(tuple(match.ants), before)
+        self.assertEqual(tuple(match.ants[:-10]), before)
         self.assertEqual(match.last_stands, [(100, 0, 0, 1)])
+        guards = tuple(match.stand_guards)
+        self.assertEqual(len(guards), 10)
+        self.assertEqual(len({(a.x,a.y) for a in guards}), 10)
+        for a in guards:
+            self.assertIn(a,match.ants)
+            self.assertTrue(a.guard and match.map.open(a.x,a.y))
+            self.assertEqual((a.colony["id"],a.garrison,a.hp,a.max_hp),(0,0,4*MAX_HP,4*MAX_HP))
+            self.assertLessEqual(dist((a.x,a.y),fort.center),fort.radius)
         self.assertEqual((fighter.hp, fighter.surge_until), (MAX_HP, 100+STAND_TICKS))
         self.assertEqual(match._strike_damage(fighter), 2)
         self.assertEqual(match._strike_damage(match.ants[-1]), 1)
@@ -254,11 +262,32 @@ class OreSiegeTests(unittest.TestCase):
         self.assertGreater(dist((worker.x, worker.y), (x, y)), fort.radius)
         self.assertEqual((ally.x, ally.y), (x+.1, y))
         self.assertEqual((distant.x, distant.y), distant_position)
-        self.assertEqual((len(match.ants), worker.hp, foe.hp), before)
+        self.assertEqual((len(match.ants), worker.hp, foe.hp), (before[0]+10,*before[1:]))
         self.assertEqual(match.stand_waves, [(100, 0, 0, 2, 2)])
         match.tick += 1
         match._last_stands()
         self.assertEqual(len(match.stand_waves), 1)
+
+    def test_last_stand_guards_hold_until_the_buff_ends_or_the_fort_is_lost(self):
+        match = OreSiege(89,starting_workers=16)
+        fort = match.forts[0]
+        fort.siege.owner = 1
+        match.tick = 100
+        match._spawn_stand_guards(0)
+        guards = set(match.stand_guards)
+        match._withdraw_stand_guards(100+STAND_TICKS)
+        self.assertTrue(guards.issubset(match.ants))
+        match._withdraw_stand_guards(101+STAND_TICKS)
+        self.assertFalse(guards.intersection(match.ants))
+        self.assertFalse(match.stand_guards)
+        self.assertFalse(match.noncombat_defeats)
+
+        match._spawn_stand_guards(0)
+        guards = set(match.stand_guards)
+        fort.owner = 1
+        match._withdraw_stand_guards(101,check_ownership=True)
+        self.assertFalse(guards.intersection(match.ants))
+        self.assertFalse(match.stand_guards)
 
     def test_last_stand_wave_does_not_push_through_a_wall(self):
         match = OreSiege(89, starting_workers=16)
