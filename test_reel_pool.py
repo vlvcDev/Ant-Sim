@@ -163,3 +163,42 @@ class PoolTests(unittest.TestCase):
         self.assertEqual(canvas.get_at((55,55))[:3],(1,2,3))
         self.assertEqual(canvas.get_at((45,55))[:3],(1,2,3))
         self.assertNotEqual(canvas.get_at((35,55))[:3],(1,2,3))
+
+    def test_directional_wakes_follow_travel_not_facing_and_stop_for_idle_ants(self):
+        import math
+        ant=type("Ant",(),{})()
+        ant.x,ant.y,ant.angle = 5.,5.5,math.pi
+        race=SimpleNamespace(tick=0,ants=[ant],cave=[[0]*12 for _ in range(12)])
+        pool=MineralPool(PoolSite(3,4,5,3),PALETTES["amethyst"],10,directional_wakes=True)
+        pool.observe(race)
+        self.assertEqual(len(pool.wakes),1)
+        for tick in range(1,16):
+            race.tick=tick
+            pool.observe(race)
+        self.assertEqual(len(pool.wakes),1)
+        race.tick=16
+        ant.x+=.25
+        pool.observe(race)
+        self.assertEqual(len(pool.wakes),2)
+        self.assertAlmostEqual(pool.wakes[-1][-1],0.)
+        self.assertFalse(pool.ripples)
+        self.assertEqual((ant.x,ant.y,ant.angle),(5.25,5.5,math.pi))
+
+    def test_open_wake_reverses_and_is_clipped_to_visible_water(self):
+        from math import pi
+        from reel_pond_wake import wake_arc
+        east = wake_arc(25,25,0.,10,9,.93)
+        west = wake_arc(25,25,pi,10,9,.93)
+        self.assertTrue(all(x<25 for x,y in east))
+        self.assertTrue(all(x>25 for x,y in west))
+        cave=[[0]*12 for _ in range(12)]
+        pool=MineralPool(PoolSite(4,4,3,3),PALETTES["amethyst"],10,directional_wakes=True)
+        race=SimpleNamespace(tick=15,ants=[],cave=cave)
+        pool.wakes.append((5,2,13,0.))
+        a=pg.Surface((120,120));a.fill((1,2,3))
+        b=a.copy()
+        pool.draw(b,race,15)
+        self.assertEqual(b.get_at((39,50)),a.get_at((39,50)))
+        b=a.copy()
+        pool.draw(b,race,15,visible=lambda x,y:False)
+        self.assertEqual(pg.image.tobytes(a,"RGB"),pg.image.tobytes(b,"RGB"))

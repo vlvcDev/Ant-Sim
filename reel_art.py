@@ -432,7 +432,7 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False):
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
         self.hero_foot_dust = None
@@ -473,7 +473,8 @@ class Art:
         for y, row in enumerate(race.cave):
             for x in range(len(row)):
                 self._paint_tile(race.cave, x, y, rng, war)
-        self.pools = tuple(MineralPool(site, palette, CELL, terrain=self.terrain, cave=race.cave)
+        self.pools = tuple(MineralPool(site, palette, CELL, terrain=self.terrain, cave=race.cave,
+                                      directional_wakes=directional_wakes)
                            for site in pool_sites)
         feature = getattr(race,"shelf_chamber",None)
         if feature is not None:

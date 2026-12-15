@@ -24,3 +24,11 @@ Use `--no-hero-strike-animation` to render the original pose for comparison.
 These are on by default when their associated events are enabled. Use
 `--no-hero-foot-dust`, `--no-flood-wet-floor`, or `--no-flood-spray` for
 matched controls. `--flash-flood` can preview a flood on a seed with a valid spillway.
+
+## Directional pond wakes preview
+
+`--directional-pond-wakes` changes only the visual water response. Moving ants
+leave an open bright crest paired with a dark trough and a softer second
+ripple, oriented opposite travel. Footsteps are throttled, wake pixels stop
+at the shore and fog, and motion and simulation are unchanged. This preview
+flag is off by default.

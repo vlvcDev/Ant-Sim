@@ -2,13 +2,14 @@
 from collections import deque
 from dataclasses import dataclass
 from heapq import heappop, heappush
-from math import hypot
+from math import atan2, hypot
 from random import Random
 
 import pygame as pg
 
 from reel_event_light import clear_path, HERO_RADIUS
 from reel_timing import FPS
+from reel_pond_wake import MAX_WAKES, STEP_TICKS, WAKE_SPACING, draw_wake
 
 RIPPLE_TICKS = 4*FPS//5
 RIPPLE_SPACING = FPS//6
@@ -257,7 +258,7 @@ def tint_pool_floor(surface, rect=None):
 
 
 class MineralPool:
-    def __init__(self, site, palette, cell, *, terrain=None, cave=None):
+    def __init__(self, site, palette, cell, *, terrain=None, cave=None, directional_wakes=False):
         self.site, self.cell = site, cell
         self.origin = site.x*cell, site.y*cell
         self.size = w,h = site.w*cell,site.h*cell
@@ -266,6 +267,9 @@ class MineralPool:
         self.motion = pg.Surface(self.size,pg.SRCALPHA)
         self.cells = site.cells
         self.ripples = deque(maxlen=MAX_RIPPLES)
+        self.directional_wakes = directional_wakes
+        self.wakes = deque(maxlen=MAX_WAKES) if directional_wakes else None
+        self.waders = {}
         self.inside = set()
         self.tick = -1
         self.last_ripple = -RIPPLE_SPACING
@@ -300,16 +304,34 @@ class MineralPool:
         ox,oy = self.origin
         w,h = self.size
         inside = set()
+        waders = {} if self.directional_wakes else None
         for ant in race.ants:
             x,y = int(ant.x*self.cell)-ox,int(ant.y*self.cell)-oy
             if (not (0 <= x < w and 0 <= y < h and self.mask.get_at((x,y)).a)
                     or not dry_bank(race.cave,self.site.x+x//self.cell,self.site.y+y//self.cell)):
                 continue
             inside.add(ant)
-            if ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
+            if waders is not None:
+                ax,ay=ant.x*self.cell-ox,ant.y*self.cell-oy
+                prior=self.waders.get(ant)
+                if prior is None:
+                    facing,last,moving = getattr(ant,"angle",0.), -STEP_TICKS, ant not in self.inside
+                else:
+                    px,py,last=prior
+                    dx,dy=ax-px,ay-py
+                    moving=hypot(dx,dy)>=self.cell*.055
+                    facing=atan2(dy,dx) if moving else 0.
+                if (moving and race.tick-last>=STEP_TICKS
+                        and race.tick-self.last_ripple>=WAKE_SPACING):
+                    self.wakes.append((race.tick,ax,ay,facing))
+                    last = self.last_ripple = race.tick
+                waders[ant]=(ax,ay,last)
+            elif ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
                 self.ripples.append((race.tick,x,y))
                 self.last_ripple = race.tick
         self.inside = inside
+        if waders is not None:
+            self.waders = waders
 
     def draw(self,surface,race,visual_tick,*,animate=True,event_lighting=False,visible=None):
         covered = {(x,y) for x,y in self.cells if not dry_bank(race.cave,x,y)}
@@ -318,6 +340,12 @@ class MineralPool:
         self.motion.fill((0,0,0,0))
         w,h = self.size
         if animate:
+            if self.wakes is not None:
+                for then,x,y,heading in self.wakes:
+                    if visible is not None and not visible(self.site.x+int(x)//self.cell,
+                                                           self.site.y+int(y)//self.cell):
+                        continue
+                    draw_wake(self.motion,x,y,heading,visual_tick-then)
             for then,x,y in self.ripples:
                 age = max(0,visual_tick-then)
                 if age >= RIPPLE_TICKS:

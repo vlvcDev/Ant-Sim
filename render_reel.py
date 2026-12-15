@@ -241,7 +241,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
-           hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None):
+           hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -312,6 +312,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     if shallow_pool is None:
         shallow_pool = hybrid
     shallow_pool = shallow_pool or pool_tiles is not None
+    if directional_wakes and not (hybrid and shallow_pool):
+        raise ValueError("--directional-pond-wakes requires Ore Siege ponds.")
     if flood_cutscene and not (hybrid and event_cutscene and flash_flood and shallow_pool):
         raise ValueError("--flood-cutscene requires Ore Siege, a flood-enabled match, ponds, and cutaways.")
     if shallow_pool and not hybrid:
@@ -426,7 +428,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                   cave_depth=cave_depth,
                   hero_strike_ticks=hero_strike_ticks if hero_strike_animation or hero_foot_dust else None,
                   hero_foot_dust=hero_foot_dust, animate_hero_strikes=hero_strike_animation,
-                  flood_wet_floor=flood_wet_floor, flood_spray=flood_spray)
+                  flood_wet_floor=flood_wet_floor, flood_spray=flood_spray,
+                  directional_wakes=directional_wakes)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
@@ -713,6 +716,8 @@ def main():
                       help="small dust bursts on Hero strikes in close-ups (default)")
     dust.add_argument("--no-hero-foot-dust", dest="hero_foot_dust", action="store_false")
     parser.set_defaults(hero_foot_dust=None)
+    parser.add_argument("--directional-pond-wakes", action="store_true",
+                        help="preview directional footstep wakes within Ore Siege ponds")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
@@ -732,7 +737,8 @@ def main():
                         flood_cutscene=options.flood_cutscene, stand_cutscene=options.last_stand_cutscene,
                         ore_follow=options.ore_follow, cave_layout=options.cave_layout,
                         hero_strike_animation=options.hero_strike_animation, hero_foot_dust=options.hero_foot_dust,
-                        flood_wet_floor=options.flood_wet_floor, flood_spray=options.flood_spray)
+                        flood_wet_floor=options.flood_wet_floor, flood_spray=options.flood_spray,
+                        directional_wakes=options.directional_pond_wakes)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"
