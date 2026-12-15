@@ -447,3 +447,17 @@ uses a separate seeded stream. Use `--no-trapped-nest` to disable it.
 python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
   --no-truce --no-flash-flood --carved-forts --output trapped-nest.mp4
 ```
+
+### Trapped Nest cutaway
+
+Ore Siege includes one four-second Trapped Nest vignette by default when
+an actual trap gets a close-up. Use `--no-event-cutscene` to skip the vignette
+without disabling the event. It shows the attacking colony approaching the nest, triggering
+a stone, and an ember running through the cave floor. Then it returns to the
+first existing playback frame of the blast. No simulation tick is advanced
+during the insert; the original soundtrack and event cues resume at the cut.
+
+```sh
+python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
+  --no-truce --no-flash-flood --carved-forts --output cutaway.mp4
+```
