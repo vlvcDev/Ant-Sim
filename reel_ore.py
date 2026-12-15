@@ -60,6 +60,33 @@ def _deposit_sprite(mineral_index, variant, count, footprint):
     return pg.transform.flip(image, True, False) if variant % 2 else image
 
 
+@lru_cache(maxsize=128)
+def _chip_local(index, variant, previous, remaining, footprint):
+    if remaining < previous:
+        # Use a real disappearing outer shard when the SVG advances a stage.
+        lost = pg.mask.from_surface(_deposit_sprite(index,variant,previous,footprint))
+        lost.erase(pg.mask.from_surface(_deposit_sprite(index,variant,remaining,footprint)), (0,0))
+        patches = lost.get_bounding_rects()
+        if patches:
+            patch = max(patches,key=lambda rect:rect.width*rect.height)
+            return patch.center
+    fx,fy = _FACETS[index]
+    x,y = fx*footprint//80,fy*footprint//80
+    return (footprint-1-x if variant%2 else x),y
+
+
+def chip_origin(deposit, previous_value, cell, style):
+    """World-pixel position of the surface that just shed a piece."""
+    size = deposit["size"]
+    footprint = size*cell+(12 if size <= 2 else 10)
+    before = shard_count(previous_value,deposit["initial"])
+    after = shard_count(deposit["value"],deposit["initial"])
+    x,y = _chip_local(*style,before,after,footprint)
+    sx,sy = deposit["position"]
+    return (sx*cell+size*cell//2-footprint//2+x,
+            sy*cell+size*cell//2-footprint*5//8+y)
+
+
 @lru_cache(maxsize=256)
 def _facet_sparkle(color, age):
     """A small pixel-art star with a readable peak, even in the wide view."""

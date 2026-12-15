@@ -241,11 +241,14 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
-           hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None):
+           hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
+           ore_pickup_art=False, ant_cave_lighting=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
+    if not hybrid and (ore_pickup_art or ant_cave_lighting):
+        raise ValueError("Ore pickup art and ant cave lighting require Ore Siege.")
     cave_layout = select_cave_layout(seed, cave_layout, ore_siege=hybrid,
                                      fortress_layout=fortress_layout)
     war = mode != "ore"
@@ -435,7 +438,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                   hero_strike_ticks=hero_strike_ticks if hero_strike_animation or hero_foot_dust else None,
                   hero_foot_dust=hero_foot_dust, animate_hero_strikes=hero_strike_animation,
                   flood_wet_floor=flood_wet_floor, flood_spray=flood_spray,
-                  directional_wakes=directional_wakes, pond_ant_reflections=pond_ant_reflections)
+                  directional_wakes=directional_wakes, pond_ant_reflections=pond_ant_reflections,
+                  ore_pickup_art=ore_pickup_art, ant_cave_lighting=ant_cave_lighting)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
@@ -733,6 +737,10 @@ def main():
     reflections.add_argument("--no-pond-ant-reflections", dest="pond_ant_reflections",
                              action="store_false", help="disable ant reflections")
     parser.set_defaults(directional_pond_wakes=None, pond_ant_reflections=None)
+    parser.add_argument("--ore-pickup-art", action="store_true",
+                        help="preview mineral chips and a colored carried shard in Ore Siege")
+    parser.add_argument("--ant-cave-lighting", action="store_true",
+                        help="preview localized shell light and contact shadows in Ore Siege close-ups")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
@@ -754,7 +762,8 @@ def main():
                         hero_strike_animation=options.hero_strike_animation, hero_foot_dust=options.hero_foot_dust,
                         flood_wet_floor=options.flood_wet_floor, flood_spray=options.flood_spray,
                         directional_wakes=options.directional_pond_wakes,
-                        pond_ant_reflections=options.pond_ant_reflections)
+                        pond_ant_reflections=options.pond_ant_reflections,
+                        ore_pickup_art=options.ore_pickup_art, ant_cave_lighting=options.ant_cave_lighting)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

@@ -38,3 +38,12 @@ to explored water and do not affect the simulation.
 
 Both are on by default in Ore Siege with ponds enabled. Use `--no-directional-pond-wakes`
 or `--no-pond-ant-reflections` to compare against the previous ripples or omit reflections.
+
+## Close-up ore and lighting previews
+
+Use `--ore-pickup-art` to try mineral-colored chips on real extractions.
+The burst follows the vein's silhouette, and the existing worker follow shot uses a
+matching shard with one brief glint. Busy veins have a short burst cooldown.
+Use `--ant-cave-lighting` for cave-colored highlights on upper shells and
+small contact shadows below the feet. Neither option changes simulation,
+the wide framing, or cutaway selection. Both options are off by default.

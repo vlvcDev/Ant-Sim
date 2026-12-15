@@ -433,7 +433,7 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False):
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
         self.pond_ant_reflections = pond_ant_reflections
@@ -451,6 +451,10 @@ class Art:
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
+        self.ore_pickups = None
+        if ore_pickup_art and getattr(race, "ore_siege", False):
+            from reel_ore_pickup import OrePickups
+            self.ore_pickups = OrePickups(race, self.ore_styles, CELL)
         self.seed = seed
         self.camera_shot = None
         self.camera_center = None
@@ -462,7 +466,9 @@ class Art:
         self.rubble = ()
         self.atmosphere = getattr(race, "ore_siege", False)
         self.cave_depth = self.atmosphere and cave_depth
-        self.contact_mask = pg.Surface(FIELD.size).convert() if self.cave_depth else None
+        self.ant_cave_lighting = self.atmosphere and ant_cave_lighting
+        self.contact_mask = (pg.Surface(FIELD.size).convert()
+                             if self.cave_depth or self.ant_cave_lighting else None)
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
@@ -696,6 +702,8 @@ class Art:
             center = FIELD.x + x * CELL + half_size, FIELD.y + y * CELL + half_size
             draw_site(s, deposit, center, CELL, self.ore_styles[position],
                       glint_age=age if position == glint else None)
+        if segmented and self.ore_pickups is not None:
+            self.ore_pickups.draw(s, art_tick, view, terrain_visible)
 
         war = race.layout == "war"
         handoffs = (recent_stolen_forts(race.taken, race.tick)
@@ -788,7 +796,15 @@ class Art:
                         yield int(ax*CELL), int(ay*CELL), getattr(ant, "is_hero", False)
 
             paint_contacts(s, self.contact_mask, race.cave, contact_positions(), CELL,
-                           visible=terrain_visible)
+                           visible=terrain_visible, subtle=not self.cave_depth)
+        def ant_cave_light(x, y):
+            if (not self.ant_cave_lighting or
+                    (terrain_visible is not None and not terrain_visible(x//CELL, y//CELL))):
+                return None
+            # Follow the same broad seeded pockets that light the cave walls.
+            level = min(8, round(10*max(0., wall_light_strength(self.seed, x/CELL-.5, y/CELL-.5)-.10)))
+            return (self.wall_tint, level) if level else None
+
         # All units use simplified silhouettes in wide shots. Draw the Hero
         # above the crowd in both views so it stays recognizable.
         heroes = []
@@ -810,7 +826,7 @@ class Art:
                     # linked workers read differently from moving traffic.
                     heading = bridge.gap.direction+pi/2+pi*(index%2)
                     paint_layered(s,x,y,mix(pigment,(230,247,221),.28),"worker",
-                                  heading,art_tick,moving=False)
+                                  heading,art_tick,moving=False,cave_light=ant_cave_light(x,y))
                 else:
                     pg.draw.circle(s, pigment, (x,y), 3)
         for ant in race.ants:
@@ -825,7 +841,8 @@ class Art:
                 continue
             if segmented:
                 draw_segmented_ant(s, x, y, ant, art_tick,
-                                   motion=facings.get(id(ant), (ant.angle, False)))
+                                   motion=facings.get(id(ant), (ant.angle, False)),
+                                   cave_light=ant_cave_light(x,y))
                 if not ant.worker and 0 < ant.surge_until and race.tick <= ant.surge_until:
                     pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
             elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not ant.worker and (siege or not ant.guard)):
@@ -840,14 +857,18 @@ class Art:
                         and ant.worker==(race.tick < ore_follow.payoff)
                         and (ant.x,ant.y)==subject)
             if isinstance(ant, WarAnt) and ant.worker and ant.cargo:
-                if followed:
+                custom_shard = (followed and self.ore_pickups is not None
+                                and self.ore_pickups.draw_carried(
+                                    s, ant, x, y, facings.get(id(ant),(ant.angle,False))[0],
+                                    art_tick, terrain_visible))
+                if followed and not custom_shard:
                     # A bright piece of ore carried in the mandibles, not a HUD badge.
                     angle = facings.get(id(ant),(ant.angle,False))[0]
                     ox,oy = x+round(8*cos(angle)),y+round(8*sin(angle))-2
                     pg.draw.polygon(s, INK,((ox-5,oy),(ox,oy-5),(ox+5,oy),(ox,oy+5)))
                     pg.draw.polygon(s, ORE_LIGHT,((ox-3,oy),(ox,oy-4),(ox+3,oy),(ox,oy+3)))
                     pg.draw.line(s, (255,255,233),(ox,oy-2),(ox+1,oy-1))
-                else:
+                elif not custom_shard:
                     pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
             elif followed:
                 # Brief ground-level footfall dust singles out the actual newborn.
@@ -875,7 +896,8 @@ class Art:
                           else hero_action(art_tick, self.hero_strike_ticks))
                 draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike,
                               action=action,
-                              motion=facings.get(id(hero), (hero.angle, False)))
+                              motion=facings.get(id(hero), (hero.angle, False)),
+                              cave_light=ant_cave_light(x,y))
             else:
                 for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
                     pg.draw.polygon(s, color, ((x, y-radius), (x+radius, y),

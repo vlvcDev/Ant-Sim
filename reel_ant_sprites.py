@@ -69,11 +69,11 @@ def segmented_sprite(color, warrior, facing, stride):
     return tile
 
 
-def draw_segmented_ant(surface, x, y, ant, tick, *, motion=None):
+def draw_segmented_ant(surface, x, y, ant, tick, *, motion=None, cave_light=None):
     if motion is not None:
         angle, moving = motion
         paint_layered(surface, x, y, ant.colony["color"], "worker" if ant.worker else "warrior",
-                      angle, tick, moving=moving, offset=ant.ready & 3)
+                      angle, tick, moving=moving, offset=ant.ready & 3, cave_light=cave_light)
         return
     facing = round(4*ant.angle/pi) % 8
     stride = (tick//4 + (ant.ready & 1)) % 2
@@ -154,7 +154,8 @@ def hero_recoil(age):
     return 4.0*(1-age/9)**2
 
 
-def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, motion=None, action=None):
+def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, motion=None,
+                  action=None, cave_light=None):
     if motion is not None:
         angle, moving = motion
         art_tick = tick if pose_tick is None else pose_tick
@@ -162,14 +163,14 @@ def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, moti
             # Plant the stance around the unchanged gameplay position; the
             # pose has extra transparent margins so a full reach never clips.
             tile = layered_sprite(ant.colony["color"], "hero", direction_frame(angle),
-                                  -1, action=round(action*8)/8)
+                                  -1, action=round(action*8)/8, cave_light=cave_light)
             radius = tile.get_width()//2
             surface.blit(tile, (x-radius, y-radius))
             return
         recoil = hero_recoil(max(0,art_tick-strike)) if strike is not None and action is None else 0.
         paint_layered(surface, x-round(cos(angle)*recoil), y-round(sin(angle)*recoil),
                       ant.colony["color"], "hero", angle, art_tick,
-                      moving=moving and not recoil, offset=ant.ready & 3)
+                      moving=moving and not recoil, offset=ant.ready & 3, cave_light=cave_light)
         return
     facing = round(4*ant.angle/pi) % 8
     stride = (tick//4 + (ant.ready & 1)) % 2
@@ -192,14 +193,16 @@ def direction_frame(angle):
     return round(angle*DIRECTIONS/(2*pi)) % DIRECTIONS
 
 
-def paint_layered(surface, x, y, color, role, angle, tick, *, moving=True, offset=0):
+def paint_layered(surface, x, y, color, role, angle, tick, *, moving=True, offset=0,
+                  cave_light=None):
     stride = (int(tick*.5)+offset)%4 if moving else -1
-    tile = layered_sprite(color, role, direction_frame(angle), stride)
+    tile = layered_sprite(color, role, direction_frame(angle), stride, cave_light=cave_light)
     surface.blit(tile, (x-LAYER_RADIUS, y-LAYER_RADIUS))
 
 
 @lru_cache(maxsize=3072)
-def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0., action=0.):
+def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0.,
+                   action=0., cave_light=None):
     """Pixel rig: yaw the feet and shell, then project height above the floor."""
     from math import tau
 
@@ -240,6 +243,11 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
         top = [proj(u,v,high) for u,v in profile]
         for i in range(len(profile)):
             pg.draw.polygon(tile, dark, (bottom[i-1],bottom[i],top[i],top[i-1]))
+        if cave_light is not None:
+            tint, level = cave_light
+            # Screen-blend the overhead cave color on the upper shell only.
+            power = .48*level/8
+            color = tuple(round(v+(255-v)*power*t/255) for v,t in zip(color,tint))
         pg.draw.polygon(tile, color, top)
         pg.draw.polygon(tile, INK, top, density)
         # Pick the screen-lit rim, not a highlight that rotates with the ant.
