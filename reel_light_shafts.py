@@ -155,14 +155,15 @@ class _Cast:
         grid = self.floor.max(axis=2).reshape(x1-x0,self.cell,y1-y0,self.cell)
         return int(np.count_nonzero(grid.mean(axis=(1,3)) >= threshold))
 
-    def draw(self, destination, cave, visible):
+    def draw(self, destination, cave, visible, *, fog=None):
         self._update_floor(cave)
         x0,y0,_,_ = self.tiles
         # Rebuild the composited patch only when the local fog has changed.
         shown = tuple((x,y) for x,y in self.lit_tiles
                       if visible is None or visible(x0+x,y0+y))
-        if shown != self.visibility:
-            self.visibility = shown
+        signature = (shown, fog.mask_revision if fog is not None else None)
+        if signature != self.visibility:
+            self.visibility = signature
             if shown == self.lit_tiles:
                 pg.surfarray.blit_array(self.surface,self.floor)
             else:
@@ -173,6 +174,14 @@ class _Cast:
                     area = np.s_[a:a+self.cell,b:b+self.cell]
                     pixels[area] = self.floor[area]
                 del pixels
+            if shown and fog is not None:
+                # Add the same light that would survive drawing the cave fog
+                # over it, without fogging already-composited scenery twice.
+                alpha = pg.surfarray.pixels_alpha(fog.mask.subsurface((self.origin,self.size)))
+                pixels = pg.surfarray.pixels3d(self.surface)
+                pixels[:] = (np.multiply(pixels, (255-alpha)[:,:,None],
+                                         dtype=np.uint16)+127)//255
+                del alpha, pixels
         if shown:
             destination.blit(self.surface,self.origin,special_flags=pg.BLEND_RGB_ADD)
 
@@ -253,24 +262,11 @@ class LightShafts:
     def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False):
         shaft = choose_skylight(cave,seed,tint,homes) if skylight else None
         self.skylight = shaft is not None
-        self.tint = tint
         self.shafts = ((shaft,) if self.skylight else
                        choose_broad_shafts(cave,seed,tint,homes) if broad or skylight else
                        choose_shafts(cave,seed,homes))
         self.casts = tuple(_Cast(item,cave,cell,tint,sky=self.skylight) for item in self.shafts)
 
-    def draw(self, destination, cave, visible=None):
+    def draw(self, destination, cave, visible=None, *, fog=None):
         for cast in self.casts:
-            cast.draw(destination,cave,visible)
-
-    def shell_light(self, x, y):
-        if not self.skylight:
-            return None
-        cast = self.casts[0]
-        px,py = x-cast.origin[0],y-cast.origin[1]
-        if cast.floor is None or not (0 <= px < cast.size[0] and 0 <= py < cast.size[1]):
-            return None
-        amount = int(cast.floor[px,py].max())
-        # Ignore faint spill. A passing shell catches the bright core only.
-        level = min(7,max(0,round((amount-29)/4)))
-        return (self.tint,level) if level else None
+            cast.draw(destination,cave,visible,fog=fog)

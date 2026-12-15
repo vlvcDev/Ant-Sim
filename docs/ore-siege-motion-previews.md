@@ -64,7 +64,8 @@ lit floor tiles, not the fainter penumbra; in play, fog still hides unexplored p
 
 `--cave-skylight` is a third, separate opt-in profile. It opens up the look of
 one suitable chamber with a faint spill targeting 15% of the full map and a
-brighter diagonal core. Rock casts a shadow into the footprint, and passing
-shells catch some added light in existing close-ups. The map, actors, fog
-discovery, and camera do not change. If the cave has no suitable opening it
+brighter diagonal core. Rock casts a shadow into the footprint. The light is
+composited over the complete cave scene, including ants, forts, ore, and water,
+and attenuated by the same fog fade. It stays below the HUD and does not change
+the map, simulation, fog discovery, or camera. If the cave has no suitable opening it
 falls back to the broad shafts instead of lighting through walls.

@@ -645,6 +645,7 @@ class Art:
             supplied_mask = terrain_visible
             terrain_visible = (fog.tile_visible if supplied_mask is None else
                                lambda x, y: supplied_mask(x, y) and fog.tile_visible(x, y))
+        sky = self.light_shafts if self.light_shafts is not None and self.light_shafts.skylight else None
         s.blit(self.terrain, FIELD)
         flood = getattr(race, "flash_flood", None)
         if self.flood_wet_floor is not None and flood is not None and show_deliveries:
@@ -665,7 +666,7 @@ class Art:
             pool.draw(s, race, art_tick, animate=show_deliveries,
                       event_lighting=self.event_light is not None, visible=terrain_visible,
                       reflections=reflections)
-        if self.light_shafts is not None:
+        if self.light_shafts is not None and sky is None:
             self.light_shafts.draw(s, race.cave, terrain_visible)
         if self.event_light and show_deliveries:
             source = (None if collapse is None else
@@ -811,10 +812,6 @@ class Art:
                 return None
             # Follow the same broad seeded pockets that light the cave walls.
             level = min(8, round(10*max(0., wall_light_strength(self.seed, x/CELL-.5, y/CELL-.5)-.10)))
-            if self.light_shafts is not None:
-                beam = self.light_shafts.shell_light(x,y)
-                if beam is not None:
-                    return (beam[0],min(8,level+max(1,beam[1]//2)))
             return (self.wall_tint, level) if level else None
 
         # All units use simplified silhouettes in wide shots. Draw the Hero
@@ -900,6 +897,11 @@ class Art:
                 race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="actors", facings=facings if segmented else None)
             else:
                 race.invader_rules.draw(s, race, invader, CELL, art_tick, facings=facings if segmented else None)
+        def hero_health(x, y, hero):
+            bar_y = y - (19 if segmented else 16)
+            pg.draw.rect(s, INK, (x-11, bar_y, 22, 4))
+            pg.draw.rect(s, ORE_LIGHT, (x-10, bar_y+1, round(20*hero.hp/hero.max_hp), 2))
+
         for x, y, hero in heroes:
             if segmented:
                 impacts = getattr(race, "hero_impacts", ())
@@ -914,9 +916,8 @@ class Art:
                 for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
                     pg.draw.polygon(s, color, ((x, y-radius), (x+radius, y),
                                                (x, y+radius), (x-radius, y)))
-            bar_y = y - (19 if segmented else 16)
-            pg.draw.rect(s, INK, (x-11, bar_y, 22, 4))
-            pg.draw.rect(s, ORE_LIGHT, (x-10, bar_y+1, round(20*hero.hp/hero.max_hp), 2))
+            if sky is None:
+                hero_health(x,y,hero)
         if getattr(race, "ore_siege", False):
             if race.hero_arrival:
                 tick, owner, site, _, _ = race.hero_arrival
@@ -950,6 +951,11 @@ class Art:
             cave_in_mark(s, collapse, max(event_start, art_tick), self.palette,
                          event_lighting=self.event_light is not None and show_deliveries,
                          dust_visible=terrain_visible, settling_rubble=self.settling_rubble)
+        if sky is not None:
+            # Light all world layers once, in cave coordinates, before the zoom.
+            sky.draw(s, race.cave, terrain_visible, fog=fog)
+            for x, y, hero in heroes:
+                hero_health(x,y,hero)
         s.set_clip(old_clip)
         if view is not None:
             enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)

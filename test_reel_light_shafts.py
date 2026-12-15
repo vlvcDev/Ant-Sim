@@ -88,13 +88,50 @@ class LightShaftTests(unittest.TestCase):
             self.assertTrue(art.discovery_fog.tile_visible(i,j))
         peak = np.unravel_index(cast.floor.max(axis=2).argmax(),cast.floor.shape[:2])
         x,y = tuple(a+b for a,b in zip(cast.origin,peak))
-        self.assertIsNotNone(light.shell_light(x,y))
-        self.assertIsNone(light.shell_light(0,0))
+        self.assertGreater(cast.floor[peak].max(),34)
         race.cave[y//CELL][x//CELL] = 1
         beam.fill((0,0,0))
         light.draw(beam,race.cave)
-        self.assertIsNone(light.shell_light(x,y))
         self.assertEqual(beam.get_at((x,y))[:3],(0,0,0))
+
+    def test_skylight_adds_light_on_top_of_world_layers(self):
+        from reel_art import PALETTES
+        race = OreSiege(47,cave_layout="grand-caverns")
+        palette = PALETTES["moss"]
+        control = Art(race,47,palette,discovery_fog=True)
+        art = Art(race,47,palette,discovery_fog=True,cave_skylight=True)
+        for _ in range(450):
+            race.step()
+        base, actual, light = (pg.Surface(SIZE) for _ in range(3))
+        control.cave(base,race)
+        art.cave(actual,race)
+        fog = art.discovery_fog
+        art.light_shafts.draw(light,race.cave,fog.tile_visible,fog=fog)
+        # The actual match includes ore, forts and wide-shot ants. Lighting
+        # must match additive composition over the finished scene, not under it.
+        before = pg.surfarray.array3d(base)
+        added = pg.surfarray.array3d(light)
+        np.testing.assert_array_equal(pg.surfarray.array3d(actual),
+                                      np.minimum(before.astype(np.uint16)+added,255))
+
+    def test_skylight_respects_partial_fog_and_refreshes_after_reveal(self):
+        from types import SimpleNamespace
+        cave = [[0]*16 for _ in range(16)]
+        cast = _Cast(Shaft(5.5,2.985,.40,11.,.95,2.4,1.),
+                     cave,10,WALL_LIGHT["moss"],sky=True)
+        canvas = pg.Surface((160,160))
+        mask = pg.Surface(canvas.get_size(),pg.SRCALPHA)
+        fog = SimpleNamespace(mask=mask,mask_revision=0)
+        cast.draw(canvas,cave,None)
+        full = canvas.get_at((74,76))[:3]
+        self.assertGreater(max(full),20)
+        for revision, opacity in enumerate((255,128,0),1):
+            mask.fill((0,0,0,opacity))
+            fog.mask_revision = revision
+            canvas.fill((0,0,0))
+            cast.draw(canvas,cave,None,fog=fog)
+            self.assertEqual(canvas.get_at((74,76))[:3],
+                             tuple((c*(255-opacity)+127)//255 for c in full))
 
     def test_tight_anthill_falls_back_to_broad_beams(self):
         race = OreSiege(17,cave_layout="anthill")

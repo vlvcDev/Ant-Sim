@@ -41,6 +41,7 @@ class DiscoveryFog:
         self.revealed_at = np.full(self.dimensions,UNSEEN,dtype=np.int32)
         self.discovered_ore = set()
         self.gate = None
+        self.mask_revision = 0
         self._fading = False
 
     def _visit(self, x, y, cave, tick):
@@ -103,6 +104,7 @@ class DiscoveryFog:
         np.maximum(alpha, base_alpha.repeat(step, axis=0).repeat(step, axis=1), out=alpha)
         del alpha
         pg.transform.scale(self.contour, self.mask.get_size(), self.mask)
+        self.mask_revision += 1
 
     def tile_visible(self, x, y):
         width, height = self.dimensions
