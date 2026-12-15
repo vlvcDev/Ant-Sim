@@ -448,16 +448,16 @@ python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
   --no-truce --no-flash-flood --carved-forts --output trapped-nest.mp4
 ```
 
-### Event cutaway preview
+### Trapped Nest cutaway
 
-Add `--event-cutscene` to an Ore Siege render to try one four-second
-Trapped Nest vignette. The editor inserts it only when an actual trap won a
-close-up slot. It shows the attacking colony approaching the nest, triggering
+Ore Siege includes one four-second Trapped Nest vignette by default when
+an actual trap gets a close-up. Use `--no-event-cutscene` to skip the vignette
+without disabling the event. It shows the attacking colony approaching the nest, triggering
 a stone, and an ember running through the cave floor. Then it returns to the
 first existing playback frame of the blast. No simulation tick is advanced
 during the insert; the original soundtrack and event cues resume at the cut.
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
-  --no-truce --no-flash-flood --carved-forts --event-cutscene --output cutaway.mp4
+  --no-truce --no-flash-flood --carved-forts --output cutaway.mp4
 ```

@@ -36,7 +36,8 @@ from reel_war_map import FORTRESS_LAYOUTS
 from collections import Counter
 from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_pool_sizes
 from reel_motion import capture_positions, midpoint_positions
-from reel_cutscene import FRAMES as CUTSCENE_FRAMES, choose_cutscene, insert_soundtrack
+from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, choose_cutscene,
+                           first_playback_frames, insert_soundtrack)
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
 RATE = 44_100
@@ -193,7 +194,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
-           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=False):
+           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -205,6 +206,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--invader selects one Ore Siege species: fire, bullet, or acid.")
     if trapped_nest is None:
         trapped_nest = hybrid
+    if event_cutscene is None:
+        event_cutscene = hybrid
     if event_cutscene and not hybrid:
         raise ValueError("--event-cutscene only applies to Ore Siege.")
     if trapped_nest and not hybrid:
@@ -300,9 +303,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
-            retime = {}
-            for i, tick in enumerate(playback, 1):
-                retime.setdefault(tick, i)
+            retime = first_playback_frames(playback)
             siege_cues = [replace(cue, tick=retime[cue.tick]) for cue in siege_cues]
             tunnel_ticks = [(retime[tick], kind) for tick, kind in tunnel_ticks]
             event_ticks = [(retime[tick], kind) for tick, kind in event_ticks]
@@ -518,8 +519,12 @@ def main():
     traps.add_argument("--no-trapped-nest", dest="trapped_nest", action="store_false",
                        help="Ore Siege: turn off Trapped Nest")
     parser.set_defaults(trapped_nest=None)
-    parser.add_argument("--event-cutscene", action="store_true",
-                        help="Ore Siege preview: one four-second Trapped Nest cutaway before its close-up impact")
+    cutaways = parser.add_mutually_exclusive_group()
+    cutaways.add_argument("--event-cutscene", action="store_true",
+                          help="Ore Siege: one Trapped Nest cutaway if it has a close-up (default)")
+    cutaways.add_argument("--no-event-cutscene", dest="event_cutscene", action="store_false",
+                          help="Ore Siege: skip cutaways without disabling the events")
+    parser.set_defaults(event_cutscene=None)
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege reinforcement squad")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")

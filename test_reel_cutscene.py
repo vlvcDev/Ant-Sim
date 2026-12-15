@@ -5,7 +5,7 @@ import wave
 
 import numpy as np
 
-from reel_cutscene import Cutscene, FRAMES, choose_cutscene, insert_soundtrack
+from reel_cutscene import Cutscene, FRAMES, choose_cutscene, first_playback_frames, insert_soundtrack
 from reel_event_camera import Closeup
 from reel_hybrid import TrappedNest
 from reel_timing import FPS, INTRO
@@ -23,6 +23,10 @@ class CutsceneTests(unittest.TestCase):
         self.assertEqual(choose_cutscene([self.event], [self.shot], None).frame, INTRO * FPS + 95)
         self.assertIsNone(choose_cutscene([self.event], [], None))
         self.assertIsNone(choose_cutscene([self.event], [self.shot], {33: 29}))
+
+    def test_playback_uses_first_copy_of_a_slow_motion_tick(self):
+        self.assertEqual(first_playback_frames([1, 3, 3, 4]), {1: 1, 3: 2, 4: 4})
+        self.assertIsNone(first_playback_frames(None))
 
     def test_original_audio_on_either_side_of_the_insert_is_exact(self):
         with TemporaryDirectory() as work:

@@ -200,20 +200,23 @@ def render_candidates(day, slot):
 
 
 def choose_seed(candidates):
+    from reel_cutscene import SECONDS as CUTAWAY_SECONDS, choose_cutscene, first_playback_frames
     from reel_flash_flood import flood_roll
     from render_reel import INTRO, REVEAL, FPS, war_match_length
     best = None
     for seed,theme in candidates:
-        frames, cues, shots, tunnel, truce = [],[],[],[],[]
+        frames, cues, shots, tunnel, truce, cutaway_events = [], [], [], [], [], []
         flood = flood_roll(seed)
         try:
             war_match_length(seed, hybrid=True, hero_event=True, cave_in_event=True,
                              flash_flood=flood, pool_sites=[] if flood else None,
                              playback=frames, event_ticks=cues, closeups=shots,
-                             tunnel_ticks=tunnel, truce_cues=truce)
+                             tunnel_ticks=tunnel, truce_cues=truce, cutscene_events=cutaway_events)
         except ValueError:
             continue
         length = INTRO+len(frames)//FPS+REVEAL
+        if cutaway_events and choose_cutscene(cutaway_events, shots, first_playback_frames(frames)):
+            length += CUTAWAY_SECONDS
         if not 35 <= length <= 88:
             continue
         kinds = {kind for _,kind in cues+tunnel}

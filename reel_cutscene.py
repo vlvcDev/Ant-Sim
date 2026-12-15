@@ -18,6 +18,16 @@ class Cutscene:
     defender: int
 
 
+def first_playback_frames(playback):
+    """Map source ticks to their first one-based frame in the battle edit."""
+    if playback is None:
+        return None
+    retime = {}
+    for i, tick in enumerate(playback, 1):
+        retime.setdefault(tick, i)
+    return retime
+
+
 def choose_cutscene(traps, closeups, retime):
     """Only cut to a story beat whose real payoff already earns a close-up."""
     feature = next((s for s in closeups if s.kind == "trapped-nest"), None)
