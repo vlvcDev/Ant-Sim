@@ -6,17 +6,21 @@ import numpy as np
 
 from map_gen import generate_cave_map
 
-CAVE_ROTATION = ("classic", "grand-caverns", "broken-ring", "cavern-chain", "anthill")
-CAVE_LAYOUTS = CAVE_ROTATION + ("fault-lines",)
+_ORIGINAL_ROTATION = ("classic", "grand-caverns", "broken-ring", "cavern-chain")
+CAVE_ROTATION = _ORIGINAL_ROTATION + ("anthill", "fault-lines")
+CAVE_LAYOUTS = CAVE_ROTATION
 
 
 def select_cave_layout(seed, requested="auto", *, ore_siege=True, fortress_layout="auto"):
     if requested == "auto":
         if not ore_siege or fortress_layout not in (None, "auto"):
             return "classic"
+        # Give Fault Lines one share and keep the existing layout on other seeds.
+        if Random(f"ant-arena/ore-siege/fault-lines-rotation/v1/{seed}").randrange(6) == 0:
+            return "fault-lines"
         if Random(f"ant-arena/ore-siege/anthill-rotation/v1/{seed}").randrange(5) == 0:
             return "anthill"
-        return Random(f"ant-arena/ore-siege/cave-rotation/v1/{seed}").choice(CAVE_ROTATION[:-1])
+        return Random(f"ant-arena/ore-siege/cave-rotation/v1/{seed}").choice(_ORIGINAL_ROTATION)
     if requested not in CAVE_LAYOUTS:
         raise ValueError(f"Unknown cave layout: {requested!r}")
     if requested != "classic" and not ore_siege:

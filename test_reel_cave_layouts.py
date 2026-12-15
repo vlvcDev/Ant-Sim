@@ -31,14 +31,17 @@ class CaveLayoutTests(unittest.TestCase):
                                         >= MIN_FORT_ORE_DISTANCE
                                         for x,y in match.centers for v in match.food))
 
-    def test_rotation_includes_anthill_but_not_fault_lines(self):
-        actual = {select_cave_layout(seed) for seed in range(50)}
+    def test_rotation_includes_fault_lines_and_preserves_other_seeds(self):
+        actual = {select_cave_layout(seed) for seed in range(100)}
         self.assertEqual(actual, set(CAVE_ROTATION))
-        self.assertIn("anthill", actual)
-        self.assertNotIn("fault-lines", actual)
-        for seed in range(50):
+        for seed in range(100):
             layout = select_cave_layout(seed)
-            if layout != "anthill":
+            is_fault = Random(f"ant-arena/ore-siege/fault-lines-rotation/v1/{seed}").randrange(6) == 0
+            if is_fault:
+                self.assertEqual(layout, "fault-lines")
+            elif Random(f"ant-arena/ore-siege/anthill-rotation/v1/{seed}").randrange(5) == 0:
+                self.assertEqual(layout, "anthill")
+            else:
                 previous = Random(f"ant-arena/ore-siege/cave-rotation/v1/{seed}").choice(
                     ("classic", "grand-caverns", "broken-ring", "cavern-chain"))
                 self.assertEqual(layout, previous)
