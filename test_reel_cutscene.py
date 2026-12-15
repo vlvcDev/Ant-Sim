@@ -28,6 +28,16 @@ class CutsceneTests(unittest.TestCase):
         self.assertEqual(first_playback_frames([1, 3, 3, 4]), {1: 1, 3: 2, 4: 4})
         self.assertIsNone(first_playback_frames(None))
 
+    def test_hero_takes_one_slot_and_cuts_on_spawn_not_first_hit(self):
+        hero = (111, 2, 7, 1, 20)
+        hero_shot = Closeup("hero-rises", 99, (7., 12.), 150, 2.3, 2, beat=111, payoff=117)
+        frames = {96: 100, 111: 126, 117: 136}
+        cut = choose_cutscene([self.event], [self.shot, hero_shot], frames, hero_arrival=hero)
+        self.assertEqual(cut, Cutscene("hero-rises", INTRO * FPS + 125, 2, 2))
+        self.assertEqual(choose_cutscene([self.event], [self.shot], frames, hero_arrival=hero),
+                         Cutscene("trapped-nest", INTRO * FPS + 99, 1, 0))
+        self.assertIsNone(choose_cutscene([], [hero_shot], frames))
+
     def test_original_audio_on_either_side_of_the_insert_is_exact(self):
         with TemporaryDirectory() as work:
             path = Path(work) / "audio.wav"

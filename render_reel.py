@@ -111,7 +111,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
                      last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                     shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None):
+                     shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None, hero_cutscene_events=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
@@ -159,6 +159,8 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
             tunnel_ticks.append((collapse.fell_at, "collapse"))
     if cutscene_events is not None:
         cutscene_events.extend(getattr(trial, "trapped_nests", ()))
+    if hero_cutscene_events is not None and getattr(trial, "hero_arrival", None):
+        hero_cutscene_events.append(trial.hero_arrival)
     total_frames = full_match_frames(trial.tick)
     shots = event_closeups(trial) if closeups is not None or truce_cues is not None else ()
     if closeups is not None:
@@ -194,7 +196,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
-           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None):
+           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -208,6 +210,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         trapped_nest = hybrid
     if event_cutscene is None:
         event_cutscene = hybrid
+    if hero_cutscene and not (hybrid and hero_event and event_cutscene):
+        raise ValueError("--hero-cutscene requires Ore Siege, --hero-event, and cutaways enabled.")
     if event_cutscene and not hybrid:
         raise ValueError("--event-cutscene only applies to Ore Siege.")
     if trapped_nest and not hybrid:
@@ -286,6 +290,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     pool_sites = [] if shallow_pool else None
     truce_cues = [] if hybrid else None
     cutscene_events = [] if event_cutscene else None
+    hero_cutscene_events = [] if hero_cutscene else None
     retime = None
     if war:
         match = war_match_length(seed, starting_ants=starting_ants, siege_cues=siege_cues,
@@ -299,7 +304,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
                                  shelf_chambers=shelf_chambers, living_bridge=living_bridge, flash_flood=flash_flood,
                                  invader_kind=invader_kind, trapped_nest=trapped_nest,
-                                 cutscene_events=cutscene_events)
+                                 cutscene_events=cutscene_events,
+                                 hero_cutscene_events=hero_cutscene_events)
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -313,7 +319,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         match = match_seconds(duration)
         if not silent:
             event_ticks = ore_sound_cues(Race(seed, layout), match*FPS)
-    cutscene = choose_cutscene(cutscene_events, closeups, retime) if cutscene_events else None
+    cutscene = choose_cutscene(cutscene_events, closeups, retime, hero_arrival=(
+        hero_cutscene_events[0] if hero_cutscene_events else None)) if event_cutscene else None
     pg.init()
     pg.display.set_mode((1, 1))
     try:
@@ -336,9 +343,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
-            from reel_cutscene_art import TrappedNestCutaway
-            cutaway = TrappedNestCutaway(cave, race.teams[cutscene.attacker].color,
-                                       race.teams[cutscene.defender].color)
+            if cutscene.kind == "hero-rises":
+                from reel_hero_entrance import HeroEntrance
+                cutaway = HeroEntrance(cave, race.teams[cutscene.team].color)
+            else:
+                from reel_cutscene_art import TrappedNestCutaway
+                cutaway = TrappedNestCutaway(cave, race.teams[cutscene.team].color,
+                                           race.teams[cutscene.home_team].color)
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
         with tempfile.TemporaryDirectory(prefix=".ant-render-", dir=output.parent) as scratch:
             temp_video = Path(scratch, "reel.mp4")
@@ -361,8 +372,9 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                     focus_team, focus_frame = None, -FPS
                     for frame in range(duration * FPS):
                         if cutscene is not None and frame == cutscene.frame:
-                            print(f"Trapped Nest cutaway at {frame/FPS:.2f}s; "
-                                  f"impact at {(frame+CUTSCENE_FRAMES)/FPS:.2f}s.")
+                            label, beat_name = (("The Last Guard", "Hero reveal") if cutscene.kind == "hero-rises"
+                                                else ("Trapped Nest cutaway", "impact"))
+                            print(f"{label} at {frame/FPS:.2f}s; {beat_name} at {(frame+CUTSCENE_FRAMES)/FPS:.2f}s.")
                             for beat in range(CUTSCENE_FRAMES):
                                 cutaway.draw(canvas, beat)
                                 ffmpeg.stdin.write(pg.image.tobytes(canvas, "RGB"))
@@ -525,6 +537,8 @@ def main():
     cutaways.add_argument("--no-event-cutscene", dest="event_cutscene", action="store_false",
                           help="Ore Siege: skip cutaways without disabling the events")
     parser.set_defaults(event_cutscene=None)
+    parser.add_argument("--hero-cutscene", action="store_true",
+                        help="Ore Siege preview: give the one cutaway slot to a selected Hero arrival close-up")
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege reinforcement squad")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
@@ -543,7 +557,8 @@ def main():
                         living_bridge=options.living_bridge, flash_flood=options.flash_flood,
                         cave_depth=options.cave_depth, fort_handoff=options.fort_handoff,
                         carved_forts=options.carved_forts, invader_kind=options.invader,
-                        trapped_nest=options.trapped_nest, event_cutscene=options.event_cutscene)
+                        trapped_nest=options.trapped_nest, event_cutscene=options.event_cutscene,
+                        hero_cutscene=options.hero_cutscene)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

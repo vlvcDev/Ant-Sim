@@ -461,3 +461,17 @@ during the insert; the original soundtrack and event cues resume at the cut.
 python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
   --no-truce --no-flash-flood --carved-forts --output cutaway.mp4
 ```
+
+### The Last Guard preview
+
+Add `--hero-cutscene` with `--hero-event` to preview a four-second cutaway
+before a Hero arrival that gets a close-up. Retreating defenders clear the
+doorway; the Hero's gold foreleg plants in it, but the full reveal and chime
+stay on the real spawn frame. This uses the same single-cutaway limit as the
+default Trapped Nest scene, and never changes either event's gameplay.
+
+```sh
+python render_reel.py --mode ore-siege --seed 12143007 --theme moss \
+  --hero-event --hero-cutscene --no-trapped-nest --no-truce --no-flash-flood \
+  --carved-forts --output last-guard.mp4
+```
