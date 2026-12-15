@@ -11,8 +11,6 @@ from reel_timing import FPS
 
 BLACK = (8, 12, 17)
 IRON = (42, 44, 46)
-BRONZE = (105, 78, 55)
-RIM = (151, 139, 99)
 COLD = (111, 150, 145)
 
 
@@ -46,85 +44,50 @@ def mandible_flare(t):
 
 
 class HeroEntrance:
-    def __init__(self, palette, coat):
+    def __init__(self, palette, coat, attacker):
         self.coat = coat
+        self.attacker = attacker
         self.dark = mix(palette.shadow, INK, .58)
         self.rock = mix(palette.rock, (34, 45, 48), .52)
         self.floor = mix(palette.floor, (29, 50, 46), .46)
         self.edge = mix(palette.edge, (151, 155, 119), .55)
         self.canvas = pg.Surface((W, H)).convert()
-        self.wide = self._den(Random(3036), close=False)
-        self.detail = self._den(Random(7465), close=True)
+        self.den = self._den(Random(7465))
         self.overhang = self._overhang()
         rng = Random(51901)
         self.dust = tuple((rng.uniform(-25, 25), rng.uniform(3, 30), rng.uniform(-5, 4), rng.randint(1, 3))
                           for _ in range(14))
 
-    def _den(self, rng, *, close):
+    def _den(self, rng):
         s = pg.Surface((W, H)).convert()
         s.fill(self.dark)
-        if close:
-            # A low, cool shaft from behind the tunnel leaves the front in silhouette.
-            poly(s, mix(self.dark, COLD, .27),
-                 ((80, 74), (179, 66), (204, 108), (184, 285),
-                  (83, 285), (61, 120)))
-            poly(s, mix(self.dark, COLD, .15),
-                 ((88, 85), (171, 80), (186, 116), (175, 258), (94, 264), (78, 122)))
-            poly(s, self.floor, ((0, 326), (61, 284), (148, 274), (227, 295),
-                                 (270, 326), (270, 480), (0, 480)))
-            poly(s, self.rock, ((226, 0), (261, 0), (255, 100), (244, 128),
-                                 (254, 212), (237, 302), (218, 315), (224, 222),
-                                 (213, 126)))
-            poly(s, self.dark, ((0, 0), (72, 0), (49, 151), (64, 225), (57, 299),
-                                (9, 337), (0, 315)))
-            poly(s, mix(self.floor, self.edge, .16),
-                 ((130, 296), (164, 295), (201, 334), (235, 404), (193, 428),
-                  (73, 395), (104, 339)))
-            glow(s, (133, 331), 78, COLD, .67)
-            pg.draw.lines(s, mix(self.rock, self.edge, .38), False,
-                          [(227, 75), (222, 129), (234, 210), (219, 288)], 3)
-            seams = [((64,360),(109,373),(139,364),(183,378),(254,369)),
-                     ((16,423),(79,410),(133,429),(205,424),(270,450)),
-                     ((137,336),(134,362),(151,386),(148,427))]
-        else:
-            poly(s, self.floor, ((0, 322), (75, 178), (108, 143), (166, 141), (207, 177),
-                                 (270, 323), (270, 480), (0, 480)))
-            for p in [
-                ((0, 0), (270, 0), (270, 72), (238, 117), (206, 141), (189, 109),
-                 (80, 107), (60, 143), (21, 111), (0, 67)),
-                ((0, 0), (54, 90), (58, 171), (31, 220), (24, 282), (0, 315)),
-                ((270, 0), (219, 94), (212, 185), (240, 217), (246, 274), (270, 320)),
-            ]:
-                poly(s, self.rock, p)
-            poly(s, INK, ((81, 182), (82, 128), (105, 103), (164, 100), (185, 124),
-                          (190, 179), (175, 194), (94, 197)))
-            for p in [
-                ((0,45),(41,29),(83,41),(80,61),(36,60),(0,73)),
-                ((168,28),(235,21),(270,36),(270,58),(212,60),(177,51)),
-                ((22,115),(53,98),(72,112),(54,137),(29,130)),
-                ((201,111),(224,95),(255,113),(256,132),(215,139)),
-            ]:
-                poly(s,mix(self.rock,self.dark,.48),p)
-            stones = [
-                ((74, 180), (76, 124), (96, 105), (109, 107), (99, 125), (98, 181)),
-                ((98, 103), (118, 94), (155, 94), (179, 105), (168, 120), (106, 120)),
-                ((170, 104), (192, 122), (201, 180), (175, 187), (174, 135)),
-                ((88, 184), (107, 178), (169, 178), (185, 185), (176, 198), (94, 199)),
-            ]
-            for i, p in enumerate(stones):
-                poly(s, mix(self.rock, self.edge, .20 if i % 2 else .11), p)
-                pg.draw.lines(s, mix(self.rock, self.edge, .49), False, p[:3], 2)
-            for x in (113, 150):
-                s.fill(mix(self.coat, self.rock, .44), (x, 102, 10, 4))
-            glow(s, (137, 190), 58, self.edge, .66)
-            seams = [((59,243),(98,244),(157,231),(218,244)),
-                     ((22,344),(102,333),(155,345),(227,332)),
-                     ((0,430),(65,438),(104,420),(177,430),(269,402))]
+        # A low, cool shaft from behind the tunnel leaves the front in silhouette.
+        poly(s, mix(self.dark, COLD, .27),
+             ((80, 74), (179, 66), (204, 108), (184, 285),
+              (83, 285), (61, 120)))
+        poly(s, mix(self.dark, COLD, .15),
+             ((88, 85), (171, 80), (186, 116), (175, 258), (94, 264), (78, 122)))
+        poly(s, self.floor, ((0, 326), (61, 284), (148, 274), (227, 295),
+                             (270, 326), (270, 480), (0, 480)))
+        poly(s, self.rock, ((226, 0), (261, 0), (255, 100), (244, 128),
+                             (254, 212), (237, 302), (218, 315), (224, 222),
+                             (213, 126)))
+        poly(s, self.dark, ((0, 0), (72, 0), (49, 151), (64, 225), (57, 299),
+                            (9, 337), (0, 315)))
+        poly(s, mix(self.floor, self.edge, .16),
+             ((130, 296), (164, 295), (201, 334), (235, 404), (193, 428),
+              (73, 395), (104, 339)))
+        glow(s, (133, 331), 78, COLD, .67)
+        pg.draw.lines(s, mix(self.rock, self.edge, .38), False,
+                      [(227, 75), (222, 129), (234, 210), (219, 288)], 3)
+        seams = [((64,360),(109,373),(139,364),(183,378),(254,369)),
+                 ((16,423),(79,410),(133,429),(205,424),(270,450)),
+                 ((137,336),(134,362),(151,386),(148,427))]
         for seam in seams:
             pg.draw.lines(s,mix(self.floor,self.dark,.56),False,seam,2)
         for _ in range(110):
-            x,y=rng.randrange(W),rng.randrange(95 if close else 210,H)
-            if y < (290 if close else 305) and not 53 < x < 230:
+            x,y=rng.randrange(W),rng.randrange(95,H)
+            if y < 290 and not 53 < x < 230:
                 continue
             tone=mix(s.get_at((x,y))[:3],self.edge,rng.uniform(.05,.18))
             s.fill(tone,(x,y,rng.randrange(2,9),rng.randrange(1,3)))
@@ -163,27 +126,25 @@ class HeroEntrance:
                            (x,y,min(5,W-x),1))
         return layer
 
-    def _retreat(self, s, t):
-        s.blit(self.wide, (0, 0))
+    def _attackers(self, s, t):
+        # One continuous shot. The same ants approach, brace, and backpedal;
+        # no pose or screen-position reset when the Hero enters the light.
         for n, (start, stop, flee, delay, size) in enumerate((
-                ((59,365),(118,239),(76,264),.02,2.22),
-                ((199,390),(157,250),(199,280),.12,2.0))):
-            u=smoothstep(clamped((t-delay)/.96))
-            braced=smoothstep(clamped((t-1.07-delay)/.32))
-            xa=start[0]+(stop[0]-start[0])*u+(flee[0]-stop[0])*braced
-            ya=start[1]+(stop[1]-start[1])*u+(flee[1]-stop[1])*braced
-            heading=atan2((stop[1]-start[1])/0.68,stop[0]-start[0])
-            if braced:
-                heading=atan2((flee[1]-stop[1])/0.68,flee[0]-stop[0])
-            walker(s,(xa,ya),size*(1-.13*u),heading,t*31+n*pi,
-                   mix(self.coat,self.floor,.20),planted=u>.98 and braced==0)
-        # The entrance itself blocks off the last bit of reflected light.
-        if t>.97:
-            opacity=smoothstep(clamped((t-.97)/.45))
-            cave_glass=pg.Surface((W,H),pg.SRCALPHA)
-            pg.draw.polygon(cave_glass,(*BLACK,round(172*opacity)),
-                            ((104,184),(110,149),(123,135),(150,135),(166,148),(171,182)))
-            s.blit(cave_glass,(0,0))
+                ((35,444),(98,335),(43,397),.02,2.05),
+                ((240,464),(175,348),(226,414),.13,1.88))):
+            approach_t=clamped((t-delay)/1.03)
+            retreat_t=clamped((t-1.65-delay)/.90)
+            u=smoothstep(approach_t)
+            back=smoothstep(retreat_t)
+            x=start[0]+(stop[0]-start[0])*u+(flee[0]-stop[0])*back
+            y=start[1]+(stop[1]-start[1])*u+(flee[1]-stop[1])*back
+            approach=atan2((stop[1]-start[1])/.68,stop[0]-start[0])
+            lookout=atan2((298-y)/.68,135-x)
+            bearing=approach+(lookout-approach)*smoothstep(clamped((t-delay-.75)/.60))
+            # Tie leg phase to traveled distance, so the feet naturally stop.
+            phase=25*u-18*back+n*pi
+            walker(s,(x,y),size,bearing,phase,self.attacker,
+                   gait=4*(approach_t*(1-approach_t)+retreat_t*(1-retreat_t)))
 
     def _segment(self, s, a, b, wa, wb, shade):
         dx,dy=b[0]-a[0],b[1]-a[1]
@@ -199,9 +160,9 @@ class HeroEntrance:
         pg.draw.line(s, mix(COLD, shade, .34), inner[0], inner[1], 2)
 
     def _loom(self,s,t):
-        s.blit(self.detail,(0,0))
-        cycle=1.5*clamped((t-1.40)/2.32)
-        travel = cycle*STRIDE
+        s.blit(self.den,(0,0))
+        cycle=4.5*smoothstep(clamped((t-.80)/2.92))
+        travel = cycle*STRIDE-36.
         scale = 2.40
         # Head-on, with enough downward pitch to keep the three body plates
         # in view. Keep the same lenses, geometry and planted-foot gait.
@@ -229,7 +190,7 @@ class HeroEntrance:
             if plant:
                 pg.draw.ellipse(s, mix(self.floor, BLACK, .56),
                                (ground[0]-5,ground[1]-2,11,5))
-            shade=(mix(IRON,COLD,.16) if side<0 else mix(IRON,BRONZE,.25))
+            shade=(mix(IRON,COLD,.16) if side<0 else mix(IRON,self.coat,.38))
             self._segment(s,a,b,5.8,4.3,shade)
             self._segment(s,b,f,4.4,2.2,shade)
             if plant:
@@ -257,12 +218,12 @@ class HeroEntrance:
             pg.draw.line(s,mix(rim,coat,.40),roof[index],roof[(index+1)%len(roof)],2)
 
         link=([(u,v) for u,v in ((-19,-2.1),(-5,-2.1),(-5,2.1),(-19,2.1))], 6., 11.)
-        hull(*link, mix(IRON,BRONZE,.14),mix(COLD,IRON,.61))
+        hull(*link, mix(IRON,self.coat,.46),mix(COLD,self.coat,.62))
         # The far abdomen, pinched waist and raised thorax remain distinct.
         hull(((-31,0),(-27,-7.2),(-19,-8.3),(-12,-4.7),(-11,0),(-12,4.7),
-              (-19,8.3),(-27,7.2)),7.,17.,mix(IRON,self.coat,.21),mix(COLD,self.coat,.30))
+              (-19,8.3),(-27,7.2)),7.,17.,mix(self.coat,BLACK,.42),mix(self.coat,COLD,.21))
         hull(((-9,0),(-6,-6.2),(4,-7.1),(11,-4.),(11,4.),(4,7.1),(-6,6.2)),
-             7.,20.,mix(IRON,BRONZE,.40),mix(COLD,RIM,.39))
+             7.,20.,mix(self.coat,BLACK,.28),mix(self.coat,COLD,.21))
 
         flare=mandible_flare(t)
         for side in (-1,1):
@@ -275,10 +236,10 @@ class HeroEntrance:
                  ((22,3.2,12),(26,6.8+1.3*flare,10),(31,4.5+2.8*flare,6),
                   (28,2.7+2.4*flare,6),(26,4.2+.7*flare,9))]
             poly(s,BLACK,jaw)
-            pg.draw.lines(s,mix(BRONZE,RIM,.25),False,jaw[1:4],2)
+            pg.draw.lines(s,mix(self.coat,IRON,.43),False,jaw[1:4],2)
 
         hull(((9,0),(13,-6.7),(22,-7.3),(26,-4.2),(26,4.2),(22,7.3),(13,6.7)),
-             7.,15.6,mix(IRON,self.coat,.18),mix(COLD,IRON,.40))
+             7.,15.6,mix(self.coat,BLACK,.19),mix(self.coat,COLD,.20))
         for side in (-1,1):
             # Outer edge sits higher than the inner edge; slit, not glowing dots.
             outside=project(23.8,side*5.6,14.9)
@@ -287,22 +248,16 @@ class HeroEntrance:
                           (inside[0],inside[1]+3),(outside[0],outside[1]+2)))
             awake=smoothstep(clamped((t-2.47)/.30))
             if awake:
-                pg.draw.line(s,mix(BLACK,(226,138,56),awake*.88),outside,inside,2)
+                pg.draw.line(s,mix(BLACK,mix(self.coat,(251,237,197),.65),awake*.94),outside,inside,2)
 
-        # The rock is in front of the Hero but behind the foreground defenders.
+        # The nest mouth hides the Hero until he physically clears the lip.
         s.blit(self.overhang,(0,0))
-        for n,(x,y,theta) in enumerate(((48,397,-1.04),(222,415,-2.11))):
-            creep=smoothstep(clamped((t-2.12-n*.20)/.43))
-            walker(s,(x+(-1 if n==0 else 1)*15*creep,y+7*creep),1.79-n*.21,
-                   theta,n*pi,mix(self.coat,self.floor,.28),planted=True)
+        self._attackers(s,t)
 
     def draw(self,target,frame):
         t=max(0,min(FRAMES-1,frame))/FPS
         s=self.canvas
-        if t<1.40:
-            self._retreat(s,t)
-        else:
-            self._loom(s,t)
+        self._loom(s,t)
         s.fill(INK,(0,0,W,14))
         s.fill(INK,(0,H-14,W,14))
         pg.transform.scale(s,target.get_size(),target)

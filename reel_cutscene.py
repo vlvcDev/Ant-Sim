@@ -37,9 +37,9 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None):
         return Cutscene(kind, INTRO * FPS + frame - 1, team, home_team)
 
     if hero_arrival is not None:
-        tick, owner, *_ = hero_arrival
+        tick, owner, attacker = hero_arrival
         if any(shot.kind == "hero-rises" and shot.beat == tick for shot in closeups):
-            hero = schedule("hero-rises", tick, owner, owner)
+            hero = schedule("hero-rises", tick, attacker, owner)
             if hero is not None:
                 return hero
 
@@ -71,11 +71,11 @@ def insert_soundtrack(path, cutscene):
         mix[i:i+n] += amp * env * (np.sin(phase) + grit*np.sin(2.9*phase))
 
     if cutscene.kind == "hero-rises":
-        # Retreat, a short silence, then dull steps rather than a heroic flourish.
+        # Approaching feet lead into the rumble before the Hero clears the rock.
         for t in (.17, .37, .55, .76, .94):
             tone(t, 177, .135, .076, sweep=-690, grit=.46)
-        tone(1.51, 44, 2.09, .12, sweep=5, grit=.22)
-        for t, hz in ((2.17, 93), (2.95, 84), (3.72, 79)):
+        tone(.87, 44, 2.74, .12, sweep=5, grit=.22)
+        for t, hz in ((1.90, 93), (2.52, 84), (3.16, 79)):
             tone(t, hz, .40, .27, sweep=-113, grit=.61)
             tone(t+.018, 354, .145, .10, sweep=-996, grit=.63)
         # One dry chitin snap, clear of the in-match spawn chime.

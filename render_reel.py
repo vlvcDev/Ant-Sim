@@ -138,6 +138,11 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         if hybrid and trial.tick >= 150 * FPS:
             raise ValueError("Ore Siege did not finish in 150 simulation seconds; try another seed.")
         trial.step()
+        if hero_cutscene_events is not None and trial.hero_arrival:
+            tick, owner, fort, *_ = trial.hero_arrival
+            if tick == trial.tick:
+                # Siege ownership can change by the end of preplay.
+                hero_cutscene_events.append((tick, owner, trial.forts[fort].siege.owner))
         if traffic is not None and trial.tick <= traffic_end and trial.tick % 4 == 0:
             traffic.update((int(ant.x),int(ant.y)) for ant in trial.ants)
         if flash_flood and needs_pool_sites and trial.tick == traffic_end:
@@ -159,8 +164,6 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
             tunnel_ticks.append((collapse.fell_at, "collapse"))
     if cutscene_events is not None:
         cutscene_events.extend(getattr(trial, "trapped_nests", ()))
-    if hero_cutscene_events is not None and getattr(trial, "hero_arrival", None):
-        hero_cutscene_events.append(trial.hero_arrival)
     total_frames = full_match_frames(trial.tick)
     shots = event_closeups(trial) if closeups is not None or truce_cues is not None else ()
     if closeups is not None:
@@ -345,7 +348,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         if cutscene is not None:
             if cutscene.kind == "hero-rises":
                 from reel_hero_entrance import HeroEntrance
-                cutaway = HeroEntrance(cave, race.teams[cutscene.team].color)
+                cutaway = HeroEntrance(cave, race.teams[cutscene.home_team].color,
+                                       race.teams[cutscene.team].color)
             else:
                 from reel_cutscene_art import TrappedNestCutaway
                 cutaway = TrappedNestCutaway(cave, race.teams[cutscene.team].color,

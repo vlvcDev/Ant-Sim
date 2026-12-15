@@ -37,7 +37,7 @@ def glow(s, at, r, color, strength):
     s.blit(stamp, (round(at[0])-r-1, round(at[1])-r-1), special_flags=pg.BLEND_ALPHA_SDL2)
 
 
-def walker(s, center, size, bearing, phase, coat, *, planted=False):
+def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1.):
     """Three cutout shells; front/rear and middle legs form two tripods."""
     x, y = center
     c, q = cos(bearing), sin(bearing)
@@ -58,8 +58,8 @@ def walker(s, center, size, bearing, phase, coat, *, planted=False):
     for side in (-1, 1):
         for i, root in enumerate((-3., 0., 3.)):
             tripod = -1 if (i+(side<0)) % 2 else 1
-            stroke = 0 if planted else sin(phase) * tripod
-            lift = 0 if planted else max(0, cos(phase)*tripod)
+            stroke = 0 if planted else sin(phase) * tripod * gait
+            lift = 0 if planted else max(0, cos(phase)*tripod) * gait
             legs.append(((root, side*1.8, 2), (root+stroke, side*5.3, 2.6+lift),
                          (root*1.9+stroke*2.25, side*(7.8 if i==1 else 7.), lift)))
     for i, path in enumerate(sorted(legs, key=lambda l: project(*l[-1])[1])):

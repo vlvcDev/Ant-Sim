@@ -29,11 +29,11 @@ class CutsceneTests(unittest.TestCase):
         self.assertIsNone(first_playback_frames(None))
 
     def test_hero_takes_one_slot_and_cuts_on_spawn_not_first_hit(self):
-        hero = (111, 2, 7, 1, 20)
+        hero = (111, 2, 3)  # tick, defending Hero owner, besieging team
         hero_shot = Closeup("hero-rises", 99, (7., 12.), 150, 2.3, 2, beat=111, payoff=117)
         frames = {96: 100, 111: 126, 117: 136}
         cut = choose_cutscene([self.event], [self.shot, hero_shot], frames, hero_arrival=hero)
-        self.assertEqual(cut, Cutscene("hero-rises", INTRO * FPS + 125, 2, 2))
+        self.assertEqual(cut, Cutscene("hero-rises", INTRO * FPS + 125, 3, 2))
         self.assertEqual(choose_cutscene([self.event], [self.shot], frames, hero_arrival=hero),
                          Cutscene("trapped-nest", INTRO * FPS + 99, 1, 0))
         self.assertIsNone(choose_cutscene([], [hero_shot], frames))
@@ -71,6 +71,32 @@ class CutsceneTests(unittest.TestCase):
         self.assertEqual(layer.get_at((135, 240)).a, 255)
         self.assertEqual(layer.get_at((135, 290)).a, 0)
         self.assertEqual(layer.get_at((135, 380)).a, 0)
+
+    def test_hero_shot_stays_continuous_and_uses_both_colony_colors(self):
+        import pygame as pg
+        from reel_cutscene_art import H, W, mix
+        from reel_hero_entrance import BLACK, HeroEntrance
+        from reel_palette import PALETTES
+
+        if not pg.display.get_init():
+            pg.display.init()
+            self.addCleanup(pg.display.quit)
+        had_surface = pg.display.get_surface() is not None
+        if not had_surface:
+            pg.display.set_mode((1, 1))
+        hero, attacker = (59, 211, 248), (253, 133, 71)
+        entrance = HeroEntrance(PALETTES["moss"], hero, attacker)
+        target = pg.Surface((W, H))
+        entrance.draw(target, 41)
+        before = pg.surfarray.array3d(target)
+        entrance.draw(target, 42)
+        after = pg.surfarray.array3d(target)
+        # Crossing the old edit point must not repaint the cave.
+        self.assertLess(np.any(before != after, axis=2).sum(), W*H*.04)
+        entrance.draw(target, FRAMES-1)
+        last = pg.surfarray.array3d(target)
+        self.assertGreater(np.all(last == mix(hero, BLACK, .19), axis=2).sum(), 20)
+        self.assertGreater(np.all(last == attacker, axis=2).sum(), 20)
 
     def test_original_audio_on_either_side_of_the_insert_is_exact(self):
         with TemporaryDirectory() as work:
