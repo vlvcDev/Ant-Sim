@@ -30,6 +30,7 @@ TRUCE_TICKS = 12 * FPS
 TRUCE_LEAD_TICKS = 2 * FPS
 TRUCE_OPENING_DELAY = 15 * FPS
 HERO_HP = 24
+HERO_LIFESTEAL_TICKS = 16 * FPS
 HERO_FEAR_TICKS = 3 * FPS
 HERO_FEAR_SPEED = 1.65
 HERO_FEAR_LANE = .48
@@ -552,6 +553,12 @@ class OreSiege(War):
                         self._extract_ore(ant, vein)
                 else:
                     ant.dig_ticks = 0
+
+    def _lifesteal_excluded_ant(self):
+        if (self.hero_arrival is not None
+                and self.tick >= self.hero_arrival[0] + HERO_LIFESTEAL_TICKS):
+            return self.hero_unit
+        return None
 
     def _strike_damage(self, ant):
         if ant.is_hero:

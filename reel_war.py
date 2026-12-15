@@ -376,6 +376,9 @@ class War:
     def _fight(self):
         self._resolve_strikes(self._select_strikes())
 
+    def _lifesteal_excluded_ant(self):
+        return None
+
     def _resolve_strikes(self, strikes):
         if not strikes:
             return
@@ -412,9 +415,12 @@ class War:
         # Resolve all damage before lifesteal. A surviving striker can heal
         # from a landed blow, including a killing blow; dead ants can't revive.
         if self.lifesteal and not self.overtime:
+            excluded = self._lifesteal_excluded_ant()
             for attackers in strikes.values():
                 for ant in attackers:
-                    if 0 < ant.hp < ant.max_hp and self.heal_rng.random() < self.lifesteal:
+                    # Keep the roll in order even if its healing is blocked.
+                    if (0 < ant.hp < ant.max_hp and self.heal_rng.random() < self.lifesteal
+                            and ant is not excluded):
                         ant.hp += 1
                         ant.healed_at = self.tick
         if dead:

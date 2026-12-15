@@ -9,6 +9,7 @@ TICK_API = 1
 STATE_API = 2
 GARRISON_API = 1
 HERO_FLAG_API = 1
+LIFESTEAL_CUTOFF_API = 1
 
 cdef enum Unit:
     X, Y, TEAM, WORKER, SPEED, ANGLE, RX, RY, CARGO, CELL, SCENT, CAMP, READY, HERO
@@ -234,9 +235,11 @@ def resolve_combat(object race, dict strikes, object capture_type, object hit_ty
             victim.recoil_x, victim.recoil_y = .24*dx, .24*dy
             race.hit_marks.append(hit_type(tick, (x, y), (victim.x, victim.y), other))
     if race.lifesteal and not race.overtime:
+        excluded = race._lifesteal_excluded_ant()
         for attackers in strikes.values():
             for attacker in attackers:
-                if 0 < attacker.hp < attacker.max_hp and race.heal_rng.random() < race.lifesteal:
+                if (0 < attacker.hp < attacker.max_hp and race.heal_rng.random() < race.lifesteal
+                        and attacker is not excluded):
                     attacker.hp += 1
                     attacker.healed_at = tick
     if dead:
@@ -594,9 +597,11 @@ def resolve_indexed_combat(NativeState store, object race, dict strikes,
             units[v,<int>RX],units[v,<int>RY] = .24*dx,.24*dy
             race.hit_marks.append(hit_type(tick,(x,y),(tx,ty),other))
     if race.lifesteal and not race.overtime:
+        excluded = race._lifesteal_excluded_ant()
         for attackers in strikes.values():
             for attacker in attackers:
-                if 0 < attacker.hp < attacker.max_hp and race.heal_rng.random() < race.lifesteal:
+                if (0 < attacker.hp < attacker.max_hp and race.heal_rng.random() < race.lifesteal
+                        and attacker is not excluded):
                     attacker.hp += 1
                     attacker.healed_at = tick
     if dead:

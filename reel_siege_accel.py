@@ -18,6 +18,8 @@ except ImportError:
     bridge = None
 if getattr(bridge, "HERO_FLAG_API", 0) != 1:
     bridge = None  # An old build expects a Hero expiry field; rebuild to use it.
+if getattr(bridge, "LIFESTEAL_CUTOFF_API", 0) != 1:
+    bridge = None  # Older builds cannot honor the Hero lifesteal cutoff.
 
 
 def make_native_state():
