@@ -242,7 +242,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
-           ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False):
+           ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -251,8 +251,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         ore_pickup_art = hybrid
     if ant_cave_lighting is None:
         ant_cave_lighting = hybrid
-    if light_shafts and not hybrid:
-        raise ValueError("--light-shafts only applies to Ore Siege.")
+    if (light_shafts or large_light_shafts) and not hybrid:
+        raise ValueError("Light shafts only apply to Ore Siege.")
+    if light_shafts and large_light_shafts:
+        raise ValueError("Choose either standard or large light shafts.")
     if not hybrid and (ore_pickup_art or ant_cave_lighting):
         raise ValueError("Ore pickup art and ant cave lighting require Ore Siege.")
     cave_layout = select_cave_layout(seed, cave_layout, ore_siege=hybrid,
@@ -446,7 +448,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                   flood_wet_floor=flood_wet_floor, flood_spray=flood_spray,
                   directional_wakes=directional_wakes, pond_ant_reflections=pond_ant_reflections,
                   ore_pickup_art=ore_pickup_art, ant_cave_lighting=ant_cave_lighting,
-                  light_shafts=light_shafts)
+                  light_shafts=light_shafts, large_light_shafts=large_light_shafts)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
@@ -753,8 +755,11 @@ def main():
                            help="shell highlights and contact shadows in Ore Siege close-ups (default)")
     ant_light.add_argument("--no-ant-cave-lighting", dest="ant_cave_lighting", action="store_false")
     parser.set_defaults(ore_pickup_art=None, ant_cave_lighting=None)
-    parser.add_argument("--light-shafts", action="store_true",
+    shafts = parser.add_mutually_exclusive_group()
+    shafts.add_argument("--light-shafts", action="store_true",
                         help="preview seeded shafts of cave light in Ore Siege")
+    shafts.add_argument("--large-light-shafts", action="store_true",
+                        help="preview larger light shafts covering roughly 50 floor tiles")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
@@ -778,7 +783,7 @@ def main():
                         directional_wakes=options.directional_pond_wakes,
                         pond_ant_reflections=options.pond_ant_reflections,
                         ore_pickup_art=options.ore_pickup_art, ant_cave_lighting=options.ant_cave_lighting,
-                        light_shafts=options.light_shafts)
+                        light_shafts=options.light_shafts, large_light_shafts=options.large_light_shafts)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

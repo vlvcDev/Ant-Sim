@@ -35,6 +35,31 @@ class LightShaftTests(unittest.TestCase):
             for other in first[i+1:]:
                 self.assertGreaterEqual((light.x-other.x)**2+(light.y-other.y)**2,14**2)
 
+    def test_broad_preview_lights_about_50_floor_tiles_without_removing_fog(self):
+        from reel_art import CELL
+        from reel_light_shafts import LightShafts
+        for seed, layout in ((47,"grand-caverns"),(12143012,"fault-lines"),(17,"anthill")):
+            with self.subTest(layout=layout):
+                race = OreSiege(seed,cave_layout=layout)
+                homes = tuple(f.center for f in race.forts if f.home)
+                args = race.cave,seed,CELL,WALL_LIGHT["moss"],homes
+                narrow = LightShafts(*args)
+                broad = LightShafts(*args,broad=True)
+                self.assertTrue(1 <= len(broad.shafts) <= 2)
+                self.assertEqual(broad.shafts,LightShafts(*args,broad=True).shafts)
+                old_areas = [cast.floor_area(race.cave) for cast in narrow.casts]
+                areas = [cast.floor_area(race.cave) for cast in broad.casts]
+                self.assertTrue(all(40 <= area <= 62 for area in areas), areas)
+                self.assertGreater(min(areas),2*max(old_areas))
+                canvas = pg.Surface(FIELD.size)
+                broad.draw(canvas,race.cave,lambda x,y:False)
+                self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
+                broad.draw(canvas,race.cave)
+                changed = np.any(pg.surfarray.array3d(canvas),axis=2)
+                self.assertTrue(np.any(changed))
+                for x,y in np.argwhere(changed):
+                    self.assertEqual(race.cave[y//CELL][x//CELL],0)
+
     def test_penumbra_fades_softly_and_respects_fog_and_current_walls(self):
         cave = [[0]*16 for _ in range(16)]
         cave[2][5] = 1

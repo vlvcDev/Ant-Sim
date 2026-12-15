@@ -56,3 +56,8 @@ Both effects are on by default in Ore Siege. Use `--no-ore-pickup-art` and
 Ore Siege. The feathered beams stay fixed in cave coordinates and blend into
 open floor. Walls block the light, and fogged tiles remain hidden. This is
 render-only and off by default.
+
+`--large-light-shafts` selects the separate broad preview instead. It tries one
+or two pools of light targeting about 50 floor tiles each after wall occlusion.
+Narrow or blocked caves can have fewer beams. The threshold counts noticeably
+lit floor tiles, not the fainter penumbra; in play, fog still hides unexplored portions.

@@ -23,9 +23,7 @@ class Shaft:
     power: float
 
 
-def choose_shafts(cave, seed, homes=()):
-    """Find a small number of distinct rock lips with room to cast light."""
-    rng = Random(f"ant-arena/light-shafts/v1/{seed}")
+def _rock_lips(cave, homes):
     height, width = len(cave), len(cave[0])
     targets = []
     for y in range(4,height-11):
@@ -34,12 +32,18 @@ def choose_shafts(cave, seed, homes=()):
                 continue
             if cave[y][x-1] or cave[y][x+1] or not (cave[y-1][x-1] or cave[y-1][x+1]):
                 continue
-            # Keep some light near a starting room, not all of it offscreen
-            # and under undiscovered fog for the duration of a match.
+            # Favor ledges near starting rooms so fog doesn't hide every beam.
             near = min((abs(x+.5-a)+abs(y-b) for a,b in homes), default=10.)
-            if near < 3.:
-                continue
-            targets.append((x,y,near))
+            if near >= 3.:
+                targets.append((x,y,near))
+    return targets
+
+
+def choose_shafts(cave, seed, homes=()):
+    """Find a small number of distinct rock lips with room to cast light."""
+    rng = Random(f"ant-arena/light-shafts/v1/{seed}")
+    height, width = len(cave), len(cave[0])
+    targets = _rock_lips(cave,homes)
     rng.shuffle(targets)
     targets.sort(key=lambda point: not 4. <= point[2] <= 13.)
     chosen = []
@@ -110,7 +114,7 @@ class _Cast:
         self.surface = pg.Surface(self.size)
         self.floor = None
 
-    def draw(self, destination, cave, visible):
+    def _update_floor(self, cave):
         x0,y0,x1,y1 = self.tiles
         signature = tuple(tuple(row[x0:x1]) for row in cave[y0:y1])
         if signature != self.signature:
@@ -124,6 +128,16 @@ class _Cast:
             xs,ys = np.where(np.any(lit,axis=(1,3)))
             self.lit_tiles = tuple(zip(map(int,xs),map(int,ys)))
             self.visibility = None
+    def floor_area(self, cave, threshold=12):
+        """Count floor tiles whose mean added channel reaches the given level."""
+        self._update_floor(cave)
+        x0,y0,x1,y1 = self.tiles
+        grid = self.floor.max(axis=2).reshape(x1-x0,self.cell,y1-y0,self.cell)
+        return int(np.count_nonzero(grid.mean(axis=(1,3)) >= threshold))
+
+    def draw(self, destination, cave, visible):
+        self._update_floor(cave)
+        x0,y0,_,_ = self.tiles
         # Rebuild the composited patch only when the local fog has changed.
         shown = tuple((x,y) for x,y in self.lit_tiles
                       if visible is None or visible(x0+x,y0+y))
@@ -143,9 +157,51 @@ class _Cast:
             destination.blit(self.surface,self.origin,special_flags=pg.BLEND_RGB_ADD)
 
 
+BROAD_TARGET = 50
+BROAD_MIN = 38
+BROAD_MAX = 62
+
+
+def choose_broad_shafts(cave, seed, tint, homes=()):
+    """Find one or two soft, roughly 50-tile beams after occlusion.
+
+    Score a small raster per candidate against the same ray mask used to draw
+    it; raw geometric area would count wall and blocked pixels. Prefer a lip
+    used by the narrow profile for an easy comparison when it has room.
+    """
+    rng = Random(f"ant-arena/broad-light-shafts/v1/{seed}")
+    narrow = choose_shafts(cave,seed,homes)
+    lips = _rock_lips(cave,homes)
+    rng.shuffle(lips)
+    lips.sort(key=lambda point: not 4. <= point[2] <= 17.)
+    choices = [(s.x,s.y,s.slope) for s in narrow]
+    choices += [(x+.5,y-.015,rng.uniform(.26,.55)*rng.choice((-1,1)))
+                for x,y,_ in lips[:56]]
+    chosen = []
+    count = rng.choice((1,2,2))
+    for x,y,slope in choices:
+        if any((x-other.x)**2+(y-other.y)**2 < 20**2 for other in chosen):
+            continue
+        best, error = None, float("inf")
+        for scale in (.90,1.,1.12,1.24):
+            broad = Shaft(x,y,slope,17.8*scale,2.65*scale,5.8*scale,.94)
+            area = _Cast(broad,cave,3,tint).floor_area(cave)
+            delta = abs(area-BROAD_TARGET)
+            if BROAD_MIN <= area <= BROAD_MAX and delta < error:
+                best, error = broad, delta
+            if delta <= 3 or area > BROAD_MAX:
+                break
+        if best is not None:
+            chosen.append(best)
+        if len(chosen) == count:
+            break
+    return tuple(chosen)
+
+
 class LightShafts:
-    def __init__(self, cave, seed, cell, tint, homes=()):
-        self.shafts = choose_shafts(cave,seed,homes)
+    def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False):
+        self.shafts = (choose_broad_shafts(cave,seed,tint,homes) if broad
+                       else choose_shafts(cave,seed,homes))
         self.casts = tuple(_Cast(shaft,cave,cell,tint) for shaft in self.shafts)
 
     def draw(self, destination, cave, visible=None):
