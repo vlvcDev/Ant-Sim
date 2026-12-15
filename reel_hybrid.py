@@ -19,6 +19,7 @@ from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
+from reel_regroup import Regroup
 from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Siege, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
@@ -132,9 +133,11 @@ class OreSiege(War):
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True):
+                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
+                 regroup=False, observe_regroup=False):
         self.trap_rng = Random(f"ant-arena/ore-siege/trapped-nest/v1/{seed}") if trapped_nest else None
         self.trapped_nests = []
+        self.regroup = Regroup(regroup) if regroup or observe_regroup else None
         self.invader_kind = invader_kind
         self.invader = None
         self.invader_rules = None
@@ -359,6 +362,8 @@ class OreSiege(War):
         x, y = positions[ant]
         if self.hero_fear_routes and ant in self.hero_fear_routes:
             return self._hero_retreat(ant, x, y)
+        if self.regroup is not None and ant in self.regroup.orders:
+            return self.regroup.move(self,ant,x,y)
         if bridge and bridge.closed_at is None and ant in bridge.crew:
             if bridge.active:
                 # Builders lock in place and do not mine or deliver while linked.
@@ -567,6 +572,8 @@ class OreSiege(War):
         return damage
 
     def _record_defeat(self, attacker, victim):
+        if self.regroup is not None:
+            self.regroup.note_loss(self,victim)
         if attacker.hero_until:
             self.hero_defeats.append((self.tick, victim.colony["id"], not victim.worker))
             self.hero_impacts.append((self.tick, attacker.colony["id"], (victim.x, victim.y)))
@@ -629,7 +636,10 @@ class OreSiege(War):
         return point
 
     def _select_strikes(self):
-        return super()._select_strikes(excluded=self.hero_fear_routes)
+        excluded = self.hero_fear_routes
+        if self.regroup is not None and self.regroup.orders:
+            excluded = set(excluded)|self.regroup.in_transit()
+        return super()._select_strikes(excluded=excluded)
 
     def _maybe_spawn_hero(self):
         if not self.hero_event or self.hero_arrival is not None or self.tick < HERO_OPENING_DELAY:
@@ -820,6 +830,8 @@ class OreSiege(War):
         if not self.finished:
             self._maybe_start_truce()
             self._maybe_spawn_hero()
+        if self.regroup is not None:
+            self.regroup.observe(self)
 
     def _advance_units(self, duel):
         event = self.invader
@@ -845,6 +857,7 @@ class OreSiege(War):
             self.hero_fear_routes = {a: self._hero_retreat_goal(a) for a in self.ants
                                      if a in self.hero_fear_routes}
         if (not self._accelerate or self.living_bridge is not None or self.hero_fear_routes or self.stand_guards
+                or (self.regroup is not None and self.regroup.orders)
                 or "_movement" in self.__dict__ or "_fight" in self.__dict__):
             if self._kernels is not None:
                 self._kernels.invalidate_economy()
