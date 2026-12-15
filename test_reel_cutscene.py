@@ -61,6 +61,17 @@ class CutsceneTests(unittest.TestCase):
         self.assertEqual(mandible_flare(3.6), 0)
         self.assertEqual(mandible_flare(4), 0)
 
+    def test_overhang_covers_rear_plates_but_leaves_the_exit_open(self):
+        from reel_hero_entrance import HeroEntrance
+        entrance = object.__new__(HeroEntrance)
+        entrance.dark = (12, 22, 23)
+        entrance.rock = (34, 45, 43)
+        entrance.edge = (125, 145, 118)
+        layer = entrance._overhang()
+        self.assertEqual(layer.get_at((135, 240)).a, 255)
+        self.assertEqual(layer.get_at((135, 290)).a, 0)
+        self.assertEqual(layer.get_at((135, 380)).a, 0)
+
     def test_original_audio_on_either_side_of_the_insert_is_exact(self):
         with TemporaryDirectory() as work:
             path = Path(work) / "audio.wav"

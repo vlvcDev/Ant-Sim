@@ -55,6 +55,7 @@ class HeroEntrance:
         self.canvas = pg.Surface((W, H)).convert()
         self.wide = self._den(Random(3036), close=False)
         self.detail = self._den(Random(7465), close=True)
+        self.overhang = self._overhang()
         rng = Random(51901)
         self.dust = tuple((rng.uniform(-25, 25), rng.uniform(3, 30), rng.uniform(-5, 4), rng.randint(1, 3))
                           for _ in range(14))
@@ -128,6 +129,39 @@ class HeroEntrance:
             tone=mix(s.get_at((x,y))[:3],self.edge,rng.uniform(.05,.18))
             s.fill(tone,(x,y,rng.randrange(2,9),rng.randrange(1,3)))
         return s
+
+    def _overhang(self):
+        """Opaque front edge of the nest mouth; this never moves with the ant."""
+        layer = pg.Surface((W,H),pg.SRCALPHA)
+        edge = ((0,168),(24,183),(40,210),(64,218),(78,242),(99,251),
+                (111,263),(130,258),(148,266),(165,253),(186,253),(203,230),
+                (225,221),(241,200),(270,185))
+        top = ((0,0),(270,0))
+        poly(layer,BLACK,(*top,*reversed(edge)))
+        face = tuple((x,y-(4 if i%3 else 7)) for i,(x,y) in enumerate(edge))
+        roof = mix(self.dark,self.rock,.52)
+        poly(layer,roof,(*top,*reversed(face)))
+        for shape, shade in (
+            (((0,67),(48,51),(110,68),(126,107),(68,132),(23,126),(0,144)), .24),
+            (((132,42),(207,56),(270,38),(270,105),(233,129),(164,111)), .17),
+            (((22,163),(63,147),(96,168),(109,216),(96,244),(71,230),(58,212),(36,203)), .13),
+            (((106,182),(148,158),(190,168),(207,198),(185,243),(146,255),(114,251)), .19),
+            (((219,152),(270,131),(270,177),(236,194),(222,213),(207,215)), .16),
+        ):
+            poly(layer,mix(roof,self.edge,shade),shape)
+        pg.draw.lines(layer,mix(roof,COLD,.26),False,face[4:12],2)
+        pg.draw.lines(layer,mix(roof,BLACK,.55),False,
+                      ((79,141),(95,168),(110,179),(117,223)),2)
+        pg.draw.lines(layer,mix(roof,BLACK,.53),False,
+                      ((212,120),(185,143),(190,166),(207,198)),2)
+        rng = Random(371)
+        for _ in range(72):
+            x,y=rng.randrange(W),rng.randrange(30,246)
+            pixel=layer.get_at((x,y))
+            if pixel.a:
+                layer.fill(mix(pixel[:3],self.edge,rng.uniform(.05,.15)),
+                           (x,y,min(5,W-x),1))
+        return layer
 
     def _retreat(self, s, t):
         s.blit(self.wide, (0, 0))
@@ -255,6 +289,8 @@ class HeroEntrance:
             if awake:
                 pg.draw.line(s,mix(BLACK,(226,138,56),awake*.88),outside,inside,2)
 
+        # The rock is in front of the Hero but behind the foreground defenders.
+        s.blit(self.overhang,(0,0))
         for n,(x,y,theta) in enumerate(((48,397,-1.04),(222,415,-2.11))):
             creep=smoothstep(clamped((t-2.12-n*.20)/.43))
             walker(s,(x+(-1 if n==0 else 1)*15*creep,y+7*creep),1.79-n*.21,
