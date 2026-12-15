@@ -76,5 +76,8 @@ falls back to the broad shafts instead of lighting through walls.
 the wall, it leaves a strip of unlit floor, fades a tighter shaft into the air
 over the room, then spreads the light out across the floor. The roof opening
 is implied, not a new tile or an extra object. The beam and dust still respect
-rock occlusion and discovery fog. The reference is the vertical skylight over
+rock occlusion and discovery fog. The direct beam is 30% dimmer than the first
+ceiling preview. If it hits a suitable rock face downstream, it adds one
+weak, diffuse reflection, attenuated by the same fog. This does not create a
+second shaft or propagate through walls. The reference is the vertical skylight over
 a dark chamber in [Elena Bobrova's photo of Grubug Cave](https://www.nationalgeographic.com/photo-of-the-day/photo/light-of-heaven-jomblang-cave).

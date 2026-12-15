@@ -202,6 +202,36 @@ class LightShaftTests(unittest.TestCase):
         light.draw(canvas,race.cave,lambda x,y:False,tick=450)
         self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
 
+    def test_ceiling_beam_is_dimmer_and_bounces_once_off_solid_rock(self):
+        from reel_art import CELL
+        race = OreSiege(47,cave_layout="grand-caverns")
+        light = Art(race,47,ceiling_skylight=True).light_shafts
+        self.assertTrue(light.ceiling)
+        cast = light.casts[0]
+        bright = _Cast(light.shafts[0],race.cave,CELL,Art(race,47).wall_tint,
+                       sky=True,ceiling=True)
+        bright._update_floor(race.cave)
+        self.assertAlmostEqual(int(cast.floor.max())/int(bright.floor.max()),.70,delta=.01)
+        bounce = light.bounce
+        self.assertIsNotNone(bounce)
+        a,b = bounce.floor_cell
+        x,y = bounce.wall
+        self.assertEqual(abs(a-x)+abs(b-y),1)
+        self.assertEqual(race.cave[y][x],1)
+        canvas = pg.Surface(FIELD.size)
+        bounce.draw(canvas,race.cave,None)
+        pixels = pg.surfarray.array3d(canvas)
+        self.assertGreater(pixels.max(),8)
+        self.assertLess(pixels.max(),cast.floor.max()*.38)
+        for px,py in np.argwhere(np.any(pixels,axis=2)):
+            self.assertFalse(race.cave[py//CELL][px//CELL])
+        canvas.fill((0,0,0))
+        bounce.draw(canvas,race.cave,lambda px,py: (px,py)!=(a,b))
+        self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
+        race.cave[y][x]=0
+        bounce.draw(canvas,race.cave,None)
+        self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
+
     def test_ceiling_requires_an_open_chamber(self):
         race = OreSiege(17,cave_layout="anthill")
         light = Art(race,17,ceiling_skylight=True).light_shafts

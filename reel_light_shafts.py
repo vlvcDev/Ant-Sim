@@ -1,6 +1,6 @@
 """Seeded cave light with wall occlusion and fog attenuation."""
 from dataclasses import dataclass
-from math import ceil, cos, floor, gcd, sin, tau
+from math import ceil, cos, floor, gcd, hypot, sin, tau
 from random import Random
 
 import numpy as np
@@ -75,7 +75,7 @@ def choose_shafts(cave, seed, homes=()):
 
 
 class _Cast:
-    def __init__(self, shaft, cave, cell, tint, *, sky=False, ceiling=False):
+    def __init__(self, shaft, cave, cell, tint, *, sky=False, ceiling=False, intensity=1.):
         h,w = len(cave),len(cave[0])
         end = shaft.x + shaft.reach*shaft.slope
         left = max(0,floor(min(shaft.x-shaft.mouth,end-shaft.spill)))
@@ -126,7 +126,7 @@ class _Cast:
             tint = tuple(round(c*.59+n*.41) for c,n in zip(tint,(255,239,208)))
         else:
             tint = tuple(round(c*.75+240*.25) for c in tint)
-        self.rgb = np.rint(power[:,:,None]*tint).astype(np.uint8)
+        self.rgb = np.rint((power*intensity)[:,:,None]*tint).astype(np.uint8)
 
         # Sample at two rays per tile axis for the large sheet. The feathered
         # light itself stays full resolution, without storing full-res rays.
@@ -148,6 +148,9 @@ class _Cast:
         self.rays = tuple((np.clip(((sx+(x-sx)*u)).astype(np.int16)-left,0,right-left-1),
                            np.clip(((sy+(y-sy)*u)).astype(np.int16)-top,0,bottom-top-1))
                           for u in np.linspace(0,1,ceil(shaft.reach*3)+1))
+        self._init_cache()
+
+    def _init_cache(self):
         self.signature = None
         self.visibility = None
         self.surface = pg.Surface(self.size)
@@ -205,6 +208,9 @@ class _Cast:
                 del alpha, pixels
         if shown:
             destination.blit(self.surface,self.origin,special_flags=pg.BLEND_RGB_ADD)
+
+
+CEILING_INTENSITY = .70
 
 
 BROAD_TARGET = 50
@@ -302,6 +308,91 @@ def choose_ceiling_skylight(cave, seed, tint, homes=()):
     return None
 
 
+class _WallBounce(_Cast):
+    """One diffuse reflected patch, using the same rock and fog mask as a shaft."""
+
+    def __init__(self, cave, cell, tint, floor_cell, normal, reflected, peak):
+        ax,ay = self.floor_cell = floor_cell
+        nx,ny = normal
+        self.wall = ax-nx,ay-ny
+        sx,sy = ax+.5-.46*nx,ay+.5-.46*ny
+        rx,ry = reflected
+        reach = 12.
+        left,right = max(0,floor(sx-reach)),min(len(cave[0]),ceil(sx+reach))
+        top,bottom = max(0,floor(sy-reach)),min(len(cave),ceil(sy+reach))
+        self.tiles = left,top,right,bottom
+        self.origin = left*cell,top*cell
+        self.cell = cell
+        self.size = (right-left)*cell,(bottom-top)*cell
+        x,y = np.ogrid[left*cell:right*cell,top*cell:bottom*cell]
+        dx,dy = (x+.5)/cell-sx,(y+.5)/cell-sy
+        forward,side = dx*rx+dy*ry,dx*ry-dy*rx
+        facing = dx*nx+dy*ny >= 0
+        radius = ((forward/reach)**2+(side/(reach*.60))**2)**.5
+        energy = peak*_ease(1.-radius)*_ease((forward+1.)/2.4)*facing
+        pigment = np.array([.62+.38*c/255 for c in tint])
+        self.rgb = np.rint(energy[:,:,None]*pigment).astype(np.uint8)
+        ray_cell = gcd(cell,2)
+        self.ray_scale = cell//ray_cell
+        self.ray_size = (right-left)*ray_cell,(bottom-top)*ray_cell
+        xx,yy = np.ogrid[left*ray_cell:right*ray_cell,top*ray_cell:bottom*ray_cell]
+        x,y = np.broadcast_arrays((xx+.5)/ray_cell,(yy+.5)/ray_cell)
+        self.rays = tuple((((sx+(x-sx)*u)).astype(np.int16)-left,
+                           ((sy+(y-sy)*u)).astype(np.int16)-top)
+                          for u in np.linspace(0,1,49))
+        self._init_cache()
+
+    def draw(self, destination, cave, visible, *, fog=None):
+        x,y = self.wall
+        a,b = self.floor_cell
+        # No bounce from an opened wall or a reflection point still under fog.
+        if cave[y][x] and not cave[b][a] and (visible is None or visible(a,b)):
+            super().draw(destination,cave,visible,fog=fog)
+
+
+def _choose_wall_bounce(shaft, cast, cave, tint):
+    """Pick one lit floor-to-rock contact on the downstream side of the beam."""
+    cast._update_floor(cave)
+    x0,y0,x1,y1 = cast.tiles
+    cell = cast.cell
+    lit = cast.floor.max(axis=2).reshape(x1-x0,cell,y1-y0,cell).mean(axis=(1,3))
+    norm = hypot(shaft.slope,1.)
+    vx,vy = shaft.slope/norm,1./norm
+    options = []
+    for x,y in cast.lit_tiles:
+        a,b = x+x0,y+y0
+        progress = (b+.5-shaft.y)/shaft.reach
+        incident = lit[x,y]
+        if not .25 <= progress <= .72 or incident < 13:
+            continue
+        for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
+            u,v = a+dx,b+dy
+            if not (0 <= u < len(cave[0]) and 0 <= v < len(cave) and cave[v][u]):
+                continue
+            facing = vx*dx+vy*dy
+            if facing <= .20:
+                continue
+            # The reflected direction is broadened toward the wall normal:
+            # stone scatters, it does not act as a mirror.
+            rx,ry = vx-2*facing*dx-.8*dx,vy-2*facing*dy-.8*dy
+            length = hypot(rx,ry)
+            rx,ry = rx/length,ry/length
+            path = [(floor(a+.5+rx*i),floor(b+.5+ry*i)) for i in range(1,7)]
+            clearance = 0
+            for px,py in path:
+                if not (0 <= py < len(cave) and 0 <= px < len(cave[0])) or cave[py][px]:
+                    break
+                clearance += 1
+            if clearance < 4:
+                continue
+            score = incident*facing*(.55+.45*clearance/6)*float(_ease(progress/.45))
+            options.append((score,(a,b),(-dx,-dy),(rx,ry),min(29.,incident*.48)))
+    if not options:
+        return None
+    _,site,normal,direction,peak = max(options,key=lambda item:item[0])
+    return _WallBounce(cave,cell,tint,site,normal,direction,peak)
+
+
 class _SkylightDust:
     """Sparse world-space dust. Its visibility comes from the actual light mask."""
 
@@ -360,12 +451,16 @@ class LightShafts:
         self.shafts = ((shaft,) if self.skylight else
                        choose_broad_shafts(cave,seed,tint,homes) if broad or skylight or ceiling else
                        choose_shafts(cave,seed,homes))
-        self.casts = tuple(_Cast(item,cave,cell,tint,sky=self.skylight,ceiling=self.ceiling)
+        self.casts = tuple(_Cast(item,cave,cell,tint,sky=self.skylight,ceiling=self.ceiling,
+                                 intensity=CEILING_INTENSITY if self.ceiling else 1.)
                            for item in self.shafts)
+        self.bounce = _choose_wall_bounce(shaft,self.casts[0],cave,tint) if self.ceiling else None
         self.dust = _SkylightDust(self.casts[0],cave,seed) if self.skylight else None
 
     def draw(self, destination, cave, visible=None, *, fog=None, tick=None):
         for cast in self.casts:
             cast.draw(destination,cave,visible,fog=fog)
+        if self.bounce is not None:
+            self.bounce.draw(destination,cave,visible,fog=fog)
         if self.dust is not None and tick is not None:
             self.dust.draw(destination,self.casts[0],tick)
