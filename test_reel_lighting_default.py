@@ -28,6 +28,23 @@ class LightingDefaultTests(unittest.TestCase):
                     self.assertIs(art.call_args.kwargs["discovery_fog"], fog)
                     self.assertIs(art.call_args.kwargs["cave_depth"], options.get("cave_depth", False))
 
+    def test_closeup_art_defaults_on_in_ore_siege_with_separate_controls(self):
+        for mode, options, expected in (
+            ("ore-siege", {}, (True, True)),
+            ("ore-siege", {"ore_pickup_art": False}, (False, True)),
+            ("ore-siege", {"ant_cave_lighting": False}, (True, False)),
+            ("war", {}, (False, False)),
+            ("ore", {}, (False, False)),
+        ):
+            with self.subTest(mode=mode, options=options), TemporaryDirectory() as scratch:
+                with (patch("render_reel.shutil.which", return_value="/ffmpeg"),
+                      patch("render_reel.war_match_length", return_value=1),
+                      patch("render_reel.Art", side_effect=RuntimeError("art reached")) as art):
+                    with self.assertRaisesRegex(RuntimeError, "art reached"):
+                        render(Path(scratch)/"test.mp4", 913, mode=mode, silent=True, **options)
+                    self.assertEqual(tuple(art.call_args.kwargs[key]
+                                           for key in ("ore_pickup_art","ant_cave_lighting")),expected)
+
     def test_cave_depth_does_not_apply_to_other_modes(self):
         with self.assertRaisesRegex(ValueError, "only applies to Ore Siege"):
             render(Path("unused.mp4"), 382, mode="war", cave_depth=True)

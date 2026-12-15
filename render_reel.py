@@ -242,11 +242,15 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
-           ore_pickup_art=False, ant_cave_lighting=False):
+           ore_pickup_art=None, ant_cave_lighting=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
+    if ore_pickup_art is None:
+        ore_pickup_art = hybrid
+    if ant_cave_lighting is None:
+        ant_cave_lighting = hybrid
     if not hybrid and (ore_pickup_art or ant_cave_lighting):
         raise ValueError("Ore pickup art and ant cave lighting require Ore Siege.")
     cave_layout = select_cave_layout(seed, cave_layout, ore_siege=hybrid,
@@ -737,10 +741,15 @@ def main():
     reflections.add_argument("--no-pond-ant-reflections", dest="pond_ant_reflections",
                              action="store_false", help="disable ant reflections")
     parser.set_defaults(directional_pond_wakes=None, pond_ant_reflections=None)
-    parser.add_argument("--ore-pickup-art", action="store_true",
-                        help="preview mineral chips and a colored carried shard in Ore Siege")
-    parser.add_argument("--ant-cave-lighting", action="store_true",
-                        help="preview localized shell light and contact shadows in Ore Siege close-ups")
+    pickup_art = parser.add_mutually_exclusive_group()
+    pickup_art.add_argument("--ore-pickup-art", dest="ore_pickup_art", action="store_true",
+                            help="mineral chips and a colored carried shard in Ore Siege (default)")
+    pickup_art.add_argument("--no-ore-pickup-art", dest="ore_pickup_art", action="store_false")
+    ant_light = parser.add_mutually_exclusive_group()
+    ant_light.add_argument("--ant-cave-lighting", dest="ant_cave_lighting", action="store_true",
+                           help="shell highlights and contact shadows in Ore Siege close-ups (default)")
+    ant_light.add_argument("--no-ant-cave-lighting", dest="ant_cave_lighting", action="store_false")
+    parser.set_defaults(ore_pickup_art=None, ant_cave_lighting=None)
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
