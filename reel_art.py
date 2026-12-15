@@ -898,4 +898,5 @@ class Art:
             s.blit(enlarged, FIELD)
             if self.foreground is not None and ore_follow is not None:
                 self.foreground.draw(s, FIELD, self.terrain, race.cave,
-                                     ore_follow, view, art_tick, subject)
+                                     ore_follow, view, art_tick, subject,
+                                     fog_mask=None if fog is None else fog.mask)

@@ -159,10 +159,12 @@ def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, moti
         angle, moving = motion
         art_tick = tick if pose_tick is None else pose_tick
         if action:
-            # Keep the body anchored, move the head and forelegs independently.
+            # Plant the stance around the unchanged gameplay position; the
+            # pose has extra transparent margins so a full reach never clips.
             tile = layered_sprite(ant.colony["color"], "hero", direction_frame(angle),
                                   -1, action=round(action*8)/8)
-            surface.blit(tile, (x-LAYER_RADIUS, y-LAYER_RADIUS))
+            radius = tile.get_width()//2
+            surface.blit(tile, (x-radius, y-radius))
             return
         recoil = hero_recoil(max(0,art_tick-strike)) if strike is not None and action is None else 0.
         paint_layered(surface, x-round(cos(angle)*recoil), y-round(sin(angle)*recoil),
@@ -201,7 +203,7 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     """Pixel rig: yaw the feet and shell, then project height above the floor."""
     from math import tau
 
-    radius = LAYER_RADIUS*density
+    radius = (LAYER_RADIUS + (10 if action else 0))*density
     tile = pg.Surface((2*radius+1,)*2, pg.SRCALPHA)
     angle = facing*tau/DIRECTIONS
     co, si = cos(angle), sin(angle)
@@ -215,6 +217,16 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     def proj(u, v, z=0.):
         # Isotropic XY: movement direction stays correct on the map. Y is
         # offset only by the height of the projected part, not its heading.
+        if action:
+            # Foot contact remains grounded, while the upper body coils
+            # backward and down, then drives forwards. Coils shorten and
+            # widen the shell; extension does the reverse.
+            load = max(0., -action)
+            reach = max(0., action)
+            supported = min(1., z/1.6)
+            u = u*(1.+supported*(.15*reach-.19*load)) + 3.1*action*supported
+            v *= 1.+supported*(.15*load-.10*reach)
+            z *= 1.-.30*load
         return (round(radius+(co*u-si*v)*size),
                 round(radius+((si*u+co*v)*pitch-z)*size))
 
@@ -242,8 +254,8 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
             sign = 1 if (i+(side>0))%2 else -1
             swing = 0. if stride < 0 else sin(phase)*sign*1.65
             lift = 0. if stride < 0 else max(0.,cos(phase)*sign)*1.25
-            reach = action*2.15 if i == 2 else 0.
-            brace = max(0., -action)*1.05 if i == 2 else 0.
+            reach = max(0.,action)*4.7 if i == 2 else 0.
+            brace = max(0.,-action)*(2.4 if i == 2 else 1.2)
             legs.append(((root,side*1.0,2.25),
                          (root*1.52+swing*.40+reach*.55,side*(3.5+brace*.5),2.+lift*.5),
                          (root*2.13+swing+reach,side*((5.0 if i==1 else 4.45)+brace),lift)))
@@ -255,9 +267,9 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     limb(((-6.2,0.,1.1),(-2.2,0.,1.6),(4.6,0.,1.6)), dark, 3)
 
     def head_limb(points, tint):
-        limb(tuple((u+action*2.2, v, z-action*.65) for u,v,z in points), tint)
+        limb(tuple((u+action*1.35, v, z-action*.65) for u,v,z in points), tint)
 
-    feelers += action*1.2
+    feelers += action*1.55
     for side in (-1,1):
         head_limb(((6.,side*1.25,2.6),(8.25,side*3.+feelers*.40,2.7),
               (10.5-side*feelers*.16,side*3.9+feelers,2.2)),
@@ -271,10 +283,10 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     wide = 2.9 if role != "worker" else 2.4
     head = ((2.7,0.),(4.25,-wide),(6.5,-wide),(7.65,-1.),
             (7.65,1.),(6.5,wide),(4.25,wide))
-    head = tuple((u+action*2.2,v) for u,v in head)
+    head = tuple((u+action*1.35,v) for u,v in head)
     for profile,z,tint,center in sorted((
             (abdomen,3.5,coat,-6.4), (thorax,3.5,HERO_GOLD if hero else coat,0.),
-            (head,3.15-action*.65,pale if role != "worker" else coat,5.4+action*2.2)),
+            (head,3.15-action*.65,pale if role != "worker" else coat,5.4+action*1.35)),
             key=lambda part: proj(part[3],0.)[1]):
         shell(profile,z,tint)
     return tile

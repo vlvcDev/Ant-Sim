@@ -11,14 +11,23 @@ def landed_strike(trial, old_hero, old_ready):
 
 
 def hero_action(tick, strikes):
-    """Signed motion: pull back, lunge on impact, then settle."""
+    """Keep the anticipation readable and land on the real attack tick."""
     i = bisect_right(strikes, tick)
     age = tick-strikes[i-1] if i else 99
     wait = strikes[i]-tick if i < len(strikes) else 99
     if age < 2:
-        return 1.-age*.30
-    if 0 < wait <= 5:
-        return -.88*(1.-wait/6.)
-    if age < 6:
-        return -.27*(1.-(age-2.)/4.)
+        # Two-frame extension also reads at ordinary playback speed.
+        return 1.-age*.18
+    if 0 < wait < 10:
+        # Anticipation begins earlier; repeated swings coil back more quickly.
+        brace = min(1., (10.-wait)/7.)
+        if age < 3:
+            return (-.98*brace)*(age-2.)
+        return -.98*brace
+    if age < 9:
+        # Let the body ease back from a modest follow-through, without a
+        # second forward snap that could look like an additional hit.
+        if age < 3:
+            return .52*(3.-age)
+        return -.32*(1.-(age-3.)/6.)**2
     return 0.

@@ -44,3 +44,33 @@ class ForegroundTests(TestCase):
         wide = world.copy()
         rock.draw(wide,field,world,cave,None,None,25,None)
         self.assertTrue(np.array_equal(pg.surfarray.array3d(wide),b))
+
+    def test_unseen_source_or_destination_cannot_change_frame(self):
+        from reel_discovery_fog import HIDDEN_ALPHA
+
+        size = (200,200)
+        field = pg.Rect((0,0),size)
+        world = pg.Surface(size)
+        world.fill((88,101,92))
+        rock = ForegroundRock(size,10)
+        shot = SimpleNamespace(kind="ore-follow", zoom_at=lambda t: 2.65)
+        rock.shot = shot
+        # Use disjoint source and landing tiles to isolate each mask.
+        view = pg.Rect(30,40,100,100)
+        box = pg.Rect(32,50,20,20)
+        source = pg.Rect(150,150,20,20)
+        cheek = pg.Surface(box.size,pg.SRCALPHA)
+        cheek.fill((170,135,80,255))
+        rock.lip = (-1,box,cheek,view.center,source)
+        fog = pg.Surface(size,pg.SRCALPHA)
+        original = pg.image.tobytes(world,"RGB")
+        def paint():
+            frame = world.copy()
+            rock.draw(frame,field,world,None,shot,view,25,(9,8),fog_mask=fog)
+            return pg.image.tobytes(frame,"RGB")
+        fog.fill((0,0,0,0))
+        self.assertNotEqual(paint(),original)
+        for hidden_rect in (source,box):
+            fog.fill((0,0,0,0))
+            fog.fill((0,0,0,HIDDEN_ALPHA),hidden_rect)
+            self.assertEqual(paint(),original)
