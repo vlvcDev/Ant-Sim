@@ -14,7 +14,7 @@ MAX_WAKES = 36
 WAKE_SPREAD_TICKS = 9
 
 
-def _arc(x, y, heading, age, radius, span):
+def _arc(x, y, heading, age, radius, span, cross_scale=1.):
     """Open crescent expanding behind actual travel, not a closed ring."""
     fx, fy = cos(heading), sin(heading)
     tail = 3.3 + .18*age
@@ -22,7 +22,7 @@ def _arc(x, y, heading, age, radius, span):
     for i in range(11):
         t = (i-5)*span/5
         rear = tail + .48*radius*cos(t)
-        width = radius*sin(t)
+        width = cross_scale*radius*sin(t)
         points.append((x-fx*rear-fy*width, y-fy*rear+fx*width))
     return points
 
@@ -58,8 +58,8 @@ _WAKE_DIRECTIONS = 48
 _TIP_TAPER = (.12,.37,.76,.94,1.,1.,1.,.94,.76,.37,.12)
 
 
-def wake_width_scale(age):
-    """Start with a fine waterline, then ease into the usual stroke width."""
+def _wake_span_scale(age):
+    """Ease the cross-travel span outward without changing stroke thickness."""
     t = min(1., max(0., age/WAKE_SPREAD_TICKS))
     return .5 + .5*t*t*(3-2*t)
 
@@ -68,10 +68,11 @@ def wake_width_scale(age):
 def _wake_stamp(direction, age, head):
     heading = direction*tau/_WAKE_DIRECTIONS
     strokes = []
+    cross_scale = _wake_span_scale(age)
     if head:
         fx, fy = cos(heading), sin(heading)
         for side in (-1, 1):
-            points = [(-fx*rear-fy*side*width, -fy*rear+fx*side*width)
+            points = [(-fx*rear-fy*side*width*cross_scale, -fy*rear+fx*side*width*cross_scale)
                       for rear, width in ((4,1.5),(7,3.5),(10,5.5),(13,8))]
             strengths = tuple(v*(1-age/10) for v in (174,150,101,38))
             strokes.append((points, (198,238,229), strengths, 1.6))
@@ -83,8 +84,8 @@ def _wake_stamp(direction, age, head):
                 continue
             radius = 7.1+local*.97
             span = min(1.16,.80+local*.031)
-            crease = _arc(0,0,heading,local,radius+2.8,span)
-            ridge = _arc(0,0,heading,local,radius,span)
+            crease = _arc(0,0,heading,local,radius+2.8,span,cross_scale)
+            ridge = _arc(0,0,heading,local,radius,span,cross_scale)
             wide = gain == 1. and local < 19
             for points, color, peak, edge in (
                 (crease, (13,42,50), 140, 1.95),
@@ -99,9 +100,8 @@ def _wake_stamp(direction, age, head):
     xs, ys = zip(*coordinates)
     ox, oy = floor(min(xs))-2, floor(min(ys))-2
     stamp = pg.Surface((ceil(max(xs))+3-ox, ceil(max(ys))+3-oy), pg.SRCALPHA)
-    width = wake_width_scale(age)
     for points, color, opacities, radius in strokes:
-        _stroke(stamp, points, color, opacities, radius*width, (ox, oy))
+        _stroke(stamp, points, color, opacities, radius, (ox, oy))
     return stamp, ox, oy
 
 
