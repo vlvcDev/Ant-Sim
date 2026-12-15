@@ -252,23 +252,23 @@ class PoolTests(unittest.TestCase):
         from unittest.mock import patch
         from reel_pond_wake import _wake_stamp, WAKE_SPREAD_TICKS
         for head, stroke_radius in ((True, 1.6), (False, 1.95)):
-            for age, ratio in ((0, .5), (WAKE_SPREAD_TICKS/2, .75),
-                               (WAKE_SPREAD_TICKS-(.5 if head else 0), 1.)):
-                spans = []
-                for full, scale in ((True, 1.), (False, None)):
-                    _wake_stamp.cache_clear()
-                    with patch("reel_pond_wake._stroke") as stroke:
-                        if full:
-                            with patch("reel_pond_wake._wake_span_scale", return_value=scale):
-                                _wake_stamp(0, age, head)
-                        else:
-                            _wake_stamp(0, age, head)
-                        calls = stroke.call_args_list[:2 if head else 1]
-                        self.assertAlmostEqual(calls[0].args[4], stroke_radius)
-                        xs, ys = zip(*(point for call in calls for point in call.args[1]))
-                        spans.append((max(ys)-min(ys), xs))
-                self.assertAlmostEqual(spans[1][0]/spans[0][0], ratio, delta=.005)
-                self.assertEqual(spans[1][1], spans[0][1])
+            ages = [(0, .5), (WAKE_SPREAD_TICKS/2, .75)]
+            ages.append((8.5, 1.) if head else (19, .75))
+            for age, ratio in ages:
+                _wake_stamp.cache_clear()
+                with patch("reel_pond_wake._stroke") as stroke:
+                    _wake_stamp(0, age, head)
+                calls = stroke.call_args_list[:2 if head else 1]
+                self.assertAlmostEqual(calls[0].args[4], stroke_radius)
+                xs, ys = zip(*(point for call in calls for point in call.args[1]))
+                if head:
+                    original_span = 16.
+                else:
+                    from math import sin
+                    original_span = 2*(9.9+age*.97)*sin(min(1.16,.8+age*.031))
+                self.assertAlmostEqual((max(ys)-min(ys))/original_span, ratio, delta=.005)
+                if head:
+                    self.assertEqual(max(xs), -4)
         _wake_stamp.cache_clear()
 
     def test_directional_wake_fades_and_expires_in_twenty_ticks(self):

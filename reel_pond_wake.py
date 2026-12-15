@@ -70,6 +70,11 @@ def _wake_stamp(direction, age, head):
     heading = direction*tau/_WAKE_DIRECTIONS
     strokes = []
     cross_scale = _wake_span_scale(age)
+    if not head:
+        # Keep the initial trail, then restrain the widening of older crescents.
+        start = WAKE_SPREAD_TICKS/2
+        u = min(1., max(0., (age-start)/(WAKE_TICKS-1-start)))
+        cross_scale *= 1-.25*u*u*(3-2*u)
     if head:
         fx, fy = cos(heading), sin(heading)
         for side in (-1, 1):
