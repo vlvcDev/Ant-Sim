@@ -9,7 +9,7 @@ from reel_cutscene import Cutscene, FRAMES, StandBeat, choose_cutscene, insert_s
 from reel_cutscene_art import H, W
 from reel_event_camera import Closeup
 from reel_palette import PALETTES
-from reel_stand_cutaway import LastStandCutaway
+from reel_stand_cutaway import GAP, LastStandCutaway, barricade_at
 from reel_timing import FPS, INTRO
 
 
@@ -59,6 +59,29 @@ class StandCutawayTests(unittest.TestCase):
                 self.assertEqual(len(poses),cast)
                 self.assertEqual(len({(round(x),round(y)) for x,y,*_ in poses}),cast)
                 self.assertTrue(all(pose[5] == color for pose in poses))
+
+    def test_barricades_close_before_attackers_reroute_into_the_gap(self):
+        if not pg.display.get_init():
+            pg.display.init()
+            self.addCleanup(pg.display.quit)
+        if pg.display.get_surface() is None:
+            pg.display.set_mode((1,1))
+        scene = LastStandCutaway(PALETTES["glacier"],(224,195,108),(205,128,185),
+                                 defenders=10,main_fort=True)
+        self.assertGreater(barricade_at(1,0)[0]-barricade_at(-1,0)[0],3*(GAP[1]-GAP[0]))
+        self.assertEqual(tuple(barricade_at(side,2.23)[0] for side in (-1,1)),GAP)
+        early = list(scene._attackers(2.10))
+        self.assertLess(early[0][0],GAP[0])
+        self.assertGreater(early[1][0],GAP[1])
+        late = list(scene._attackers(3.7))
+        for pose in late[:5]:
+            self.assertGreater(pose[0],GAP[0])
+            self.assertLess(pose[0],GAP[1])
+            self.assertGreater(pose[1],366)
+        for frame in range(68,120):
+            for x,y,*_ in scene._attackers(frame/FPS):
+                self.assertTrue(y>=366 or GAP[0]<x<GAP[1],
+                                "An attacker took a shortcut through the barricade")
 
     def test_draws_a_deterministic_four_second_animated_scene(self):
         if not pg.display.get_init():

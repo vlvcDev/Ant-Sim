@@ -17,13 +17,32 @@ PAPER = (247, 240, 210)
 # the two sides and door, so a short-handed colony still looks intentional.
 # start x/y, post x/y, arrival delay, size
 POSTS = (
-    (132,234,135,348,.20,1.50), (119,237,98,341,.12,1.49),
-    (150,238,171,342,.24,1.49), (100,240,62,329,.03,1.38),
-    (169,242,210,329,.10,1.38), (112,223,81,288,.66,1.35),
-    (161,224,191,289,.77,1.34), (101,217,109,308,.88,1.28),
-    (158,219,154,310,.91,1.29), (132,214,135,269,.64,1.21),
+    (132,234,135,341,.20,1.50), (119,237,113,324,.12,1.4),
+    (150,238,156,324,.24,1.4), (100,240,72,309,.03,1.38),
+    (169,242,199,310,.10,1.38), (112,223,65,286,.35,1.35),
+    (161,224,204,287,.43,1.34), (101,217,99,287,.88,1.28),
+    (158,219,171,287,.91,1.29), (132,214,135,269,.64,1.21),
 )
-CONTACTS = ((65,349),(100,360),(135,369),(173,361),(208,350))
+GAP = (109,161)
+CONTACTS = ((127,355),(148,359),(136,365))
+
+
+def barricade_at(side,t):
+    """The inner edge of each slab settles against the mouth of the gap."""
+    u = smoothstep(clamped((t-(.90 if side < 0 else 1.04))/1.18))
+    edge = GAP[0] if side < 0 else GAP[1]
+    return edge+side*58*(1-u), u
+
+
+def approach_route(points,t,start,stop):
+    """Every visual waypoint is in the open; phase also drives the stride."""
+    n = len(points)-1
+    progress = clamped((t-start)/(stop-start))*n
+    i = min(n-1,int(progress))
+    u = smoothstep(progress-i)
+    (ax,ay),(bx,by) = points[i:i+2]
+    return (ax+(bx-ax)*u,ay+(by-ay)*u,atan2((by-ay)/.68,bx-ax),
+            progress/n,progress in (0,n))
 
 
 def path_phase(t, start, duration):
@@ -109,22 +128,37 @@ class LastStandCutaway:
         return s
 
     def _brace_stones(self,s,t):
-        """Floor-level props that are physically nudged by the two flank ants."""
-        for i, (x,y,end_x,end_y) in enumerate(((42,289,43,319),(227,291,230,322))):
-            if self.defenders <= i+3:
-                break
-            u,_ = path_phase(t,1.18+i*.14,.98)
-            px,py = x+(end_x-x)*u,y+(end_y-y)*u
-            poly(s,self.dark,((px-12,py+2),(px-7,py+7),(px+13,py+7),(px+15,py+1)))
-            poly(s,self.stone,((px-12,py),(px-7,py-10),(px+5,py-11),
-                               (px+13,py-4),(px+10,py+3),(px-7,py+4)))
-            pg.draw.lines(s,mix(self.stone,self.edge,.47),False,
-                          ((round(px-10),round(py-1)),(round(px-7),round(py-9)),
-                           (round(px+5),round(py-10))),2)
+        """Two heavy interlocking slabs close the flanks, not the middle."""
+        for side,required in ((-1,4),(1,5)):
+            if self.defenders < required:
+                continue
+            edge,u = barricade_at(side,t)
+            # Local coordinates point outward, away from the shared opening.
+            def shape(points):
+                return [(edge+side*x,y) for x,y in points]
+            poly(s,self.dark,shape(((-4,351),(0,368),(58,371),(91,357),(74,336))))
+            poly(s,mix(self.stone,self.dark,.40),
+                 shape(((0,341),(21,331),(64,332),(88,343),(79,356),(43,361),(0,355))))
+            poly(s,mix(self.stone,self.edge,.47),
+                 shape(((0,338),(16,319),(44,316),(73,323),(87,337),(64,344),(9,347))))
+            poly(s,mix(self.stone,self.edge,.66),
+                 shape(((0,338),(16,319),(44,316),(73,323),(51,325),(18,328))))
+            poly(s,mix(self.stone,self.dark,.22),
+                 shape(((0,338),(9,347),(8,356),(0,355))))
+            pg.draw.lines(s,mix(self.stone,self.dark,.52),False,
+                          [(round(x),y) for x,y in shape(((32,319),(30,333),(40,341),(40,356)))],2)
             if 0 < u < 1:
-                for lag in (4,7,10):
-                    s.fill(mix(self.floor,self.edge,.29),
-                           (round(px-lag*.72),round(py-9-lag*u),2,1))
+                for j in range(7):
+                    x,y = shape(((15+j*8,356+(j%3)*4),))[0]
+                    s.fill(mix(self.floor,self.edge,.38*(1-u)),
+                           (round(x+side*12*u),round(y+4*sin(t*17+j)),2+j%3,2))
+            dust_age = t-(2.08 if side < 0 else 2.22)
+            if 0 < dust_age < .42:
+                for j in range(10):
+                    x = edge+side*(j*7+35*dust_age)
+                    y = 351+(j%4)*3-dust_age*(22+j)
+                    s.fill(mix(self.floor,self.edge,.50*(1-dust_age/.42)),
+                           (round(x),round(y),2+j%3,1))
 
     def _defenders(self,t):
         for i,(sx,sy,tx,ty,delay,size) in enumerate(POSTS[:self.defenders]):
@@ -135,58 +169,68 @@ class LastStandCutaway:
             end_heading = atan2(1.,(135-tx)*.008)
             bearing = turn_toward(start_heading,end_heading,
                                   smoothstep(clamped((t-delay-1.18)/.34)))
-            if i in (3,4):
-                # The outer two lean into loose stones, then step back into
-                # line. Don't add an empty prop lane on short-handed casts.
-                side = -1 if i==3 else 1
-                move,_ = path_phase(t,1.15+(i-3)*.14,.52)
-                settle,_ = path_phase(t,1.90+(i-3)*.12,.42)
-                x += side*20*(move-settle)
-                y -= 26*move-20*settle
-                u += .25*move+.25*settle
-                if 0 < move < 1:
-                    bearing = atan2(-26/.68,side*20.)
-                    planted = False
-                elif 0 < settle < 1:
-                    bearing = atan2(20/.68,-side*20.)
-                    planted = False
-                elif move and not settle:
-                    bearing = end_heading
-            if i < 5:
-                # A row of ants ducks back on contact, then leans in as one.
-                meet,_ = path_phase(t,2.76+abs(2-i)*.065,.31)
-                hold,_ = path_phase(t,3.18,.23)
-                shove,_ = path_phase(t,3.56,.40)
-                x += (135-tx)*.035*shove
-                y += 5*meet-9*hold+11*shove
+            if i in (3,4,5,6):
+                side = -1 if i in (3,5) else 1
+                lead = i in (3,4)
+                start = .90 if side < 0 else 1.04
+                edge,push = barricade_at(side,t)
+                px = edge+side*(33 if lead else 60)
+                py = 302 if lead else 312
+                initial_x = GAP[0 if side < 0 else 1]+side*(58+(33 if lead else 60))
+                if t < start:
+                    # Meet the slab just as it starts moving.
+                    walk_x=max(14,min(256,initial_x))
+                    x,y,bearing,u,planted = approach_route(((sx,sy),(walk_x,py)),
+                                                           t,delay,start)
+                elif push < 1:
+                    x,y = max(14,min(256,px)),py
+                    bearing = atan2(.75,-side)
+                    u,planted = 1+push,False
+                else:
+                    stop = start+1.18
+                    x,y,bearing,retreat,planted = approach_route(((px,py),(tx,ty)),
+                                                                 t,stop,stop+.39)
+                    bearing = turn_toward(bearing,end_heading,
+                                          smoothstep(clamped((t-stop-.39)/.25)))
+                    u = 2+retreat
+            if i < 3:
+                meet,_ = path_phase(t,2.94+i*.065,.25)
+                shove,_ = path_phase(t,3.58,.35)
+                y += 7*meet+4*shove
                 u += meet*.10+shove*.14
                 planted = planted and shove in (0.,1.)
-            # Workers are smaller; they can carry a stone or stand guard
-            # in the vignette without adding any fighters to the simulation.
             if i >= self.warriors:
                 size *= .86
             yield x,y,size,bearing,u*25+i,self.defender,planted
 
     def _attackers(self,t):
         for i,(sx,sy,tx,ty,size) in enumerate(
-                ((26,485,66,371,1.64),(240,501,206,370,1.65),(92,506,102,381,1.76),
-                 (181,516,171,382,1.77),(138,530,136,394,1.91),
-                 (11,566,48,410,1.72),(262,568,226,411,1.71))):
-            u,planted = path_phase(t,.09+i*.13,2.53-i*.03)
-            x,y = sx+(tx-sx)*u,sy+(ty-sy)*u
-            # Small local jostles; the big push is only in the match.
-            if i < 5:
-                beat,_ = path_phase(t,2.86+i*.055,.19)
-                settle,_ = path_phase(t,3.20+i*.02,.36)
-                yield (x,y-5*beat+7*settle,size,atan2((ty-sy)/.68,tx-sx),
-                       u*33+i+2*beat,mix(self.attacker,self.dark,.05+i*.027),planted)
-            else:
-                yield (x,y,size,atan2((ty-sy)/.68,tx-sx),u*33+i,
-                       mix(self.attacker,self.dark,.10+i*.023),planted)
+                ((25,480,56,382,1.66),(242,492,211,383,1.65),(81,526,95,408,1.76),
+                 (190,539,178,407,1.77),(135,535,135,377,1.86),
+                 (11,565,86,432,1.71),(260,569,186,433,1.70))):
+            start=.08+i*.11
+            x,y,bearing,u,planted = approach_route(((sx,sy),(tx,ty)),t,start,2.16+i*.06)
+            # They aim straight up the flanks initially. After the blocks
+            # settle, the leads turn inward and queue behind the gap instead.
+            routes = (
+                ((111,390),(125,369)), ((161,397),(147,379)),
+                ((120,415),(127,397)), ((150,422),(148,413)),
+                ((135,377),(135,368)), ((105,438),(116,427)), ((169,441),(158,431)),
+            )
+            flank_closed = self.defenders >= (4 if sx < 135 else 5)
+            turn = 2.16+i*.06
+            if t >= turn:
+                if flank_closed or i==4:
+                    points = ((tx,ty),*routes[i])
+                else:
+                    points = ((tx,ty),(tx,ty-17))
+                x,y,bearing,reroute,planted = approach_route(points,t,turn,3.27+i*.10)
+                u = 1+reroute*.46
+            yield (x,y,size,bearing,u*33+i,mix(self.attacker,self.dark,.05+i*.027),planted)
 
     def _scrape(self,s,t):
         for i,(x,y) in enumerate(CONTACTS[:self.warriors]):
-            age=t-(2.93+abs(2-i)*.062)
+            age=t-(3.23+i*.13)
             if not 0. < age < .56:
                 continue
             for j in range(5):
