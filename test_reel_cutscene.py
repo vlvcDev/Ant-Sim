@@ -5,7 +5,7 @@ import wave
 
 import numpy as np
 
-from reel_cutscene import Cutscene, FRAMES, choose_cutscene, first_playback_frames, insert_soundtrack
+from reel_cutscene import CutawayEvents, Cutscene, FRAMES, choose_cutscene, first_playback_frames, insert_soundtrack
 from reel_event_camera import Closeup
 from reel_cave_in import CaveIn
 from reel_flash_flood import FlashFlood, Spillway
@@ -17,6 +17,24 @@ class CutsceneTests(unittest.TestCase):
     def setUp(self):
         self.event = TrappedNest(96, 2, 1, 0, 8)
         self.shot = Closeup("trapped-nest", 72, (5., 9.), 150, 2.3, 5, payoff=96)
+
+    def test_default_catalog_records_all_events_and_can_prefer_an_eligible_scene(self):
+        catalog = CutawayEvents()
+        self.assertEqual(set(catalog.preplay()),{"cutscene_events","hero_cutscene_events",
+                                                 "cave_cutscene_events","flood_cutscene_events",
+                                                 "stand_cutscene_events"})
+        self.assertTrue(all(isinstance(events,list) for events in catalog.preplay().values()))
+        self.assertTrue(all(value is None for value in CutawayEvents(False).preplay().values()))
+        catalog.traps.append(self.event)
+        catalog.heroes.append((111,2,3))
+        hero = Closeup("hero-rises",99,(7.,12.),150,2.3,2,beat=111,payoff=117)
+        frames = {96:100,111:126}
+        self.assertEqual(catalog.select([self.shot,hero],frames).kind,"hero-rises")
+        self.assertEqual(catalog.select([self.shot,hero],frames,preferred="trapped-nest").kind,
+                         "trapped-nest")
+        self.assertEqual(catalog.select([self.shot],frames,preferred="hero-rises").kind,
+                         "trapped-nest")
+        self.assertIsNone(CutawayEvents(False).select([self.shot],frames))
 
     def test_only_selected_closeup_gets_cutaway_at_first_playback_frame(self):
         early = TrappedNest(33, 4, 3, 1, 2)

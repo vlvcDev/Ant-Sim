@@ -37,7 +37,7 @@ from collections import Counter
 from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_pool_sizes
 from reel_motion import FacingHistory, capture_positions, facing_actors, midpoint_positions
 from reel_ore_follow import OreFollowProbe
-from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, StandBeat, choose_cutscene,
+from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, CutawayEvents, StandBeat,
                            first_playback_frames, insert_soundtrack)
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
@@ -227,16 +227,20 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
-           last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
+           last_stand=True, territory_damage=True, starting_workers=None, hero_event=None, truce_event=None, cave_in_event=None,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
-           fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
+           invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, regroup=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
     war = mode != "ore"
+    if hero_event is None:
+        hero_event = hybrid
+    if cave_in_event is None:
+        cave_in_event = hybrid
     if regroup and not hybrid:
         raise ValueError("--regroup only applies to Ore Siege.")
     if ore_follow is None:
@@ -261,10 +265,6 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--event-cutscene only applies to Ore Siege.")
     if trapped_nest and not hybrid:
         raise ValueError("--trapped-nest only applies to Ore Siege.")
-    if carved_forts and not hybrid:
-        raise ValueError("--carved-forts only applies to Ore Siege.")
-    if fort_handoff and not hybrid:
-        raise ValueError("--fort-handoff only applies to Ore Siege.")
     if cave_depth and not hybrid:
         raise ValueError("--cave-depth only applies to Ore Siege.")
     if stone_veins is None:
@@ -336,11 +336,9 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     playback_rates = [] if playback is not None else None
     pool_sites = [] if shallow_pool else None
     truce_cues = [] if hybrid else None
-    cutscene_events = [] if event_cutscene else None
-    hero_cutscene_events = [] if hero_cutscene else None
-    cave_cutscene_events = [] if cave_in_cutscene else None
-    flood_cutscene_events = [] if flood_cutscene else None
-    stand_cutscene_events = [] if stand_cutscene else None
+    cutaways = CutawayEvents(event_cutscene)
+    preference = ("flash-flood" if flood_cutscene else "cave-in" if cave_in_cutscene
+                  else "hero-rises" if hero_cutscene else "last-stand" if stand_cutscene else None)
     ore_follow_shots = [] if ore_follow else None
     retime = None
     if war:
@@ -355,12 +353,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
                                  shelf_chambers=shelf_chambers, living_bridge=living_bridge, flash_flood=flash_flood,
                                  invader_kind=invader_kind, trapped_nest=trapped_nest,
-                                 cutscene_events=cutscene_events,
-                                 hero_cutscene_events=hero_cutscene_events,
-                                 cave_cutscene_events=cave_cutscene_events,
-                                 flood_cutscene_events=flood_cutscene_events,
-                                 stand_cutscene_events=stand_cutscene_events,
-                                 ore_follow_shots=ore_follow_shots, exact_finish=hybrid, regroup=regroup)
+                                 ore_follow_shots=ore_follow_shots, exact_finish=hybrid, regroup=regroup,
+                                 **cutaways.preplay())
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
             # their source ticks to the equivalent one-based playback frames.
@@ -376,13 +370,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             event_ticks = ore_sound_cues(Race(seed, layout), match*FPS)
     match_frames = round(match*FPS)
     reel_frames = (INTRO+REVEAL)*FPS + match_frames
-    cutscene = choose_cutscene(
-        cutscene_events, closeups, retime,
-        hero_arrival=next(iter(hero_cutscene_events or ()), None),
-        collapse=next(iter(cave_cutscene_events or ()), None),
-        flood=next(iter(flood_cutscene_events or ()), None),
-        stands=stand_cutscene_events or (),
-    ) if event_cutscene else None
+    cutscene = cutaways.select(closeups,retime,preferred=preference)
     # Camera only: don't give the ore beat a cutaway slot or event caption.
     camera_shots = sorted([*closeups,*(ore_follow_shots or ())],key=lambda s:s.tick)
     for shot in ore_follow_shots or ():
@@ -407,13 +395,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         art = Art(race, seed, cave, truce_presentation=truce_presentation,
                   event_lighting=event_lighting, settling_rubble=settling_rubble,
                   discovery_fog=discovery_fog, pool_sites=pool_sites or (), stone_veins=stone_veins,
-                  cave_depth=cave_depth, fort_handoff=fort_handoff, carved_forts=carved_forts)
+                  cave_depth=cave_depth)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
             if cutscene.kind == "last-stand":
                 from reel_stand_cutaway import LastStandCutaway
-                stand = next(s for s in stand_cutscene_events if s.defender == cutscene.home_team
+                stand = next(s for s in cutaways.stands if s.defender == cutscene.home_team
                              and (s.tick if retime is None else retime.get(s.tick)) ==
                              cutscene.frame-INTRO*FPS+1)
                 cutaway = LastStandCutaway(cave, race.teams[stand.defender].color,
@@ -589,10 +577,15 @@ def main():
     parser.add_argument("--starting-workers", type=int,
                         help=f"fix Ore Siege workers per colony (1–{MAX_STARTING_WORKERS}); default rolls " +
                              f"{MIN_ROLLED_WORKERS}–{MAX_STARTING_WORKERS} from the seed")
-    parser.add_argument("--hero-event", action="store_true",
-                        help="Ore Siege experiment: one endangered colony can recruit a short-lived Hero")
-    parser.add_argument("--cave-in-event", action="store_true",
-                        help="Ore Siege experiment: a busy tunnel or junction can collapse and crush ants inside")
+    hero_group = parser.add_mutually_exclusive_group()
+    hero_group.add_argument("--hero-event",action="store_true",help="Ore Siege: enable Hero arrivals (default)")
+    hero_group.add_argument("--no-hero-event",dest="hero_event",action="store_false",
+                            help="Ore Siege: disable Hero arrivals")
+    cave_group = parser.add_mutually_exclusive_group()
+    cave_group.add_argument("--cave-in-event",action="store_true",help="Ore Siege: enable cave-ins (default)")
+    cave_group.add_argument("--no-cave-in-event",dest="cave_in_event",action="store_false",
+                            help="Ore Siege: disable cave-ins")
+    parser.set_defaults(hero_event=None,cave_in_event=None)
     truce = parser.add_mutually_exclusive_group()
     truce.add_argument("--truce-event", dest="truce_event", action="store_true",
                        help="Ore Siege: always allow a truce if the armies qualify")
@@ -629,10 +622,6 @@ def main():
     stone.add_argument("--no-stone-veins", dest="stone_veins", action="store_false",
                        help="Ore Siege: use the plain cave texture")
     parser.set_defaults(stone_veins=None)
-    parser.add_argument("--fort-handoff", action="store_true",
-                        help="Ore Siege preview: make contested ownership's capture meter a single color sweep")
-    parser.add_argument("--carved-forts", action="store_true",
-                        help="Ore Siege preview: carved forts and camps with live ownership inlays")
     parser.add_argument("--cave-depth", action="store_true",
                         help="Ore Siege preview: wall bevels and close-up contact shadows")
     parser.add_argument("--living-bridge", action="store_true",
@@ -651,7 +640,7 @@ def main():
     parser.set_defaults(trapped_nest=None)
     cutaways = parser.add_mutually_exclusive_group()
     cutaways.add_argument("--event-cutscene", action="store_true",
-                          help="Ore Siege: one Trapped Nest cutaway if it has a close-up (default)")
+                          help="Ore Siege: one eligible event cutaway per reel (default)")
     cutaways.add_argument("--no-event-cutscene", dest="event_cutscene", action="store_false",
                           help="Ore Siege: skip cutaways without disabling the events")
     parser.set_defaults(event_cutscene=None)
@@ -687,8 +676,7 @@ def main():
                         shallow_pool=options.shallow_pool, pool_tiles=options.pool_tiles,
                         shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins,
                         living_bridge=options.living_bridge, flash_flood=options.flash_flood,
-                        cave_depth=options.cave_depth, fort_handoff=options.fort_handoff,
-                        carved_forts=options.carved_forts, invader_kind=options.invader,
+                        cave_depth=options.cave_depth, invader_kind=options.invader,
                         trapped_nest=options.trapped_nest, event_cutscene=options.event_cutscene,
                         hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene,
                         flood_cutscene=options.flood_cutscene, stand_cutscene=options.last_stand_cutscene,
