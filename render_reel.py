@@ -230,12 +230,14 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            fort_handoff=False, carved_forts=False, invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
-           flood_cutscene=False, stand_cutscene=False, ore_follow=False):
+           flood_cutscene=False, stand_cutscene=False, ore_follow=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
     war = mode != "ore"
+    if ore_follow is None:
+        ore_follow = hybrid
     if ore_follow and not hybrid:
         raise ValueError("--ore-follow only applies to Ore Siege.")
     if truce_event is not None and not hybrid:
@@ -654,8 +656,12 @@ def main():
                         help="Ore Siege preview: give the one cutaway slot to a selected flood")
     parser.add_argument("--cave-in-cutscene", action="store_true",
                         help="Ore Siege preview: give the one cutaway slot to a selected cave-in")
-    parser.add_argument("--ore-follow", action="store_true",
-                        help="Ore Siege preview: follow a real ore carrier through its first warrior delivery")
+    ore_camera = parser.add_mutually_exclusive_group()
+    ore_camera.add_argument("--ore-follow", dest="ore_follow", action="store_true",
+                            help="Ore Siege: follow one early ore delivery if a clear shot is available (default)")
+    ore_camera.add_argument("--no-ore-follow", dest="ore_follow", action="store_false",
+                            help="Ore Siege: keep the opening battle wide until event shots")
+    parser.set_defaults(ore_follow=None)
     parser.add_argument("--last-stand-cutscene", action="store_true",
                         help="Ore Siege preview: give the one cutaway slot to a selected Last Stand")
     parser.add_argument("--hero-cutscene", action="store_true",

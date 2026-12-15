@@ -1,4 +1,7 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from dataclasses import dataclass
 
 from reel_event_camera import Closeup
@@ -76,6 +79,32 @@ class OreFollowTests(unittest.TestCase):
         self.assertIsNone(probe.choose((hero,),300))
         self.assertIsNone(probe.choose((),130))
         self.assertIsNone(self.after_delivery(survived=False).choose((),300))
+
+
+class OreFollowDefaultsTests(unittest.TestCase):
+    def test_default_and_explicit_opt_out_at_render_entry_point(self):
+        from render_reel import render
+
+        for mode, options, enabled in (
+            ("ore-siege",{},True), ("ore-siege",{"ore_follow":False},False), ("war",{},False),
+        ):
+            with self.subTest(mode=mode,options=options), TemporaryDirectory() as scratch:
+                with patch("render_reel.war_match_length",return_value=1) as preplay, \
+                     patch("render_reel.pg.init",side_effect=RuntimeError("stop before render")):
+                    with self.assertRaisesRegex(RuntimeError,"stop before render"):
+                        render(Path(scratch)/"test.mp4",12153279,mode=mode,silent=True,**options)
+                self.assertEqual(preplay.call_args.kwargs["ore_follow_shots"],[] if enabled else None)
+        with self.assertRaisesRegex(ValueError,"only applies to Ore Siege"):
+            render(Path("unused.mp4"),1,mode="war",ore_follow=True)
+
+    def test_cli_default_and_opt_out_are_distinct(self):
+        from render_reel import main
+
+        for options,value in (([],None),(["--ore-follow"],True),(["--no-ore-follow"],False)):
+            with self.subTest(options=options), patch("sys.argv",["render_reel.py","--mode","ore-siege",*options]), \
+                 patch("render_reel.render",return_value=()) as render:
+                main()
+                self.assertIs(render.call_args.kwargs["ore_follow"],value)
 
 
 if __name__ == "__main__":
