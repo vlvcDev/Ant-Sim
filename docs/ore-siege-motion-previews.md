@@ -12,12 +12,15 @@ python render_reel.py --mode ore-siege --seed 12154007 --theme moss \
 
 Use `--no-hero-strike-animation` to render the original pose for comparison.
 
-## Optional effects in review
+## Ore Siege effects
 
-- `--hero-foot-dust`: a short, grounded spray from the Hero's feet on selected
+- Hero foot dust: a short, grounded spray from the Hero's feet on selected
   real strike ticks in close-ups, with cooldown to avoid visual clutter.
-- `--flood-wet-floor`: swept floor darkens as the crest drains and dries unevenly
+- Flood aftermath: swept floor darkens as the crest drains and dries unevenly
   over several seconds. Drawn below the fog, pools, and ants; no gameplay changes.
-  Use alongside `--flash-flood` to preview on a seed with a valid spillway.
+- Flood spray: short white droplets kick up from advancing foam edges. Fogged
+  tiles and walls do not emit or show droplets.
 
-Neither flag is on by default.
+These are on by default when their associated events are enabled. Use
+`--no-hero-foot-dust`, `--no-flood-wet-floor`, or `--no-flood-spray` for
+matched controls. `--flash-flood` can preview a flood on a seed with a valid spillway.

@@ -432,7 +432,7 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False):
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
         self.hero_foot_dust = None
@@ -440,7 +440,7 @@ class Art:
             from reel_hero_dust import HeroFootDust
             self.hero_foot_dust = HeroFootDust(hero_strike_ticks)
         self.truce_presentation = truce_presentation
-        self.flood_painter = FloodPainter()
+        self.flood_painter = FloodPainter(spray=flood_spray)
         self.flood_wet_floor = None
         if flood_wet_floor:
             from reel_flood_wet_floor import WetFloor

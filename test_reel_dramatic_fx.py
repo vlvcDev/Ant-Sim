@@ -46,3 +46,22 @@ class DramaticFxTests(TestCase):
         self.assertNotEqual(frame.get_at((15,15)),terrain.get_at((15,15)))
         self.assertEqual(frame.get_at((25,25)),terrain.get_at((25,25)))
         self.assertEqual(frame.get_at((45,45)),terrain.get_at((45,45)))
+
+    def test_spray_is_deterministic_and_limited_to_the_advancing_crest(self):
+        from reel_flood_art import draw_spray, spray_packets, SPRAY_LIFE
+
+        event=FlashFlood(Spillway((0,1),(1,0),(((1,1),),((2,1),(2,2)))),10)
+        packets=spray_packets(event,10)
+        self.assertEqual(packets,spray_packets(event,10))
+        self.assertTrue(packets)
+        self.assertTrue(all((p[1],p[2])==(1,1) and (p[3],p[4])==(1,0) for p in packets))
+        def snap(t, visible):
+            frame=pg.Surface((50,50))
+            draw_spray(frame,packets,t,10,visible)
+            return pg.image.tobytes(frame,"RGB")
+        blank=snap(-1,lambda x,y:True)
+        self.assertEqual(snap(0,lambda x,y:False),blank)
+        live=packets[0][0]+1
+        self.assertEqual(snap(live,lambda x,y:x!=2),blank)
+        self.assertNotEqual(snap(live,lambda x,y:True),blank)
+        self.assertEqual(snap(packets[-1][0]+SPRAY_LIFE,lambda x,y:True),blank)
