@@ -33,6 +33,7 @@ HERO_HP = 24
 HERO_TICKS = 18 * FPS
 HERO_FEAR_TICKS = 3 * FPS
 HERO_FEAR_SPEED = 1.65
+HERO_FEAR_LANE = .48
 HERO_OPENING_DELAY = 15 * FPS
 HERO_RIVAL_MIN = 10
 HERO_BURST_FRAMES = 27
@@ -60,6 +61,18 @@ SCENT_DEPOSIT = 25
 SCENT_MAX = 155
 _TEAM_SETS = tuple(frozenset(i for i in range(4) if mask & (1 << i))
                    for mask in range(16))
+
+
+@dataclass(frozen=True)
+class FearWeave:
+    lane: float
+    phase: float
+    rate: float
+    amplitude: float
+
+    def turn(self, age):
+        # Blend in quickly rather than snapping to a new heading at spawn.
+        return self.amplitude*sin(self.phase + age*self.rate)*min(1., age/5.)
 
 
 def _acceleration_enabled(living_bridge):
@@ -164,6 +177,8 @@ class OreSiege(War):
         self.hero_fear_center = None
         self.hero_fear_revision = -1
         self.hero_fear_routes = {}
+        self.hero_fear_weaves = {}
+        self._hero_fear_seed = seed
         self.hero_defeats = []
         self.hero_impacts = deque(maxlen=72)
         self.first_territory_hits = {}
@@ -572,7 +587,8 @@ class OreSiege(War):
             reachable = self.map.distances[here]
         dx, dy = ant.x-cx, ant.y-cy
         length = hypot(dx, dy)
-        ux, uy = (dx/length, dy/length) if length else (cos(ant.angle), sin(ant.angle))
+        lane = (atan2(dy, dx) if length else ant.angle) + self.hero_fear_weaves[ant].lane
+        ux, uy = cos(lane), sin(lane)
         # Aim beyond the sprint's reach; prefer the ant's own sector so the
         # crowd fans out instead of queuing for one exit. Route around rock.
         reach = max(12., length + ant.speed*HERO_FEAR_SPEED*HERO_FEAR_TICKS + 3.)
@@ -588,11 +604,23 @@ class OreSiege(War):
         tx, ty = self.map.waypoint(x, y, gx+.5, gy+.5)
         dx, dy = tx-x, ty-y
         length = hypot(dx, dy)
-        if length:
-            ant.angle = atan2(dy, dx)
         speed = ant.speed * HERO_FEAR_SPEED
-        pace = min(1., speed/max(.001, length))
-        point = self.map.slide(x, y, x+dx*pace+ant.recoil_x, y+dy*pace+ant.recoil_y)
+        stride = min(speed, length)
+        heading = atan2(dy, dx) if length else ant.angle
+        age = self.tick - (self.hero_fear_until-HERO_FEAR_TICKS)
+        # Slightly wander across the escape lane. In a tight tunnel the
+        # direct waypoint takes priority over the zigzag.
+        turn = self.hero_fear_weaves[ant].turn(age) * min(1., length/.85)
+        weave = heading+turn
+        rx, ry = ant.recoil_x, ant.recoil_y
+        wx, wy = x+cos(weave)*stride+rx, y+sin(weave)*stride+ry
+        if turn and self.map.clear(x, y, wx, wy):
+            point = wx, wy
+        else:
+            pace = stride/max(.001, length)
+            point = self.map.slide(x, y, x+dx*pace+rx, y+dy*pace+ry)
+        if point != (x, y):
+            ant.angle = atan2(point[1]-y, point[0]-x)
         ant.recoil_x *= .42
         ant.recoil_y *= .42
         return point
@@ -629,8 +657,16 @@ class OreSiege(War):
         self.hero_fear_center = fort.center
         self.hero_fear_revision = self.map.revision
         cx, cy = fort.center
-        self.hero_fear_routes = {ant: self._hero_retreat_goal(ant) for ant in self.ants
-                                 if ant is not hero and hypot(ant.x-cx, ant.y-cy) <= fort.radius}
+        # This stream gives each ant a different lane and stride rhythm
+        # without using the match's combat or resource random draws.
+        rng = Random(f"ant-arena/hero-fear/v1/{self._hero_fear_seed}/{self.tick}")
+        self.hero_fear_weaves = {
+            ant: FearWeave(rng.uniform(-HERO_FEAR_LANE, HERO_FEAR_LANE),
+                           rng.uniform(0., 2*pi), 2*pi/rng.uniform(21., 36.),
+                           rng.uniform(.40, .68))
+            for ant in self.ants if ant is not hero and hypot(ant.x-cx, ant.y-cy) <= fort.radius
+        }
+        self.hero_fear_routes = {ant: self._hero_retreat_goal(ant) for ant in self.hero_fear_weaves}
 
     def _ally(self, team):
         if self.truce is not None and self.truce_ended is None:
@@ -756,8 +792,9 @@ class OreSiege(War):
     def step(self):
         # A spawn happens after that tick's movement. The next 90 movement
         # ticks are afraid, and normal orders resume on the following tick.
-        if self.hero_fear_routes and self.tick >= self.hero_fear_until:
+        if self.hero_fear_weaves and self.tick >= self.hero_fear_until:
             self.hero_fear_routes.clear()
+            self.hero_fear_weaves.clear()
         if self.truce is not None and self.truce_ended is None and self.tick >= self.truce.tick+TRUCE_TICKS:
             self._end_truce()
         hero = self.hero_unit

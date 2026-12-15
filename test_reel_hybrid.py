@@ -518,6 +518,41 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(match.tick, spawn + HERO_FEAR_TICKS+1)
         self.assertFalse(match.hero_fear_routes)
 
+    def test_hero_fear_weaves_diverge_and_are_seed_replayable(self):
+        def retreat():
+            match = OreSiege(89, hero_event=True)
+            fort = match.forts[0]
+            cx, cy = fort.center
+            match.tick = HERO_OPENING_DELAY
+            fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+            for _ in range(10):
+                match._spawn(1, guard=False)
+            first, second = match.ants[-2:]
+            for ant in (first, second):
+                ant.x, ant.y, ant.angle, ant.speed = cx+1, cy, 0., .21
+            match._maybe_spawn_hero()
+            self.assertNotEqual(match.hero_fear_weaves[first], match.hero_fear_weaves[second])
+            for ant in (first, second):
+                bends = [match.hero_fear_weaves[ant].turn(age) for age in range(HERO_FEAR_TICKS)]
+                self.assertLess(min(bends), -.35)
+                self.assertGreater(max(bends), .35)
+            result = []
+            for _ in range(25):
+                match.tick += 1
+                poses = []
+                for ant in (first, second):
+                    x, y = ant.x, ant.y
+                    ant.x, ant.y = match._movement(ant, {ant: (x, y)})
+                    self.assertTrue(match.map.clear(x, y, ant.x, ant.y))
+                    poses.append((ant.x, ant.y))
+                result.append(tuple(poses))
+            self.assertGreater(max(dist(a, b) for a, b in result), .70)
+            for x, y in result[-1]:
+                self.assertGreater(dist((x, y), (cx, cy)), 2.)
+            return result
+
+        self.assertEqual(retreat(), retreat())
+
     def test_hero_hits_three_enemies_and_no_more(self):
         match = OreSiege(89, hero_event=True)
         match.tick = HERO_OPENING_DELAY
