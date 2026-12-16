@@ -148,5 +148,6 @@ and their timing stay unchanged; the other modes retain the arcade score.
 replaces the normal collapse family, lands on a compact 21-tile footprint,
 and stays as a permanent obstacle. Landing sites avoid forts and veins
 and must leave neighboring passages connected. Unsafe or quiet maps may
-not trigger it. It uses a continuous gameplay close-up when selected,
-rather than the regular cave-in's tunnel cutaway.
+not trigger it. Its own cutaway shows a rushing group and one ant braking
+and looking up. The scene ends on the boulder breaking free, then cuts to
+the existing gameplay impact.

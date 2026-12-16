@@ -215,6 +215,32 @@ class CutsceneTests(unittest.TestCase):
         self.assertGreater(np.all(last == mix(hero, BLACK, .19), axis=2).sum(), 20)
         self.assertGreater(np.all(last == attacker, axis=2).sum(), 20)
 
+    def test_boulder_spotter_stops_and_looks_up_while_crowd_keeps_moving(self):
+        import pygame as pg
+        from reel_cave_cutaway import BoulderCutaway, spotter_pose
+        from reel_art import PALETTES
+        self.assertFalse(spotter_pose(1.)[-1])
+        a,b = spotter_pose(2.2),spotter_pose(3.)
+        self.assertEqual(a[:2],b[:2])
+        self.assertEqual(a[2],1.)
+        self.assertTrue(a[-1])
+        self.assertLess(spotter_pose(3.8)[0],a[0])
+        if not pg.display.get_init():
+            pg.display.init()
+            self.addCleanup(pg.display.quit)
+        if pg.display.get_surface() is None:
+            pg.display.set_mode((1,1))
+        scene = BoulderCutaway(PALETTES["ember"], ((138,208,228),(177,145,209)))
+        target = pg.Surface((270,480))
+        def pixels(frame):
+            scene.draw(target,frame)
+            return pg.surfarray.array3d(target)
+        np.testing.assert_array_equal(pixels(66),pixels(66))
+        # The floor keeps moving around the stationary spotter.
+        self.assertGreater(np.count_nonzero(pixels(66)[:,270:]!=pixels(90)[:,270:]),200)
+        # Late in the cutaway the same boulder detaches from the roof.
+        self.assertGreater(np.count_nonzero(pixels(90)[:,110:275]!=pixels(116)[:,110:275]),500)
+
     def test_original_audio_on_either_side_of_the_insert_is_exact(self):
         with TemporaryDirectory() as work:
             path = Path(work) / "audio.wav"

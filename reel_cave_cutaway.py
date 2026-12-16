@@ -185,3 +185,68 @@ class CaveInCutaway:
         s.fill(INK,(0,0,W,14))
         s.fill(INK,(0,H-14,W,14))
         pg.transform.scale(s,target.get_size(),target)
+
+
+def spotter_pose(t):
+    """Position, head lift and foot plant for the one ant who notices."""
+    run = clamped((t-.34)/1.30)
+    # Most of the approach is a rush; brake only on the last few strides.
+    run = 1.-(1.-run)**1.38
+    look = smoothstep(clamped((t-1.63)/.27))
+    recoil = smoothstep(clamped((t-3.49)/.27))
+    return (-30+166*run-11*recoil,382-57*run+6*recoil,look,run,1.49 <= t < 3.49)
+
+
+class BoulderCutaway(CaveInCutaway):
+    """A low-angle rush through the chamber; only one ant clocks the ceiling."""
+
+    def __init__(self, palette, colors):
+        from reel_art import _boulder
+
+        super().__init__(palette,colors)
+        self.boulder = pg.Surface((124,122),pg.SRCALPHA)
+        _boulder(self.boulder,self.boulder.get_rect(),palette)
+        self.coats = colors or ((152,202,183),(186,152,207))
+        # Near and far lanes read as a crowd without hiding the spotter.
+        self.runners = ((.00,364,1.45),(.18,305,1.50),(.41,346,1.25),
+                        (.63,322,1.66),(.82,364,1.55),(1.07,315,1.21),
+                        (1.36,346,1.45),(1.64,301,1.41),(1.97,316,1.62),
+                        (2.15,355,1.52),(2.51,310,1.32),(2.74,350,1.43))
+
+    def draw(self,target,frame):
+        t = max(0,min(FRAMES-1,frame))/FPS
+        s = self.canvas
+        s.blit(self.back,(0,0))
+        shift = smoothstep(clamped((t-1.65)/1.55))
+        wobble = round(sin(t*30)*shift*2.)
+        s.blit(self.slab,(wobble,-14))
+        # Reveal the whole silhouette before the reaction; the real crush
+        # happens once, back on the gameplay camera.
+        fall = clamped((t-3.40)/.59)
+        drop = round(shift*16 + 99*fall**2)
+        s.blit(self.boulder,(104+wobble,105+drop))
+        seam = ((96,96),(108,119),(104,137),(99,156),(109,175))
+        if t > 1.37:
+            crack = visible_line(seam,(t-1.37)/1.78)
+            pg.draw.lines(s,self.dark,False,crack,3)
+            pg.draw.lines(s,self.backlight,False,[(x,y+1) for x,y in crack],1)
+        self._falling(s,t,wobble,drop*.28)
+        # The other ants never stop. Different lanes and phases keep this a rush,
+        # not a procession moving in lockstep.
+        for i,(start,lane,size) in enumerate(self.runners):
+            progress = (t-start)/(1.44+.09*(i%3))
+            if not 0. <= progress <= 1.:
+                continue
+            x,y = -26+325*progress,lane-40*progress
+            color = self.coats[i%len(self.coats)]
+            walker(s,(x,y),size,atan2(-40/.68,325),progress*52+i*1.31,
+                   mix(color,self.floor,.21),gait=1.18)
+        x,y,look,run,planted = spotter_pose(t)
+        if t >= .34:
+            # Antennae and mandibles lift away from the silhouette while the
+            # body and feet hold in place; a short recoil sells the late slip.
+            walker(s,(x,y),2.75,atan2(-57/.68,166)-.17*look,run*40,
+                   self.coats[0],planted=planted,gait=1.12,look_up=look)
+        s.fill(INK,(0,0,W,14))
+        s.fill(INK,(0,H-14,W,14))
+        pg.transform.scale(s,target.get_size(),target)

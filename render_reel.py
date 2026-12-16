@@ -217,7 +217,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         tunnel_ticks.append((collapse.warned_at, "ceiling-crack"))
         if collapse.fell_at is not None:
             tunnel_ticks.append((collapse.fell_at, "collapse"))
-    if cave_cutscene_events is not None and collapse and not collapse.boulder and collapse.fell_at is not None:
+    if cave_cutscene_events is not None and collapse and collapse.fell_at is not None:
         cave_cutscene_events.append(collapse)
     flood = getattr(trial, "flash_flood", None)
     if flood_cutscene_events is not None and flood and flood.burst_at is not None:
@@ -518,10 +518,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                if i is not None)
                 cutaway = FloodCutaway(cave, colors)
             elif cutscene.kind == "cave-in":
-                from reel_cave_cutaway import CaveInCutaway
+                from reel_cave_cutaway import BoulderCutaway, CaveInCutaway
                 colors = tuple(race.teams[i].color for i in (cutscene.team, cutscene.home_team)
                                if i is not None)
-                cutaway = CaveInCutaway(cave, colors)
+                cutaway = (BoulderCutaway if boulder_cave_in else CaveInCutaway)(cave, colors)
             else:
                 from reel_cutscene_art import TrappedNestCutaway
                 cutaway = TrappedNestCutaway(cave, race.teams[cutscene.team].color,

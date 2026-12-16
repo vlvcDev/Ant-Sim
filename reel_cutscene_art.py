@@ -38,7 +38,7 @@ def glow(s, at, r, color, strength):
     s.blit(stamp, (round(at[0])-r-1, round(at[1])-r-1), special_flags=pg.BLEND_ALPHA_SDL2)
 
 
-def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1.):
+def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1., look_up=0.):
     """Three cutout shells; front/rear and middle legs form two tripods."""
     x, y = center
     c, q = cos(bearing), sin(bearing)
@@ -49,6 +49,10 @@ def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1.):
 
     def project(u, v, z=0):
         return round(x+(c*u-q*v)*size), round(y+(q*u+c*v)*size*.68-z*size)
+
+    def raised(u, v, z):
+        # Lift and draw back only the face, leaving all six feet planted.
+        return (u-(u-5.)*.22*look_up, v, z+(u-5.)*.80*look_up)
 
     def limb(path, shade, width):
         coords = [project(*point) for point in path]
@@ -67,13 +71,15 @@ def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1.):
         limb(path, mix(dark, shine, .23 if i < 3 else .56), 2)
     for side in (-1, 1):
         curl = .8*sin(phase*.44 + side)
-        limb(((10,side*1.8,3.),(14.4,side*4.5,4.2),(18,side*(4+curl),3.5)),
+        limb(tuple(raised(*point) for point in
+                   ((10,side*1.8,3.),(14.4,side*4.5,4.2),(18,side*(4+curl),3.5))),
              shine, 1.5)
     limb(((-10,0,2.),(-4,0,2.5),(8,0,2.5)), dark, 4)
 
-    def shell(points, low, high, color):
-        bottom = [project(a,b,low) for a,b in points]
-        top = [project(a,b,high) for a,b in points]
+    def shell(points, low, high, color, *, head=False):
+        place = (lambda a,b,z: project(*raised(a,b,z))) if head else project
+        bottom = [place(a,b,low) for a,b in points]
+        top = [place(a,b,high) for a,b in points]
         for j in range(len(points)):
             poly(s, dark, (bottom[j-1], bottom[j], top[j], top[j-1]))
         poly(s, INK, top)
@@ -87,9 +93,9 @@ def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1.):
           1.5,4.,coat)
     shell(((-4,0),(-2,-2.7),(3,-2.8),(5,0),(3,2.8),(-2,2.7)), 1.5,4.5,coat)
     shell(((5,0),(7,-3.1),(11,-2.8),(13,-1.1),(13,1.1),(11,2.8),(7,3.1)),
-          1.6,3.9,mix(coat,shine,.3))
+          1.6,3.9,mix(coat,shine,.3),head=True)
     for side in (-1,1):
-        pg.draw.circle(s, INK, project(10.5,side*1.8,4.), max(1,round(size*.55)))
+        pg.draw.circle(s, INK, project(*raised(10.5,side*1.8,4.)), max(1,round(size*.55)))
 
 
 class TrappedNestCutaway:
