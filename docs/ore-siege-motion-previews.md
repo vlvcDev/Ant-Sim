@@ -94,6 +94,12 @@ change when the palette does. Use `--no-light-shafts` for a clean comparison,
 `--ceiling-skylight` to force one shaft, or `--two-small-shafts`
 to preview the pair. These overrides replace the rotation.
 
+Ceiling shafts independently roll a warm, neutral, or cool color per seed.
+Both shafts in a pair share the same color, and any wall bounce or dust takes
+on part of that tint. Approximate added brightness stays the same; this does
+not recolor the underlying cave or affect gameplay. Force a look with
+`--skylight-temperature warm`, `neutral`, or `cool`.
+
 
 Ore Siege still has at most one four-second event cutaway per reel, separate
 from the victory flag. The seed makes an equal draw among event types that

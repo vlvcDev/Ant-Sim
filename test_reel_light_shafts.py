@@ -205,7 +205,7 @@ class LightShaftTests(unittest.TestCase):
     def test_ceiling_beam_is_dimmer_and_bounces_once_off_solid_rock(self):
         from reel_art import CELL
         race = OreSiege(47,cave_layout="grand-caverns")
-        light = Art(race,47,ceiling_skylight=True).light_shafts
+        light = Art(race,47,ceiling_skylight=True,shaft_temperature="neutral").light_shafts
         self.assertTrue(light.ceiling)
         cast = light.casts[0]
         bright = _Cast(light.shafts[0],race.cave,CELL,Art(race,47).wall_tint,
@@ -287,6 +287,31 @@ class LightShaftTests(unittest.TestCase):
                 for shaft in pair.shafts:
                     x,y=int(shaft.x*CELL),int((shaft.y+4)*CELL)
                     self.assertGreater(pixels[x-20:x+20,y-20:y+20,:].max(),12)
+
+    def test_temperature_is_seeded_and_does_not_move_light(self):
+        from reel_light_shafts import SKYLIGHT_TEMPERATURES, _LUMA, skylight_temperature
+        race = OreSiege(47,cave_layout="grand-caverns")
+        self.assertEqual({skylight_temperature(seed) for seed in range(100)},
+                         set(SKYLIGHT_TEMPERATURES))
+        auto = Art(race,47,shaft_count=1).light_shafts
+        self.assertEqual(auto.temperature,skylight_temperature(47))
+        profiles = [Art(race,47,shaft_count=1,shaft_temperature=t).light_shafts
+                    for t in SKYLIGHT_TEMPERATURES]
+        warm,neutral,cool = profiles
+        for light in profiles:
+            self.assertEqual(light.shafts,neutral.shafts)
+            self.assertEqual(light.bounce.wall,neutral.bounce.wall)
+            self.assertEqual(light.bounce.floor_cell,neutral.bounce.floor_cell)
+            canvas = pg.Surface(FIELD.size)
+            light.draw(canvas,race.cave,lambda x,y:False,tick=450)
+            self.assertFalse(np.any(pg.surfarray.array3d(canvas)))
+        level = neutral.casts[0].rgb @ _LUMA
+        bright = level > 20
+        for light in warm,cool:
+            pixels = light.casts[0].rgb
+            np.testing.assert_allclose((pixels @ _LUMA)[bright],level[bright],atol=.6)
+        self.assertGreater(warm.casts[0].rgb[bright,0].mean(),warm.casts[0].rgb[bright,2].mean())
+        self.assertGreater(cool.casts[0].rgb[bright,2].mean(),cool.casts[0].rgb[bright,0].mean())
 
     def test_ceiling_requires_an_open_chamber(self):
         race = OreSiege(17,cave_layout="anthill")

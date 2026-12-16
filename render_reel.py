@@ -243,7 +243,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
-           two_small_shafts=False, no_light_shafts=False):
+           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -254,6 +254,12 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         ant_cave_lighting = hybrid
     shaft_overrides = (light_shafts,large_light_shafts,cave_skylight,ceiling_skylight,
                        two_small_shafts,no_light_shafts)
+    if shaft_temperature is not None:
+        from reel_light_shafts import SKYLIGHT_TEMPERATURES
+        if shaft_temperature not in SKYLIGHT_TEMPERATURES:
+            raise ValueError("Choose a warm, neutral, or cool skylight temperature.")
+        if not hybrid or any((light_shafts,large_light_shafts,cave_skylight,no_light_shafts)):
+            raise ValueError("Skylight temperature requires an Ore Siege ceiling shaft.")
     if any(shaft_overrides) and not hybrid:
         raise ValueError("Light shafts only apply to Ore Siege.")
     if sum(map(bool,shaft_overrides)) > 1:
@@ -262,6 +268,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
     if hybrid and not any(shaft_overrides):
         from reel_light_shafts import skylight_count
         shaft_count = skylight_count(seed)
+        if shaft_temperature is not None and not shaft_count:
+            shaft_count = 1
     if not hybrid and (ore_pickup_art or ant_cave_lighting):
         raise ValueError("Ore pickup art and ant cave lighting require Ore Siege.")
     cave_layout = select_cave_layout(seed, cave_layout, ore_siege=hybrid,
@@ -456,7 +464,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                   directional_wakes=directional_wakes, pond_ant_reflections=pond_ant_reflections,
                   ore_pickup_art=ore_pickup_art, ant_cave_lighting=ant_cave_lighting,
                   light_shafts=light_shafts, large_light_shafts=large_light_shafts,
-                  cave_skylight=cave_skylight, ceiling_skylight=ceiling_skylight, shaft_count=shaft_count)
+                  cave_skylight=cave_skylight, ceiling_skylight=ceiling_skylight, shaft_count=shaft_count,
+                  shaft_temperature=shaft_temperature)
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
@@ -776,6 +785,9 @@ def main():
                         help="force two small ceiling shafts instead of the default seeded rotation")
     shafts.add_argument("--no-light-shafts", action="store_true",
                         help="disable light shafts without changing other cave lighting")
+    from reel_light_shafts import SKYLIGHT_TEMPERATURES
+    parser.add_argument("--skylight-temperature", choices=SKYLIGHT_TEMPERATURES,
+                        help="override the seeded ceiling shaft color (forces a shaft if none was rolled)")
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
@@ -801,7 +813,8 @@ def main():
                         ore_pickup_art=options.ore_pickup_art, ant_cave_lighting=options.ant_cave_lighting,
                         light_shafts=options.light_shafts, large_light_shafts=options.large_light_shafts,
                         cave_skylight=options.cave_skylight, ceiling_skylight=options.ceiling_skylight,
-                        two_small_shafts=options.two_small_shafts, no_light_shafts=options.no_light_shafts)
+                        two_small_shafts=options.two_small_shafts, no_light_shafts=options.no_light_shafts,
+                        shaft_temperature=options.skylight_temperature)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Render failed: {exc}\n")
     label = (f"{starting_count(options.seed, options.starting_ants)} ants per colony, forts captured"

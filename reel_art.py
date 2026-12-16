@@ -433,7 +433,7 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False, shaft_count=None):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False, shaft_count=None, shaft_temperature=None):
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
         self.pond_ant_reflections = pond_ant_reflections
@@ -476,7 +476,8 @@ class Art:
             from reel_light_shafts import LightShafts
             homes = tuple(fort.center for fort in race.forts if fort.home)
             self.light_shafts = LightShafts(race.cave, seed, CELL, self.wall_tint, homes,
-                                            broad=large_light_shafts, skylight=cave_skylight, ceiling=ceiling_skylight, count=shaft_count)
+                                            broad=large_light_shafts, skylight=cave_skylight, ceiling=ceiling_skylight, count=shaft_count,
+                                            temperature=shaft_temperature)
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()

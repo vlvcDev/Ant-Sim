@@ -1,5 +1,6 @@
 """Seeded cave light with wall occlusion and fog attenuation."""
 from dataclasses import dataclass
+from functools import lru_cache
 from math import ceil, cos, floor, gcd, hypot, radians, sin, tan, tau
 from random import Random
 
@@ -346,6 +347,33 @@ def skylight_count(seed):
     return Random(f"ore-siege/skylight-count/v1/{seed}").randrange(3)
 
 
+SKYLIGHT_TEMPERATURES = ("warm", "neutral", "cool")
+_TEMPERATURE_RGB = {"warm": (255, 218, 164), "cool": (177, 220, 255)}
+_LUMA = np.array((.2126, .7152, .0722), dtype=np.float32)
+
+
+def skylight_temperature(seed):
+    """One color per cave, independent of layout, palette and shaft count."""
+    return Random(f"ore-siege/skylight-temperature/v1/{seed}").choice(SKYLIGHT_TEMPERATURES)
+
+
+def _shift_temperature(rgb, temperature, strength=.85):
+    """Preserve the light's approximate brightness while changing its color."""
+    if temperature == "neutral":
+        return rgb
+    chroma = np.array(_TEMPERATURE_RGB[temperature], dtype=np.float32)
+    return np.clip(np.rint(rgb*(1.-strength)
+                           + (rgb @ _LUMA)[...,None]*(strength*chroma/(chroma @ _LUMA))),
+                   0,255).astype(np.uint8)
+
+
+@lru_cache(maxsize=len(SKYLIGHT_TEMPERATURES))
+def _dust_colors(temperature):
+    values = np.arange(141)
+    rgb = np.stack((values,values,np.rint(values*.82)),axis=1)
+    return tuple(tuple(map(int,color)) for color in _shift_temperature(rgb,temperature))
+
+
 def choose_compact_skylights(cave, seed, homes, count):
     """Find small detached pockets, separated so separate shafts read clearly."""
     rng = Random(f"ore-siege/compact-skylights/v1/{seed}")
@@ -484,9 +512,10 @@ class _SkylightDust:
             if len(self.motes) >= limit:
                 break
 
-    def draw(self, destination, cast, tick):
+    def draw(self, destination, cast, tick, temperature="neutral"):
         left,top = cast.origin
         w,h = cast.size
+        colors = _dust_colors(temperature)
         for a,b,phase,speed,pulse,offset,large in self.motes:
             # Slowly change direction rather than flying across the screen.
             t = phase + tick*speed/FPS
@@ -506,15 +535,17 @@ class _SkylightDust:
                 beam = max(cast.surface.get_at((px,py))[:3])
                 level = min(140,round(max(0,beam-8)*2.0*glow*weight))
                 if level:
-                    destination.fill((level,level,round(level*.82)),
+                    destination.fill(colors[level],
                                      (left+px,top+py,1,1),special_flags=pg.BLEND_RGB_ADD)
 
 
 class LightShafts:
     def __init__(self, cave, seed, cell, tint, homes=(), *, broad=False, skylight=False,
-                 ceiling=False, count=None):
+                 ceiling=False, count=None, temperature=None):
         if count not in (None,0,1,2):
             raise ValueError("Choose zero, one, or two ceiling shafts.")
+        if temperature is not None and temperature not in SKYLIGHT_TEMPERATURES:
+            raise ValueError("Choose a warm, neutral, or cool skylight temperature.")
         chamber = (choose_ceiling_skylight(cave,seed,homes)
                    if count==1 or (count is None and ceiling) else
                    choose_skylight(cave,seed,tint,homes)
@@ -537,6 +568,15 @@ class LightShafts:
                            for item in self.shafts)
         self.bounce = (_choose_wall_bounce(chamber,self.casts[0],cave,tint)
                        if self.ceiling and chamber is not None else None)
+        self.temperature = (temperature or skylight_temperature(seed)) if self.ceiling else "neutral"
+        # Recolor only after placement and bounce selection; lighting geometry
+        # stays tied to the original cave, never to the temperature roll.
+        if self.temperature != "neutral":
+            for cast in self.casts:
+                cast.rgb = _shift_temperature(cast.rgb,self.temperature)
+                cast.signature = None
+            if self.bounce is not None:
+                self.bounce.rgb = _shift_temperature(self.bounce.rgb,self.temperature,.62)
         self._dust_layers = (tuple(_SkylightDust(cast,cave,seed if not i else f"{seed}/{i}",
                                                 limit=8 if compact else 42)
                                    for i,cast in enumerate(self.casts)) if self.skylight else ())
@@ -549,4 +589,4 @@ class LightShafts:
             self.bounce.draw(destination,cave,visible,fog=fog)
         if tick is not None:
             for dust,cast in zip(self._dust_layers,self.casts):
-                dust.draw(destination,cast,tick)
+                dust.draw(destination,cast,tick,self.temperature)
