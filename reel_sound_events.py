@@ -5,8 +5,6 @@ from reel_war import OVERTIME_TICK
 # Each voice is (delay, Hz, duration, gain, second harmonic, Hz/sec).
 # Little score cues are short; larger events have a distinctive rhythm/register.
 CUE_VOICES = {
-    "trapped-nest": ((0, 147, .34, .44, .83, -230), (0, 920, .10, .24, .80, -6650),
-                     (.07, 290, .21, .23, .79, -920), (.17, 167, .25, .12, .36, -320)),
     "invader-arrival": ((0, 392, .18, .23, .26, 35), (.12, 587, .29, .20, .45, -12)),
     "invader-fire": ((0, 180, .30, .28, .82, -210), (.07, 430, .10, .22, .65, -1500),
                      (.16, 520, .12, .22, .73, -2000), (.25, 640, .17, .19, .55, -2300)),

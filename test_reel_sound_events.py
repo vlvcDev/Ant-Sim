@@ -6,12 +6,13 @@ import wave
 
 import numpy as np
 
-from reel_cave_in_audio import CAVE_IN_CUES, cave_in_build_up, cave_in_cue
-from reel_flood_audio import FLOOD_CUES, flood_build_up, flood_cue
+from reel_cave_in_audio import cave_in_build_up, cave_in_cue
+from reel_flood_audio import flood_build_up, flood_cue
 from reel_sound_events import CUE_VOICES, battle_sound_cues, ore_sound_cues
 from reel_timing import FPS, INTRO
 from reel_war import OVERTIME_TICK, Rally
-from render_reel import soundtrack
+from reel_trap_audio import trapped_nest_build_up, trapped_nest_cue
+from render_reel import PROCEDURAL_CUES, soundtrack
 
 
 class EventSoundTests(unittest.TestCase):
@@ -51,7 +52,7 @@ class EventSoundTests(unittest.TestCase):
     def test_distinct_audible_cues_start_on_the_requested_frame(self):
         kinds = ("hero-rises", "hero-falls", "last-stand", "truce-start",
                  "truce-end", "camp-taking", "fort-taking", "colony-out", "ceiling-crack", "collapse",
-                 "flood-warning", "flash-flood")
+                 "flood-warning", "flash-flood", "trapped-nest")
         with TemporaryDirectory() as d:
             path = Path(d) / "score.wav"
 
@@ -72,7 +73,7 @@ class EventSoundTests(unittest.TestCase):
                 self.assertGreater(np.linalg.norm(delta)/np.sqrt(len(delta)), 350, kind)
                 signatures.add(delta.tobytes())
             self.assertEqual(len(signatures), len(kinds))
-            _, crowded = samples(tuple((30, kind) for kind in CUE_VOICES.keys() | CAVE_IN_CUES | FLOOD_CUES))
+            _, crowded = samples(tuple((30, kind) for kind in CUE_VOICES.keys() | PROCEDURAL_CUES.keys()))
             self.assertLess(np.count_nonzero(np.abs(crowded.astype(np.int32)) >= 32766), rate//100)
 
     def test_cave_in_has_a_heavier_attack_and_a_lingering_debris_tail(self):
@@ -102,6 +103,19 @@ class EventSoundTests(unittest.TestCase):
         self.assertLess(rms(surge[-441:]),.001)
         self.assertGreater(rms(intro[2*rate:3*rate]),3*rms(intro[:rate]))
         self.assertFalse(np.any(intro[-round(.065*rate):]))
+
+    def test_trap_build_up_leaves_the_blast_to_the_live_match(self):
+        rate = 44100
+        build = trapped_nest_build_up(rate,4)
+        blast = trapped_nest_cue("trapped-nest",rate)
+        np.testing.assert_array_equal(blast,trapped_nest_cue("trapped-nest",rate))
+        self.assertTrue(np.isfinite(blast).all())
+        rms = lambda a: np.sqrt(np.mean(a*a))
+        self.assertGreater(rms(build[round(2.13*rate):round(2.21*rate)]),
+                           2*rms(build[round(.2*rate):round(.28*rate)]))
+        self.assertFalse(np.any(build[round(3.80*rate):]))
+        self.assertGreater(rms(blast[:rate//10]),8*rms(blast[rate//2:rate]))
+        self.assertLess(rms(blast[-441:]),.001)
 
 
 if __name__ == "__main__":

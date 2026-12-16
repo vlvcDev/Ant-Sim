@@ -177,15 +177,8 @@ def insert_soundtrack(path, cutscene):
         for t,hz in ((3.26,148),(3.42,104),(3.63,132)):
             tone(t,hz,.14,.24,sweep=-2.8*hz,grit=.70)
     else:
-        # Soft footfalls and air, a stone tick, then an unreal mineral resonance.
-        tone(0, 48, 1.7, .12, sweep=-7, grit=.18)
-        for t in (.28, .57, .89, 1.28):
-            tone(t, 190, .20, .12, sweep=-610, grit=.65)
-        tone(2.15, 450, .24, .24, sweep=-1300, grit=.8)
-        tone(2.19, 80, .46, .16, sweep=-56, grit=.3)
-        tone(2.68, 117, 1.15, .16, sweep=240, grit=.3)
-        tone(2.84, 221, .97, .11, sweep=375, grit=.25)
-        tone(3.24, 560, .49, .15, sweep=510, grit=.24)
+        from reel_trap_audio import trapped_nest_build_up
+        mix = trapped_nest_build_up(rate,SECONDS)
     # Leave a beat of quiet before the unchanged in-match impact sound.
     mix[-round(.14*rate):] = 0
     payload = (np.clip(mix, -1., 1.) * 32767).astype("<i2").tobytes()

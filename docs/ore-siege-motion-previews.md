@@ -118,3 +118,8 @@ The flood warning is a muffled, rising gurgle. Its optional cutaway builds
 from trickling water into a rush with a brief dip before the wave arrives.
 The live surge layers the wave front, churning water and trailing spray
 regardless of whether the cutaway was selected.
+
+The Trapped Nest cutaway uses soft footfalls, a click on the pressure-plate
+shot, and a brief crackle following the glow. It goes quiet before the
+in-match cue: a short crack and thump with a glassy tail, distinct from the
+cave-in's longer rubble sound.

@@ -30,6 +30,7 @@ from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
 from reel_cave_in_audio import CAVE_IN_CUES, cave_in_cue
 from reel_flood_audio import FLOOD_CUES, flood_cue
+from reel_trap_audio import TRAP_CUES, trapped_nest_cue
 from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
 from reel_ui import ReelUI, display_font
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
@@ -46,6 +47,11 @@ from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, CutawayEvents, StandBeat,
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
 RATE = 44_100
+PROCEDURAL_CUES = {
+    **dict.fromkeys(CAVE_IN_CUES,cave_in_cue),
+    **dict.fromkeys(FLOOD_CUES,flood_cue),
+    **dict.fromkeys(TRAP_CUES,trapped_nest_cue),
+}
 
 
 def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(),
@@ -94,10 +100,9 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
             if not 1 <= tick <= match_frames:
                 continue
             at = INTRO + (tick-1)/FPS
-            if kind in CAVE_IN_CUES or kind in FLOOD_CUES:
+            if kind in PROCEDURAL_CUES:
                 if kind not in rendered_cues:
-                    synthesize = cave_in_cue if kind in CAVE_IN_CUES else flood_cue
-                    rendered_cues[kind] = synthesize(kind,RATE)
+                    rendered_cues[kind] = PROCEDURAL_CUES[kind](kind,RATE)
                 start = round(at*RATE)
                 sample = rendered_cues[kind][:len(effects)-start]
                 effects[start:start+len(sample)] += sample
