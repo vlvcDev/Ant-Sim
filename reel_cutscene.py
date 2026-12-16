@@ -147,16 +147,8 @@ def insert_soundtrack(path, cutscene):
         mix[i:i+n] += amp * env * (np.sin(phase) + grit*np.sin(2.9*phase))
 
     if cutscene.kind == "hero-rises":
-        # Approaching feet lead into the rumble before the Hero clears the rock.
-        for t in (.17, .37, .55, .76, .94):
-            tone(t, 177, .135, .076, sweep=-690, grit=.46)
-        tone(.87, 44, 2.74, .12, sweep=5, grit=.22)
-        for t, hz in ((1.90, 93), (2.52, 84), (3.16, 79)):
-            tone(t, hz, .40, .27, sweep=-113, grit=.61)
-            tone(t+.018, 354, .145, .10, sweep=-996, grit=.63)
-        # One dry chitin snap, clear of the in-match spawn chime.
-        tone(3.57, 930, .092, .14, sweep=-4800, grit=.73)
-        tone(3.58, 238, .10, .085, sweep=-1030, grit=.31)
+        from reel_hero_audio import hero_entrance_audio
+        mix = hero_entrance_audio(rate,SECONDS)
     elif cutscene.kind == "flash-flood":
         from reel_flood_audio import flood_build_up
         mix = flood_build_up(rate,SECONDS)

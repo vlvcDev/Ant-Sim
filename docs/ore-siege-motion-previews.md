@@ -123,3 +123,8 @@ The Trapped Nest cutaway uses soft footfalls, a click on the pressure-plate
 shot, and a brief crackle following the glow. It goes quiet before the
 in-match cue: a short crack and thump with a glassy tail, distinct from the
 cave-in's longer rubble sound.
+
+The Hero cutaway builds from retreating feet to the Hero's planted steps
+and a sharp mandible snap. The live spawn has a heavy double step in
+place of the chime. Death uses a shell buckle, body drop, and two quiet
+plate rattles. Regular strikes still have no dedicated sound.

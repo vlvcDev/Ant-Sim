@@ -8,6 +8,7 @@ import numpy as np
 
 from reel_cave_in_audio import cave_in_build_up, cave_in_cue
 from reel_flood_audio import flood_build_up, flood_cue
+from reel_hero_audio import hero_cue, hero_entrance_audio
 from reel_sound_events import CUE_VOICES, battle_sound_cues, ore_sound_cues
 from reel_timing import FPS, INTRO
 from reel_war import OVERTIME_TICK, Rally
@@ -116,6 +117,22 @@ class EventSoundTests(unittest.TestCase):
         self.assertFalse(np.any(build[round(3.80*rate):]))
         self.assertGreater(rms(blast[:rate//10]),8*rms(blast[rate//2:rate]))
         self.assertLess(rms(blast[-441:]),.001)
+
+    def test_hero_jaw_snap_and_live_spawn_and_death_are_distinct(self):
+        rate = 44100
+        spawn = hero_cue("hero-rises",rate)
+        death = hero_cue("hero-falls",rate)
+        entrance = hero_entrance_audio(rate,4)
+        np.testing.assert_array_equal(entrance,hero_entrance_audio(rate,4))
+        self.assertTrue(np.isfinite(entrance).all())
+        self.assertFalse(np.any(entrance[round(3.80*rate):]))
+        # The visible jaw close adds a sharp transient after the heavy steps.
+        def edge_rms(a, t):
+            x = np.diff(a[round(t*rate):round((t+.04)*rate)])
+            return np.sqrt(np.mean(x*x))
+        self.assertGreater(edge_rms(entrance,3.567),3*edge_rms(entrance,3.43))
+        self.assertGreater(edge_rms(death,0.),1.4*edge_rms(spawn,0.))
+        self.assertFalse(np.array_equal(spawn[:rate//3],death[:rate//3]))
 
 
 if __name__ == "__main__":
