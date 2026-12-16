@@ -64,8 +64,11 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
         teams = Counter(team for _, _, team, _ in collapse.losses).most_common(2)
         first = teams[0][0] if teams else None
         second = teams[1][0] if len(teams) > 1 else first
-        cave = schedule("cave-in", collapse.fell_at, first, second)
-        if cave is not None:
+        # Show the reaction before any of the live fall plays. Ordinary
+        # tunnel cutaways still end on the impact frame as before.
+        splice_tick = collapse.warned_at if collapse.boulder else collapse.fell_at
+        cave = schedule("cave-in", splice_tick, first, second)
+        if cave is not None and (retime is None or collapse.fell_at in retime):
             eligible.append(cave)
 
     if hero_arrival is not None:

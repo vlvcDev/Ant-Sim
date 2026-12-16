@@ -96,6 +96,15 @@ class CutsceneTests(unittest.TestCase):
         self.assertEqual(choose_cutscene([], [shot], frames, collapse=empty),
                          Cutscene("cave-in", INTRO * FPS + 133, None, None))
 
+    def test_boulder_scene_splices_at_warning_before_the_live_drop(self):
+        event = CaveIn(((5,9),),100,120,boulder=True)
+        shot = Closeup("cave-in",89,(6.,9.),150,2.7,3,beat=100,payoff=120)
+        frames = {100:105,106:114,120:134}
+        cut = choose_cutscene([], [shot], frames, collapse=event)
+        self.assertEqual(cut.frame,INTRO*FPS+104)
+        self.assertLess(cut.frame,INTRO*FPS+frames[106]-1)
+        self.assertIsNone(choose_cutscene([], [shot], {100:105}, collapse=event))
+
     def test_cave_in_cutaway_draws_a_repeatable_moving_scene(self):
         import pygame as pg
         from reel_cave_cutaway import CaveInCutaway
@@ -232,6 +241,13 @@ class CutsceneTests(unittest.TestCase):
             pg.display.set_mode((1,1))
         scene = BoulderCutaway(PALETTES["ember"], ((138,208,228),(177,145,209)))
         target = pg.Surface((270,480))
+        for tick in range(50,105):
+            ants = scene._ants(tick/FPS)
+            spotter = ants[-1]
+            self.assertEqual(spotter[1],2.75)
+            for runner in ants[:-1]:
+                # No foreground feet or shadow straddle the rushing lane.
+                self.assertGreaterEqual(spotter[0][1]-runner[0][1],22)
         def pixels(frame):
             scene.draw(target,frame)
             return pg.surfarray.array3d(target)

@@ -557,7 +557,12 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 "last-stand": ("Hold the Line", "Last Stand shockwave"),
                                 "trapped-nest": ("Trapped Nest cutaway", "impact"),
                             }[cutscene.kind]
-                            print(f"{label} at {frame/FPS:.2f}s; {beat_name} at {(frame+CUTSCENE_FRAMES)/FPS:.2f}s.")
+                            impact_frame = frame
+                            if cutscene.kind == "cave-in" and boulder_cave_in:
+                                hit_tick = cutaways.caves[0].fell_at
+                                impact_frame = INTRO*FPS + (hit_tick if retime is None else retime[hit_tick])-1
+                                label, beat_name = "Boulder cutaway", "Boulder impact"
+                            print(f"{label} at {frame/FPS:.2f}s; {beat_name} at {(impact_frame+CUTSCENE_FRAMES)/FPS:.2f}s.")
                             for beat in range(CUTSCENE_FRAMES):
                                 cutaway.draw(canvas, beat)
                                 ffmpeg.stdin.write(pg.image.tobytes(canvas, "RGB"))

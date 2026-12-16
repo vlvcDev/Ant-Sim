@@ -38,14 +38,20 @@ def glow(s, at, r, color, strength):
     s.blit(stamp, (round(at[0])-r-1, round(at[1])-r-1), special_flags=pg.BLEND_ALPHA_SDL2)
 
 
-def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1., look_up=0.):
+def walker_shadow(s, center, size, color=(11,22,24)):
+    x,y = center
+    pg.draw.ellipse(s,color,(round(x-14*size),round(y-4*size),
+                             round(28*size),round(10*size)))
+
+
+def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1., look_up=0., shadow=True):
     """Three cutout shells; front/rear and middle legs form two tripods."""
     x, y = center
     c, q = cos(bearing), sin(bearing)
     dark = mix(INK, coat, .4)
     shine = mix(coat, (251, 230, 185), .55)
-    pg.draw.ellipse(s, (11, 22, 24),
-                   (round(x-14*size), round(y-4*size), round(28*size), round(10*size)))
+    if shadow:
+        walker_shadow(s,center,size)
 
     def project(u, v, z=0):
         return round(x+(c*u-q*v)*size), round(y+(q*u+c*v)*size*.68-z*size)

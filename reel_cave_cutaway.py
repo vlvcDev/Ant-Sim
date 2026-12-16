@@ -7,7 +7,7 @@ import pygame as pg
 
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
-from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
+from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker, walker_shadow
 from reel_motion import turn_toward
 from reel_timing import FPS
 
@@ -207,11 +207,29 @@ class BoulderCutaway(CaveInCutaway):
         self.boulder = pg.Surface((124,122),pg.SRCALPHA)
         _boulder(self.boulder,self.boulder.get_rect(),palette)
         self.coats = colors or ((152,202,183),(186,152,207))
-        # Near and far lanes read as a crowd without hiding the spotter.
-        self.runners = ((.00,364,1.45),(.18,305,1.50),(.41,346,1.25),
-                        (.63,322,1.66),(.82,364,1.55),(1.07,315,1.21),
-                        (1.36,346,1.45),(1.64,301,1.41),(1.97,316,1.62),
-                        (2.15,355,1.52),(2.51,310,1.32),(2.74,350,1.43))
+        self.shadows = pg.Surface((W,H),pg.SRCALPHA)
+        # Keep the rushing lanes physically behind the spotter's foreground
+        # lane, including when their wide rear legs reach back.
+        self.runners = ((.00,286,1.45),(.18,303,1.50),(.41,281,1.25),
+                        (.63,297,1.66),(.82,287,1.55),(1.07,300,1.21),
+                        (1.36,284,1.45),(1.64,303,1.41),(1.97,281,1.62),
+                        (2.15,298,1.52),(2.51,283,1.32),(2.74,295,1.43))
+
+    def _ants(self,t):
+        cast = []
+        for i,(start,lane,size) in enumerate(self.runners):
+            progress = (t-start)/(1.44+.09*(i%3))
+            if not 0. <= progress <= 1.:
+                continue
+            x,y = -26+325*progress,lane-29*progress
+            color = self.coats[i%len(self.coats)]
+            cast.append(((x,y),size,atan2(-29/.68,325),progress*52+i*1.31,
+                         mix(color,self.floor,.21),False,1.18,0.))
+        x,y,look,run,planted = spotter_pose(t)
+        if t >= .34:
+            cast.append(((x,y),2.75,atan2(-57/.68,166)-.17*look,run*40,
+                         self.coats[0],planted,1.12,look))
+        return sorted(cast,key=lambda pose: pose[0][1])
 
     def draw(self,target,frame):
         t = max(0,min(FRAMES-1,frame))/FPS
@@ -222,8 +240,8 @@ class BoulderCutaway(CaveInCutaway):
         s.blit(self.slab,(wobble,-14))
         # Reveal the whole silhouette before the reaction; the real crush
         # happens once, back on the gameplay camera.
-        fall = clamped((t-3.40)/.59)
-        drop = round(shift*16 + 99*fall**2)
+        release = clamped((t-3.57)/.42)
+        drop = round(shift*10 + 18*release**2)
         s.blit(self.boulder,(104+wobble,105+drop))
         seam = ((96,96),(108,119),(104,137),(99,156),(109,175))
         if t > 1.37:
@@ -231,22 +249,16 @@ class BoulderCutaway(CaveInCutaway):
             pg.draw.lines(s,self.dark,False,crack,3)
             pg.draw.lines(s,self.backlight,False,[(x,y+1) for x,y in crack],1)
         self._falling(s,t,wobble,drop*.28)
-        # The other ants never stop. Different lanes and phases keep this a rush,
-        # not a procession moving in lockstep.
-        for i,(start,lane,size) in enumerate(self.runners):
-            progress = (t-start)/(1.44+.09*(i%3))
-            if not 0. <= progress <= 1.:
-                continue
-            x,y = -26+325*progress,lane-40*progress
-            color = self.coats[i%len(self.coats)]
-            walker(s,(x,y),size,atan2(-40/.68,325),progress*52+i*1.31,
-                   mix(color,self.floor,.21),gait=1.18)
-        x,y,look,run,planted = spotter_pose(t)
-        if t >= .34:
-            # Antennae and mandibles lift away from the silhouette while the
-            # body and feet hold in place; a short recoil sells the late slip.
-            walker(s,(x,y),2.75,atan2(-57/.68,166)-.17*look,run*40,
-                   self.coats[0],planted=planted,gait=1.12,look_up=look)
+        ants = self._ants(t)
+        # Shadows are translucent floor details, never painted on shells.
+        # Bodies are sorted by ground contact, not by narrative importance.
+        self.shadows.fill((0,0,0,0))
+        for center,size,*_ in ants:
+            walker_shadow(self.shadows,center,size,(11,15,18,115))
+        s.blit(self.shadows,(0,0))
+        for center,size,bearing,phase,color,planted,gait,look in ants:
+            walker(s,center,size,bearing,phase,color,planted=planted,gait=gait,
+                   look_up=look,shadow=False)
         s.fill(INK,(0,0,W,14))
         s.fill(INK,(0,H-14,W,14))
         pg.transform.scale(s,target.get_size(),target)
