@@ -136,16 +136,6 @@ def insert_soundtrack(path, cutscene):
     assert params.nchannels == 1 and params.sampwidth == 2
     rate = params.framerate
     at = cutscene.frame * rate // FPS * 2
-    mix = np.zeros(SECONDS * rate, dtype=np.float32)
-
-    def tone(start, hz, length, amp, *, sweep=0., grit=0.):
-        i = round(start * rate)
-        n = min(len(mix)-i, round(length*rate))
-        t = np.arange(n, dtype=np.float32) / rate
-        phase = (hz*t + .5*sweep*t*t) * (2*np.pi)
-        env = np.minimum(t/.025, 1) * np.exp(-4*t/length)
-        mix[i:i+n] += amp * env * (np.sin(phase) + grit*np.sin(2.9*phase))
-
     if cutscene.kind == "hero-rises":
         from reel_hero_audio import hero_entrance_audio
         mix = hero_entrance_audio(rate,SECONDS)
@@ -156,18 +146,8 @@ def insert_soundtrack(path, cutscene):
         from reel_cave_in_audio import cave_in_build_up
         mix = cave_in_build_up(rate,SECONDS)
     elif cutscene.kind == "last-stand":
-        # Two heavy slabs grind across the floor, then settle with a clack.
-        # No charge-up sound; the existing shockwave cue owns the cut.
-        for t,hz in ((.16,136),(.30,197),(.51,145),(.64,186),(.72,173),
-                     (.91,154),(1.08,161),(1.19,192),(1.42,139),(1.65,157),(1.78,139)):
-            tone(t,hz,.13,.13,sweep=-2.4*hz,grit=.52)
-        for t,hz in ((1.04,171),(1.34,152),(1.58,126),(1.85,141)):
-            tone(t,hz,.35,.12,sweep=-91,grit=.91)
-        for t,hz in ((2.08,101),(2.22,89)):
-            tone(t,hz,.24,.39,sweep=-3.1*hz,grit=.68)
-            tone(t+.008,427,.095,.16,sweep=-1500,grit=.63)
-        for t,hz in ((3.26,148),(3.42,104),(3.63,132)):
-            tone(t,hz,.14,.24,sweep=-2.8*hz,grit=.70)
+        from reel_stand_audio import stand_build_up
+        mix = stand_build_up(rate,SECONDS)
     else:
         from reel_trap_audio import trapped_nest_build_up
         mix = trapped_nest_build_up(rate,SECONDS)

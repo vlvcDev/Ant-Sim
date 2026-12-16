@@ -32,6 +32,7 @@ from reel_cave_in_audio import CAVE_IN_CUES, cave_in_cue
 from reel_flood_audio import FLOOD_CUES, flood_cue
 from reel_trap_audio import TRAP_CUES, trapped_nest_cue
 from reel_hero_audio import HERO_CUES, hero_cue
+from reel_stand_audio import STAND_CUES, last_stand_cue
 from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
 from reel_ui import ReelUI, display_font
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
@@ -53,6 +54,7 @@ PROCEDURAL_CUES = {
     **dict.fromkeys(FLOOD_CUES,flood_cue),
     **dict.fromkeys(TRAP_CUES,trapped_nest_cue),
     **dict.fromkeys(HERO_CUES,hero_cue),
+    **dict.fromkeys(STAND_CUES,last_stand_cue),
 }
 
 

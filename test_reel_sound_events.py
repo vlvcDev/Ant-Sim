@@ -9,6 +9,7 @@ import numpy as np
 from reel_cave_in_audio import cave_in_build_up, cave_in_cue
 from reel_flood_audio import flood_build_up, flood_cue
 from reel_hero_audio import hero_cue, hero_entrance_audio
+from reel_stand_audio import last_stand_cue, stand_build_up
 from reel_sound_events import CUE_VOICES, battle_sound_cues, ore_sound_cues
 from reel_timing import FPS, INTRO
 from reel_war import OVERTIME_TICK, Rally
@@ -51,9 +52,9 @@ class EventSoundTests(unittest.TestCase):
                          ((2, "race-lead"), (5, "race-raid"), (9, "race-capture")))
 
     def test_distinct_audible_cues_start_on_the_requested_frame(self):
-        kinds = ("hero-rises", "hero-falls", "last-stand", "truce-start",
+        kinds = ("hero-rises", "hero-falls", "truce-start",
                  "truce-end", "camp-taking", "fort-taking", "colony-out", "ceiling-crack", "collapse",
-                 "flood-warning", "flash-flood", "trapped-nest")
+                 "flood-warning", "flash-flood", "trapped-nest", "last-stand")
         with TemporaryDirectory() as d:
             path = Path(d) / "score.wav"
 
@@ -133,6 +134,22 @@ class EventSoundTests(unittest.TestCase):
         self.assertGreater(edge_rms(entrance,3.567),3*edge_rms(entrance,3.43))
         self.assertGreater(edge_rms(death,0.),1.4*edge_rms(spawn,0.))
         self.assertFalse(np.array_equal(spawn[:rate//3],death[:rate//3]))
+
+    def test_stand_clacks_align_with_slabs_but_only_live_cue_has_shockwave(self):
+        rate = 44100
+        build = stand_build_up(rate,4)
+        shock = last_stand_cue("last-stand",rate)
+        np.testing.assert_array_equal(build,stand_build_up(rate,4))
+        self.assertTrue(np.isfinite(shock).all())
+        rms = lambda a: np.sqrt(np.mean(a*a))
+        def window(a,start,end):
+            return a[round(start*rate):round(end*rate)]
+        self.assertGreater(rms(window(build,1.2,1.7)),rms(window(build,0.,.6)))
+        for contact in (2.08,2.22):
+            self.assertGreater(rms(window(build,contact,contact+.07)),.05)
+        self.assertFalse(np.any(build[round(3.75*rate):]))
+        self.assertGreater(rms(shock[:rate//7]),9*rms(window(shock,.6,.9)))
+        self.assertLess(rms(shock[-441:]),.001)
 
 
 if __name__ == "__main__":

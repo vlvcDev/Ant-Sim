@@ -128,3 +128,7 @@ The Hero cutaway builds from retreating feet to the Hero's planted steps
 and a sharp mandible snap. The live spawn has a heavy double step in
 place of the chime. Death uses a shell buckle, body drop, and two quiet
 plate rattles. Regular strikes still have no dedicated sound.
+
+Last Stand uses uneven stone drags and two heavy clacks synchronized to the
+slabs settling. The cutaway leaves a short quiet brace before the live
+shockwave, which is a single pressure hit with a fast-decaying air tail.
