@@ -10,6 +10,7 @@ from reel_cave_in_audio import cave_in_build_up, cave_in_cue
 from reel_flood_audio import flood_build_up, flood_cue
 from reel_hero_audio import hero_cue, hero_entrance_audio
 from reel_stand_audio import last_stand_cue, stand_build_up
+from reel_fort_audio import fort_cue
 from reel_sound_events import CUE_VOICES, battle_sound_cues, ore_sound_cues
 from reel_timing import FPS, INTRO
 from reel_war import OVERTIME_TICK, Rally
@@ -150,6 +151,20 @@ class EventSoundTests(unittest.TestCase):
         self.assertFalse(np.any(build[round(3.75*rate):]))
         self.assertGreater(rms(shock[:rate//7]),9*rms(window(shock,.6,.9)))
         self.assertLess(rms(shock[-441:]),.001)
+
+    def test_small_capture_big_capture_and_elimination_read_differently(self):
+        rate = 44100
+        camp,fort,out = (fort_cue(kind,rate) for kind in
+                        ("camp-taking","fort-taking","colony-out"))
+        np.testing.assert_array_equal(camp,fort_cue("camp-taking",rate))
+        rms = lambda a: np.sqrt(np.mean(a*a))
+        self.assertLess(len(camp),len(fort))
+        self.assertLess(len(fort),len(out))
+        self.assertGreater(rms(fort[:rate//8]),1.7*rms(camp[:rate//8]))
+        self.assertGreater(rms(out[round(.22*rate):round(.34*rate)]),.05)
+        for x in (camp,fort,out):
+            self.assertTrue(np.isfinite(x).all())
+            self.assertLess(rms(x[-441:]),.002)
 
 
 if __name__ == "__main__":

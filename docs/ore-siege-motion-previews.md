@@ -132,3 +132,7 @@ plate rattles. Regular strikes still have no dedicated sound.
 Last Stand uses uneven stone drags and two heavy clacks synchronized to the
 slabs settling. The cutaway leaves a short quiet brace before the live
 shockwave, which is a single pressure hit with a fast-decaying air tail.
+
+A neutral camp handoff uses a small dry click, a fort capture uses a
+heavier latch and brief hollow ring, and the loss of a colony uses a
+descending thud rather than stacking the other capture sounds.
