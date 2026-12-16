@@ -136,3 +136,9 @@ shockwave, which is a single pressure hit with a fast-decaying air tail.
 A neutral camp handoff uses a small dry click, a fort capture uses a
 heavier latch and brief hollow ring, and the loss of a colony uses a
 descending thud rather than stacking the other capture sounds.
+
+Ore Siege has an original procedural score. Pick a Color plays a soft
+four-note minor motif, the match uses low plucks and sparse percussion,
+and victory returns the motif in major. The final chord lands when the
+flagpole settles. Existing event cues, cutaway audio, and their timing stay
+unchanged; the other modes retain the arcade score.

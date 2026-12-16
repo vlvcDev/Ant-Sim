@@ -34,6 +34,7 @@ from reel_trap_audio import TRAP_CUES, trapped_nest_cue
 from reel_hero_audio import HERO_CUES, hero_cue
 from reel_stand_audio import STAND_CUES, last_stand_cue
 from reel_fort_audio import FORT_CUES, fort_cue
+from reel_ore_siege_score import ore_siege_score
 from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
 from reel_ui import ReelUI, display_font
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
@@ -61,8 +62,8 @@ PROCEDURAL_CUES = {
 
 
 def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(),
-               event_ticks=(), match_frames=None):
-    """A simple original arcade pulse; no samples or licensed tracks."""
+               event_ticks=(), match_frames=None, ore_siege=False):
+    """Mix original music and event cues on separate buses."""
     if match_frames is None:
         match_frames = (duration - INTRO - REVEAL) * FPS
     finish = INTRO + match_frames/FPS
@@ -78,23 +79,26 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         amp = np.minimum(t / .009, 1) * np.exp(-4.5 * t / seconds)
         bus[start:start + count] += volume * amp * (np.sin(phase) + harmonic * np.sin(2 * phase))
 
-    for at, freq in [(0.12, 440), (1.04, 523.25), (2.04, 659.25)]:
-        note(at, freq, .19, .13, .25)
-    note(3, 880, .26, .19, .15)
-    bass = [55, 55, 65.41, 55, 73.42, 65.41, 49, 49]
-    arpeggio = [220, 329.63, 261.63, 392, 246.94, 293.66, 261.63, 329.63]
-    for step in range((match_frames*4+FPS-1)//FPS):
-        at = INTRO + step * .25
-        note(at, bass[step // 4 % len(bass)], .21, .092 if step % 2 == 0 else .056, .32)
-        if step % 8 in (1, 3, 6):
-            note(at + .018, arpeggio[(step // 2) % len(arpeggio)], .16, .034, .38)
-        if step % 4 == 0 or (at >= finish - 5 and step % 2 == 0):
-            note(at, 122, .10, .107, slide=-650)
-        if step % 4 == 2:
-            note(at, 3200, .028, .025, .1, slide=-6500)
-    for i, p in enumerate([440, 554.37, 659.25, 880]):
-        note(finish + i * .12, p, .7, .115, .22)
-        note(finish + .7 + i * .12, p, .47, .034, .13)
+    if ore_siege:
+        ore_siege_score(mix,RATE,INTRO,finish)
+    else:
+        for at, freq in [(0.12, 440), (1.04, 523.25), (2.04, 659.25)]:
+            note(at, freq, .19, .13, .25)
+        note(3, 880, .26, .19, .15)
+        bass = [55, 55, 65.41, 55, 73.42, 65.41, 49, 49]
+        arpeggio = [220, 329.63, 261.63, 392, 246.94, 293.66, 261.63, 329.63]
+        for step in range((match_frames*4+FPS-1)//FPS):
+            at = INTRO + step * .25
+            note(at, bass[step // 4 % len(bass)], .21, .092 if step % 2 == 0 else .056, .32)
+            if step % 8 in (1, 3, 6):
+                note(at + .018, arpeggio[(step // 2) % len(arpeggio)], .16, .034, .38)
+            if step % 4 == 0 or (at >= finish - 5 and step % 2 == 0):
+                note(at, 122, .10, .107, slide=-650)
+            if step % 4 == 2:
+                note(at, 3200, .028, .025, .1, slide=-6500)
+        for i, p in enumerate([440, 554.37, 659.25, 880]):
+            note(finish + i * .12, p, .7, .115, .22)
+            note(finish + .7 + i * .12, p, .47, .034, .13)
     # Tick 1 is the first frame after the opener. Keep music and impacts
     # separate so simultaneous events remain audible without hard clipping.
     cues = {(cue.tick, cue.kind) for cue in siege_cues} | set(tunnel_ticks) | set(event_ticks)
@@ -529,7 +533,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             if not silent:
                 audio = Path(scratch, "score.wav")
                 soundtrack(audio, duration, siege_cues=siege_cues, tunnel_ticks=tunnel_ticks,
-                           event_ticks=event_ticks, match_frames=match_frames)
+                           event_ticks=event_ticks, match_frames=match_frames, ore_siege=hybrid)
                 if cutscene is not None:
                     insert_soundtrack(audio, cutscene)
                 cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "128k"]
