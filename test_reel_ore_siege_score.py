@@ -5,14 +5,14 @@ import wave
 
 import numpy as np
 
-from reel_ore_siege_score import FLAG_CHORD_AT, OPENING, VICTORY, ore_siege_score
+from reel_ore_siege_score import BATTLE_MOTIF, FLAG_CHORD_AT, ore_siege_score
 from reel_timing import FPS, INTRO, REVEAL
 from render_reel import RATE, soundtrack
 
 
 class OreSiegeScoreTests(unittest.TestCase):
-    def test_reprise_changes_key_but_preserves_the_motif(self):
-        self.assertEqual(tuple(b-a for a,b in zip(OPENING,VICTORY)),(0,1,0,0))
+    def test_opening_grabs_early_and_victory_peaks_at_the_flag(self):
+        self.assertEqual(BATTLE_MOTIF,(62,65,64,69))
         self.assertEqual(round(FLAG_CHORD_AT*FPS),62)
         rate = 16000
         finish = 22.0
@@ -20,14 +20,15 @@ class OreSiegeScoreTests(unittest.TestCase):
         for score in (a,b):
             ore_siege_score(score,rate,INTRO,finish)
         np.testing.assert_array_equal(a,b)
-        self.assertFalse(np.any(a[:round(.15*rate)]))
+        self.assertFalse(np.any(a[:round(.025*rate)]))
+        self.assertTrue(np.any(a[round(.027*rate):round(.055*rate)]))
         self.assertTrue(np.isfinite(a).all())
-        self.assertLess(np.max(np.abs(a)),.65)
+        self.assertLess(np.max(np.abs(a)),.75)
         def rms(start,end):
             x = a[round(start*rate):round(end*rate)]
             return np.sqrt(np.mean(x*x))
-        self.assertGreater(rms(.2,2.8),rms(3.,21.))
-        self.assertGreater(rms(finish+2.08,finish+2.35),rms(finish+1.83,finish+2.04))
+        self.assertGreater(rms(.03,.65),2*rms(3.,21.))
+        self.assertGreater(rms(finish+2.08,finish+2.35),1.5*rms(finish+1.83,finish+2.04))
         self.assertLess(rms(finish+3.90,finish+4.),.002)
 
     def test_capture_cue_waveform_is_preserved_over_the_new_music(self):

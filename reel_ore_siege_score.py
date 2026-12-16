@@ -1,12 +1,11 @@
-"""Original Ore Siege music: a small motif, a sparse march, and a reprise."""
+"""Original Ore Siege music: a quick hook, a sparse march, and a fanfare."""
 
 from math import ceil
 
 import numpy as np
 
-# D–F–E–A in the opening; F sharp lifts the same shape in the victory.
-OPENING = (62,65,64,69)
-VICTORY = (62,66,64,69)
+# Keep the approved battle phrase independent of the opening and finale.
+BATTLE_MOTIF = (62,65,64,69)
 MARCH_BEAT = .60
 FLAG_CHORD_AT = 2.07  # first 30 fps frame after the pole reaches full height
 
@@ -48,6 +47,16 @@ class _Score:
         env = np.clip(t/.28,0.,1.)*np.clip((seconds-t)/.38,0.,1.)
         target += gain*signal*env*tail
 
+    def brass(self, at, midi, seconds, gain, *, until=None, attack=.035):
+        target,t,tail = self._span(at,seconds,until)
+        phase = 2*np.pi*_hz(midi)*t
+        bloom = np.clip(t/.18,0.,1.)
+        voice = (.70*np.sin(phase) + (.21+.13*bloom)*np.sin(2*phase)
+                 + .17*np.sin(3*phase) + .10*np.sin(4*phase)
+                 + .17*np.sin(phase*1.004))
+        shape = np.clip(t/attack,0.,1.)*np.clip((seconds-t)/.22,0.,1.)
+        target += gain*voice*shape*tail
+
     def drum(self, at, gain, *, until=None, high=False):
         seconds = .095 if high else .23
         target,t,tail = self._span(at,seconds,until)
@@ -60,11 +69,22 @@ class _Score:
 def ore_siege_score(bus, rate, intro, finish):
     """Write the score only. Cue mixing and cutaway splices remain separate."""
     s = _Score(bus,rate)
-    for at,pitch,gain in zip((.20,.61,1.16,1.86),OPENING,(.16,.125,.113,.143)):
-        s.pluck(at,pitch,.91,gain,until=intro)
-        s.pluck(at+.105,pitch,.62,.032,until=intro,soft=True)
-    s.bow(.16,50,2.65,.034,until=intro)
-    s.bow(.49,57,2.39,.019,until=intro)
+    # Two short, syncopated calls. The first note and downbeat arrive
+    # together, rather than opening on several tenths of silence.
+    for at,pitch,length,gain in ((.025,74,.27,.19),(.20,77,.22,.14),
+                                  (.36,81,.33,.17),(.60,79,.38,.13),
+                                  (1.17,69,.31,.15),(1.35,72,.23,.14),
+                                  (1.53,74,.50,.19),(1.91,77,.41,.13),
+                                  (2.33,76,.36,.10)):
+        s.pluck(at,pitch,length,gain,until=intro)
+    for at,notes in ((.026,(50,57,65)),(.59,(46,58,65)),
+                     (1.17,(48,55,64)),(1.53,(50,57,65)),(2.34,(45,57,64))):
+        for pitch in notes:
+            s.pluck(at,pitch,.39,.065 if pitch>=55 else .13,until=intro,soft=True)
+    for at,gain,high in ((.025,.17,False),(.36,.09,True),(.60,.12,False),
+                         (1.17,.14,False),(1.53,.11,True),(2.06,.066,True),
+                         (2.37,.076,False),(2.65,.043,True)):
+        s.drum(at,gain,until=intro,high=high)
     # Four minor-key harmonies, with some bars left deliberately unfilled.
     # The melody shows up briefly every eight bars rather than looping on top.
     chords = ((38,50,57,65),(34,50,53,62),(43,50,58,65),(33,45,52,62))
@@ -83,18 +103,29 @@ def ore_siege_score(bus, rate, intro, finish):
             s.drum(at+MARCH_BEAT*3.1,.035,until=finish,high=True)
             s.pluck(at+MARCH_BEAT*1.55,color,.40,.045,until=finish,soft=True)
         if i%8==4:
-            for beat,pitch in zip((.53,1.09,1.81,2.7),OPENING):
+            for beat,pitch in zip((.53,1.09,1.81,2.7),BATTLE_MOTIF):
                 s.pluck(at+MARCH_BEAT*beat,pitch,.46,.047,until=finish,soft=True)
 
-    # Quiet entry, bright reprise as the pennant rises, full harmony as it locks.
-    for at,pitch,gain in zip((.18,.60,1.10,1.63),VICTORY,(.14,.14,.12,.17)):
-        s.pluck(finish+at,pitch,1.23,gain)
-    s.bow(finish+.21,50,2.86,.067)
-    s.bow(finish+.62,57,2.70,.047)
-    s.bow(finish+1.03,61,1.0,.024)
-    at = finish+FLAG_CHORD_AT
-    s.drum(at,.155)
-    for pitch,gain in ((50,.081),(57,.044),(62,.064),(66,.070),(69,.077)):
-        s.pluck(at,pitch,1.68,gain)
-    s.bow(at,66,1.65,.057)
-    s.bow(at,69,1.65,.036)
+    # Separate victory fanfare. A climbing answer and drum pickup make
+    # room for the held major chord on the flagpole's visible settle.
+    at = finish
+    for offset,notes in ((.04,(50,57,62)),(.54,(55,62,67)),(1.17,(57,64,73))):
+        for pitch in notes:
+            s.bow(at+offset,pitch,.98,.074 if pitch<60 else .058)
+    for offset,pitch,length,gain in ((.09,62,.34,.145),(.29,69,.35,.145),
+                                      (.54,71,.40,.181),(.84,74,.38,.164),
+                                      (1.20,76,.34,.154),(1.49,73,.33,.154),
+                                      (1.77,69,.25,.122)):
+        s.brass(at+offset,pitch,length,gain,until=at+FLAG_CHORD_AT)
+    for offset,gain,high in ((.04,.17,False),(.55,.12,False),(1.18,.11,False),
+                             (1.55,.052,True),(1.71,.074,True),(1.87,.10,True)):
+        s.drum(at+offset,gain,high=high)
+    at += FLAG_CHORD_AT
+    s.drum(at,.22)
+    for pitch,gain in ((38,.090),(50,.105),(57,.075),(62,.084),(66,.095),(74,.12),(78,.10)):
+        s.pluck(at,pitch,1.66,gain)
+    for pitch,gain in ((50,.086),(57,.075),(62,.093),(66,.102),(69,.085),(74,.144)):
+        s.brass(at,pitch,1.72,gain,attack=.068)
+    s.pluck(at+.52,81,.92,.095,soft=True)
+    # Leave headroom for the last battle cue to ring into the reveal.
+    bus[round(finish*rate):] *= .76
