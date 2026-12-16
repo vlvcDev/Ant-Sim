@@ -107,3 +107,9 @@ actually happened, earned a camera close-up, and have a usable playback frame.
 Multiple events of one type do not add tickets. A requested event-specific
 cutaway takes precedence if eligible; disabling cutaways leaves the events
 and their zooms intact.
+
+
+The cave-in has separate procedural stone sounds for the warning and the
+actual collapse. The cutaway adds a rising grind and increasingly close
+fractures, then goes quiet before the impact. The live collapse supplies
+the crack, body, and falling rubble whether or not a cutaway is selected.

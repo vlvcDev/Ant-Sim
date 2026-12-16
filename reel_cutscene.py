@@ -170,19 +170,8 @@ def insert_soundtrack(path, cutscene):
                                  (2.30, 325, .13), (2.83, 266, .16), (3.13, 214, .15)):
             tone(beat, hz, .24, volume, sweep=-2.7*hz, grit=.51)
     elif cutscene.kind == "cave-in":
-        # High stone ticks give way to a low strain; the actual boom still
-        # belongs to the unmodified in-match collapse cue.
-        def bed(start, stop, hz, amp):
-            a, b = round(start*rate), round(stop*rate)
-            t = np.arange(b-a, dtype=np.float32)/rate
-            envelope = np.minimum(t/.24, 1) * np.minimum((stop-start-t)/.14, 1)
-            mix[a:b] += amp * envelope * (np.sin(2*np.pi*(hz*t+1.1*t*t))
-                                         + .22*np.sin(t*373+.4*np.sin(t*13)))
-        bed(.62, 3.85, 36, .15)
-        for t, hz, amp in ((.97, 390, .11), (1.49, 325, .15), (2.12, 485, .18),
-                           (2.35, 290, .15), (2.73, 235, .22), (3.14, 187, .25),
-                           (3.48, 100, .21), (3.65, 136, .21)):
-            tone(t, hz, .17, amp, sweep=-3*hz, grit=.78)
+        from reel_cave_in_audio import cave_in_build_up
+        mix = cave_in_build_up(rate,SECONDS)
     elif cutscene.kind == "last-stand":
         # Two heavy slabs grind across the floor, then settle with a clack.
         # No charge-up sound; the existing shockwave cue owns the cut.

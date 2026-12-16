@@ -6,6 +6,7 @@ import wave
 
 import numpy as np
 
+from reel_cave_in_audio import CAVE_IN_CUES, cave_in_build_up, cave_in_cue
 from reel_sound_events import CUE_VOICES, battle_sound_cues, ore_sound_cues
 from reel_timing import FPS, INTRO
 from reel_war import OVERTIME_TICK, Rally
@@ -69,8 +70,22 @@ class EventSoundTests(unittest.TestCase):
                 self.assertGreater(np.linalg.norm(delta)/np.sqrt(len(delta)), 350, kind)
                 signatures.add(delta.tobytes())
             self.assertEqual(len(signatures), len(kinds))
-            _, crowded = samples(tuple((30, kind) for kind in CUE_VOICES))
+            _, crowded = samples(tuple((30, kind) for kind in CUE_VOICES.keys() | CAVE_IN_CUES))
             self.assertLess(np.count_nonzero(np.abs(crowded.astype(np.int32)) >= 32766), rate//100)
+
+    def test_cave_in_has_a_heavier_attack_and_a_lingering_debris_tail(self):
+        rate = 44100
+        warning = cave_in_cue("ceiling-crack", rate)
+        collapse = cave_in_cue("collapse", rate)
+        np.testing.assert_array_equal(collapse,cave_in_cue("collapse", rate))
+        self.assertTrue(np.isfinite(collapse).all())
+        sample = slice(0,round(.15*rate))
+        rms = lambda a: np.sqrt(np.mean(a*a))
+        self.assertGreater(rms(collapse[sample]),2*rms(warning[sample]))
+        self.assertGreater(rms(collapse[rate:round(1.3*rate)]),.002)
+        self.assertLess(rms(collapse[-441:]),.001)
+        self.assertEqual(len(cave_in_build_up(rate,4)),4*rate)
+        self.assertFalse(np.any(cave_in_build_up(rate,4)[-round(.19*rate):]))
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ from reel_flash_flood import OPENING_TRAFFIC_SECONDS, flood_roll
 from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, STAND_GUARDS, OreSiege, starting_worker_count
 from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
+from reel_cave_in_audio import CAVE_IN_CUES, cave_in_cue
 from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
 from reel_ui import ReelUI, display_font
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
@@ -87,13 +88,23 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
     if cues:
         effects = np.zeros_like(mix)
         duck = np.ones_like(mix)
+        cave_samples = {}
         for tick, kind in sorted(cues):
-            voices = CUE_VOICES.get(kind)
-            if not voices or not 1 <= tick <= match_frames:
+            if not 1 <= tick <= match_frames:
                 continue
             at = INTRO + (tick-1)/FPS
-            for delay, pitch, seconds, volume, harmonic, slide in voices:
-                note(at+delay, pitch, seconds, volume, harmonic, slide, bus=effects)
+            if kind in CAVE_IN_CUES:
+                if kind not in cave_samples:
+                    cave_samples[kind] = cave_in_cue(kind,RATE)
+                start = round(at*RATE)
+                sample = cave_samples[kind][:len(effects)-start]
+                effects[start:start+len(sample)] += sample
+            else:
+                voices = CUE_VOICES.get(kind)
+                if not voices:
+                    continue
+                for delay, pitch, seconds, volume, harmonic, slide in voices:
+                    note(at+delay, pitch, seconds, volume, harmonic, slide, bus=effects)
             if kind in FEATURED_CUES:
                 start = round(at*RATE)
                 size = min(round(.48*RATE), len(mix)-start)
