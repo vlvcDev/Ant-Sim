@@ -113,3 +113,8 @@ The cave-in has separate procedural stone sounds for the warning and the
 actual collapse. The cutaway adds a rising grind and increasingly close
 fractures, then goes quiet before the impact. The live collapse supplies
 the crack, body, and falling rubble whether or not a cutaway is selected.
+
+The flood warning is a muffled, rising gurgle. Its optional cutaway builds
+from trickling water into a rush with a brief dip before the wave arrives.
+The live surge layers the wave front, churning water and trailing spray
+regardless of whether the cutaway was selected.

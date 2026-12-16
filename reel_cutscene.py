@@ -158,17 +158,8 @@ def insert_soundtrack(path, cutscene):
         tone(3.57, 930, .092, .14, sweep=-4800, grit=.73)
         tone(3.58, 238, .10, .085, sweep=-1030, grit=.31)
     elif cutscene.kind == "flash-flood":
-        # Seeded filtered noise, not a pitched alarm or a borrowed sample.
-        # The rising wash yields to the original in-match splash.
-        rng = np.random.default_rng(884)
-        t = np.arange(len(mix), dtype=np.float32)/rate
-        source = rng.normal(0, 1, len(mix)).astype(np.float32)
-        wash = np.convolve(source, np.ones(25, dtype=np.float32)/25, mode="same")
-        swell = np.clip((t-.15)/3.52, 0, 1)**2.1 * np.clip((3.86-t)/.14, 0, 1)
-        mix += .7*wash*swell + .12*np.sin(2*np.pi*(37*t+3.6*t*t))*swell
-        for beat, hz, volume in ((.42, 690, .075), (1.05, 570, .09), (1.66, 490, .10),
-                                 (2.30, 325, .13), (2.83, 266, .16), (3.13, 214, .15)):
-            tone(beat, hz, .24, volume, sweep=-2.7*hz, grit=.51)
+        from reel_flood_audio import flood_build_up
+        mix = flood_build_up(rate,SECONDS)
     elif cutscene.kind == "cave-in":
         from reel_cave_in_audio import cave_in_build_up
         mix = cave_in_build_up(rate,SECONDS)

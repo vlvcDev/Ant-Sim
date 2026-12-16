@@ -7,6 +7,7 @@ import wave
 import numpy as np
 
 from reel_cave_in_audio import CAVE_IN_CUES, cave_in_build_up, cave_in_cue
+from reel_flood_audio import FLOOD_CUES, flood_build_up, flood_cue
 from reel_sound_events import CUE_VOICES, battle_sound_cues, ore_sound_cues
 from reel_timing import FPS, INTRO
 from reel_war import OVERTIME_TICK, Rally
@@ -49,7 +50,8 @@ class EventSoundTests(unittest.TestCase):
 
     def test_distinct_audible_cues_start_on_the_requested_frame(self):
         kinds = ("hero-rises", "hero-falls", "last-stand", "truce-start",
-                 "truce-end", "camp-taking", "fort-taking", "colony-out", "ceiling-crack", "collapse")
+                 "truce-end", "camp-taking", "fort-taking", "colony-out", "ceiling-crack", "collapse",
+                 "flood-warning", "flash-flood")
         with TemporaryDirectory() as d:
             path = Path(d) / "score.wav"
 
@@ -70,7 +72,7 @@ class EventSoundTests(unittest.TestCase):
                 self.assertGreater(np.linalg.norm(delta)/np.sqrt(len(delta)), 350, kind)
                 signatures.add(delta.tobytes())
             self.assertEqual(len(signatures), len(kinds))
-            _, crowded = samples(tuple((30, kind) for kind in CUE_VOICES.keys() | CAVE_IN_CUES))
+            _, crowded = samples(tuple((30, kind) for kind in CUE_VOICES.keys() | CAVE_IN_CUES | FLOOD_CUES))
             self.assertLess(np.count_nonzero(np.abs(crowded.astype(np.int32)) >= 32766), rate//100)
 
     def test_cave_in_has_a_heavier_attack_and_a_lingering_debris_tail(self):
@@ -86,6 +88,20 @@ class EventSoundTests(unittest.TestCase):
         self.assertLess(rms(collapse[-441:]),.001)
         self.assertEqual(len(cave_in_build_up(rate,4)),4*rate)
         self.assertFalse(np.any(cave_in_build_up(rate,4)[-round(.19*rate):]))
+
+    def test_flood_surge_is_sustained_and_cutaway_leaves_room_for_impact(self):
+        rate = 44100
+        warning = flood_cue("flood-warning",rate)
+        surge = flood_cue("flash-flood",rate)
+        intro = flood_build_up(rate,4)
+        np.testing.assert_array_equal(surge,flood_cue("flash-flood",rate))
+        self.assertTrue(np.isfinite(surge).all())
+        rms = lambda a: np.sqrt(np.mean(a*a))
+        self.assertGreater(rms(surge[:rate//5]),2*rms(warning[:rate//5]))
+        self.assertGreater(rms(surge[rate:rate+rate//2]),.015)
+        self.assertLess(rms(surge[-441:]),.001)
+        self.assertGreater(rms(intro[2*rate:3*rate]),3*rms(intro[:rate]))
+        self.assertFalse(np.any(intro[-round(.065*rate):]))
 
 
 if __name__ == "__main__":

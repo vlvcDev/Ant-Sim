@@ -29,6 +29,7 @@ from reel_hybrid import MAX_STARTING_WORKERS, MIN_ROLLED_WORKERS, STAND_GUARDS, 
 from reel_palette import PALETTES, apply_colony_palette, select_palette
 from reel_race import Race
 from reel_cave_in_audio import CAVE_IN_CUES, cave_in_cue
+from reel_flood_audio import FLOOD_CUES, flood_cue
 from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
 from reel_ui import ReelUI, display_font
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
@@ -88,16 +89,17 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
     if cues:
         effects = np.zeros_like(mix)
         duck = np.ones_like(mix)
-        cave_samples = {}
+        rendered_cues = {}
         for tick, kind in sorted(cues):
             if not 1 <= tick <= match_frames:
                 continue
             at = INTRO + (tick-1)/FPS
-            if kind in CAVE_IN_CUES:
-                if kind not in cave_samples:
-                    cave_samples[kind] = cave_in_cue(kind,RATE)
+            if kind in CAVE_IN_CUES or kind in FLOOD_CUES:
+                if kind not in rendered_cues:
+                    synthesize = cave_in_cue if kind in CAVE_IN_CUES else flood_cue
+                    rendered_cues[kind] = synthesize(kind,RATE)
                 start = round(at*RATE)
-                sample = cave_samples[kind][:len(effects)-start]
+                sample = rendered_cues[kind][:len(effects)-start]
                 effects[start:start+len(sample)] += sample
             else:
                 voices = CUE_VOICES.get(kind)
