@@ -242,10 +242,12 @@ class ReelUI:
         collapse = getattr(war, "cave_in", None)
         if collapse:
             if collapse.fell_at is None:
-                title, color = "TUNNEL CRACKING", (255, 201, 117)
+                title, color = ("BOULDER FALLING" if getattr(collapse,"boulder",False)
+                                else "TUNNEL CRACKING"), (255, 201, 117)
             elif war.tick-collapse.fell_at < 5*FPS//2:
                 lost = len(collapse.losses)
-                title = f"CAVE-IN · {lost} CRUSHED" if lost else "CAVE-IN · ROUTE BLOCKED"
+                name = "BOULDER" if getattr(collapse,"boulder",False) else "CAVE-IN"
+                title = f"{name} · {lost} CRUSHED" if lost else f"{name} · ROUTE BLOCKED"
                 color = (255, 201, 117)
         invader = getattr(war, "invader", None)
         if invader is not None and invader.start <= war.tick < invader.end:

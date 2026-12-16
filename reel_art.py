@@ -333,11 +333,83 @@ def rock_chunk(surface, x, y, r, light, dark):
     pg.draw.lines(surface, light, False, corners[:4], max(1, r//4))
 
 
+def _boulder(surface, box, palette, lift=0, squash=0):
+    """Draw one faceted stone, its resting silhouette inside the collision tiles."""
+    def xy(x,y):
+        return (round(box.left + x*box.w),
+                round(box.top + (y+(1.-y)*squash)*box.h - lift))
+
+    def facet(color, points):
+        pg.draw.polygon(surface,color,[xy(x,y) for x,y in points])
+
+    silhouette = ((.03,.23),(.21,.035),(.62,.045),(.78,.11),(.97,.29),
+                  (.98,.74),(.76,.98),(.26,.98),(.045,.77))
+    outline = mix(palette.shadow,INK,.56)
+    stone = mix(palette.rock,palette.edge,.28)
+    facet(outline,silhouette)
+    facet(stone,((.075,.25),(.23,.088),(.64,.094),(.80,.155),(.92,.31),
+                 (.935,.69),(.735,.93),(.28,.92),(.095,.73)))
+    facet(mix(stone,palette.edge,.74),((.075,.25),(.23,.088),(.64,.094),
+                  (.80,.155),(.53,.25),(.29,.23),(.16,.40)))
+    facet(mix(stone,palette.shadow,.60),((.80,.155),(.92,.31),(.935,.69),(.735,.93),
+                  (.28,.92),(.095,.73),(.34,.78),(.63,.59),(.69,.37)))
+    facet(mix(stone,palette.edge,.26),((.16,.40),(.29,.23),(.53,.25),(.69,.37),
+                  (.63,.59),(.34,.78),(.24,.61)))
+    pg.draw.lines(surface,mix(stone,palette.shadow,.45),False,
+                  [xy(a,b) for a,b in ((.53,.26),(.44,.39),(.49,.48),(.35,.58))],2)
+    pg.draw.line(surface,mix(stone,palette.edge,.51),xy(.12,.44),xy(.23,.63),2)
+
+
+def _boulder_warning(surface, box, palette, age):
+    amber = (255,199,101)
+    progress = max(0.,min(1.,age/CAVE_WARNING))
+    shadow = pg.Surface(box.size,pg.SRCALPHA)
+    pg.draw.ellipse(shadow,(*INK,round(35+160*progress**2)),shadow.get_rect().inflate(-4,-7))
+    surface.blit(shadow,box)
+    pg.draw.rect(surface,INK,box.inflate(10,10),3)
+    pg.draw.rect(surface,amber,box.inflate(6,6),2)
+    if age >= 6:
+        falling = min(1.,(age-6)/(CAVE_WARNING-6))
+        _boulder(surface,box,palette,round(box.h*1.65*(1.-falling**2)))
+
+
+def _boulder_dust(surface, box, palette, age, visible):
+    if not 0 <= age < 37:
+        return
+    cx,cy = box.center
+    travel = 1.-max(0.,1.-age/32.)**2
+    for j in range(43):
+        # A golden-angle scatter avoids rows and repeating dust streaks.
+        angle = j*2.39996323
+        radius = .26 + ((j*19)%43)/43 * (.15+.86*travel)
+        x = round(cx+cos(angle)*box.w*radius)
+        y = round(cy+sin(angle)*box.h*radius*.86)
+        if visible is not None and not visible(x//CELL,y//CELL):
+            continue
+        fade = (1.-age/37.) * (.55+(j%7)/15)
+        color = mix(palette.rock,(247,216,177),fade)
+        size = max(1,round((2+j%4)*(1.-age/43.)))
+        pg.draw.rect(surface,color,(x,y,size,size if j%5 else size+1))
+
+
 def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_visible=None, settling_rubble=False):
     box = cave_in_bounds(event)
     cx, cy = box.center
     amber = (255, 199, 101)
     chalk = (255, 231, 186)
+    boulder = getattr(event,"boulder",False)
+    if boulder:
+        if dust_visible is not None and not dust_visible(cx//CELL,cy//CELL):
+            return
+        if event.fell_at is None:
+            _boulder_warning(surface,box,palette,tick-event.warned_at)
+            return
+        impact_age = max(0,tick-event.fell_at)
+        hop = max(0., 4.-abs(impact_age-3.)*2)
+        if impact_age < 7:
+            _boulder(surface,box,palette,round(hop),max(0.,.09*(1.-impact_age/3.)))
+        _boulder_dust(surface,box,palette,impact_age,dust_visible)
+        return
     if event.fell_at is None:
         age = tick-event.warned_at
         progress = min(1, age/CAVE_WARNING)
@@ -631,13 +703,13 @@ class Art:
         subject = ore_follow.subject_at(race.tick) if ore_follow is not None else None
         if collapse and collapse.fell_at is not None and not self.cave_in_painted:
             self._repaint_terrain(race, collapse.cells)
-            for i, (x, y) in enumerate(collapse.cells):
+            for i, (x, y) in enumerate(() if collapse.boulder else collapse.cells):
                 px, py = x*CELL+CELL//2, y*CELL+CELL//2
                 rock_chunk(self.terrain, px, py, 4, mix(self.palette.edge, (225, 184, 133), .4),
                            self.palette.shadow)
                 if i % 2 == 0:
                     pg.draw.rect(self.terrain, self.palette.edge, (px+2, py+3, 2, 1))
-            if self.settling_rubble:
+            if self.settling_rubble and not collapse.boulder:
                 self.rubble = make_rubble(race.cave, collapse.cells, self.seed, CELL)
             self.cave_in_painted = True
         fog = self.discovery_fog if show_deliveries else None
@@ -648,6 +720,8 @@ class Art:
                                lambda x, y: supplied_mask(x, y) and fog.tile_visible(x, y))
         sky = self.light_shafts if self.light_shafts is not None and self.light_shafts.skylight else None
         s.blit(self.terrain, FIELD)
+        if collapse and collapse.boulder and collapse.fell_at is not None and art_tick >= collapse.fell_at+7:
+            _boulder(s,cave_in_bounds(collapse),self.palette)
         flood = getattr(race, "flash_flood", None)
         if self.flood_wet_floor is not None and flood is not None and show_deliveries:
             self.flood_wet_floor.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)

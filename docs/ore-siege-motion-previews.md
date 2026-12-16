@@ -142,3 +142,11 @@ syncopated call and answer, while the match uses low plucks and sparse
 percussion. Victory gets its own rising brass fanfare and a drum pickup;
 the full chord lands when the flagpole settles. Event cues, cutaway audio,
 and their timing stay unchanged; the other modes retain the arcade score.
+
+
+`--boulder-cave-in` is an opt-in Ore Siege experiment. A single boulder
+replaces the normal collapse family, lands on a compact 21-tile footprint,
+and stays as a permanent obstacle. Landing sites avoid forts and veins
+and must leave neighboring passages connected. Unsafe or quiet maps may
+not trigger it. It uses a continuous gameplay close-up when selected,
+rather than the regular cave-in's tunnel cutaway.

@@ -143,14 +143,14 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      playback_rates=None, pool_sites=None, pool_tiles=None,
                      fortress_layout="auto", hybrid=False,
                      fort_workers=False, convert_survivors=False,
-                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
+                     last_stand=True, territory_damage=True, starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False, boulder_cave_in=False,
                      shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None, hero_cutscene_events=None,
                      cave_cutscene_events=None, flood_cutscene_events=None, stand_cutscene_events=None,
                      ore_follow_shots=None, exact_finish=False, cave_layout="classic", hero_strike_ticks=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
-                      territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                      territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event, boulder_cave_in=boulder_cave_in,
                       shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
                       trapped_nest=trapped_nest, cave_layout=cave_layout) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
@@ -217,7 +217,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         tunnel_ticks.append((collapse.warned_at, "ceiling-crack"))
         if collapse.fell_at is not None:
             tunnel_ticks.append((collapse.fell_at, "collapse"))
-    if cave_cutscene_events is not None and collapse and collapse.fell_at is not None:
+    if cave_cutscene_events is not None and collapse and not collapse.boulder and collapse.fell_at is not None:
         cave_cutscene_events.append(collapse)
     flood = getattr(trial, "flash_flood", None)
     if flood_cutscene_events is not None and flood and flood.burst_at is not None:
@@ -264,7 +264,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
-           last_stand=True, territory_damage=True, starting_workers=None, hero_event=None, truce_event=None, cave_in_event=None,
+           last_stand=True, territory_damage=True, starting_workers=None, hero_event=None, truce_event=None, cave_in_event=None, boulder_cave_in=False,
            event_lighting=None, settling_rubble=False, discovery_fog=None, shallow_pool=None, pool_tiles=None,
            shelf_chambers=False, stone_veins=None, living_bridge=False, flash_flood=None, cave_depth=False,
            invader_kind=None, trapped_nest=None, event_cutscene=None, hero_cutscene=False, cave_in_cutscene=False,
@@ -307,6 +307,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         hero_event = hybrid
     if cave_in_event is None:
         cave_in_event = hybrid
+    if boulder_cave_in and not (hybrid and cave_in_event):
+        raise ValueError("--boulder-cave-in requires Ore Siege cave-ins.")
     if ore_follow is None:
         ore_follow = hybrid
     if hero_strike_animation is None:
@@ -439,7 +441,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  fortress_layout=fortress_layout,
                                  hybrid=hybrid, fort_workers=fort_workers,
                                  convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
-                                 starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                                 starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event, boulder_cave_in=boulder_cave_in,
                                  shelf_chambers=shelf_chambers, living_bridge=living_bridge, flash_flood=flash_flood,
                                  invader_kind=invader_kind, trapped_nest=trapped_nest,
                                  ore_follow_shots=ore_follow_shots, exact_finish=hybrid, cave_layout=cave_layout,
@@ -473,7 +475,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         if hybrid:
             race = OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                             convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
-                            starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event,
+                            starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event, boulder_cave_in=boulder_cave_in,
                             shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
                             trapped_nest=trapped_nest, cave_layout=cave_layout)
         elif war:
@@ -684,6 +686,8 @@ def main():
     cave_group.add_argument("--no-cave-in-event",dest="cave_in_event",action="store_false",
                             help="Ore Siege: disable cave-ins")
     parser.set_defaults(hero_event=None,cave_in_event=None)
+    parser.add_argument("--boulder-cave-in", action="store_true",
+                        help="preview a single large falling boulder instead of tunnel cave-ins")
     truce = parser.add_mutually_exclusive_group()
     truce.add_argument("--truce-event", dest="truce_event", action="store_true",
                        help="Ore Siege: always allow a truce if the armies qualify")
@@ -824,7 +828,8 @@ def main():
                         fort_workers=options.fort_workers, convert_survivors=options.convert_survivors,
                         last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
                         starting_workers=options.starting_workers, hero_event=options.hero_event, truce_event=options.truce_event,
-                        cave_in_event=options.cave_in_event, event_lighting=options.event_lighting,
+                        cave_in_event=options.cave_in_event, boulder_cave_in=options.boulder_cave_in,
+                        event_lighting=options.event_lighting,
                         settling_rubble=options.settling_rubble, discovery_fog=options.discovery_fog,
                         shallow_pool=options.shallow_pool, pool_tiles=options.pool_tiles,
                         shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins,
