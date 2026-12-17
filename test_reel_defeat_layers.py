@@ -120,7 +120,7 @@ class DefeatLayerTests(unittest.TestCase):
         self.match.capture_marks.clear()
         self.match.tick = 134
         self.assertNotEqual(self.render_pixel(), at_rest)
-        self.match.tick = 100+3*FPS
+        self.match.tick = 100+20*FPS
         self.assertNotEqual(self.render_pixel(), at_rest)
-        self.match.tick = 100+5*FPS
+        self.match.tick = 100+25*FPS
         self.assertEqual(self.render_pixel(), at_rest)

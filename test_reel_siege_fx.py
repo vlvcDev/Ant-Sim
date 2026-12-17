@@ -7,6 +7,7 @@ import pygame as pg
 from reel_art import CELL, FIELD, cave_in_bounds, cave_in_mark, stand_ring
 from reel_cave_in import CaveIn
 from reel_palette import PALETTES
+from reel_timing import FPS
 from reel_hybrid import ORE_FLASH_SPACING, OreSiege, Truce
 from reel_siege_fx import (DefeatHistory, DEFEAT_BURST_FRAMES, FORT_RIPPLE_FRAMES, ORE_FLASH_FRAMES, SPLAT_FRAMES, TRUCE_PULSE_FRAMES,
                            fort_ripple, ground_splats, ore_flash, recent_transfers,
@@ -84,6 +85,22 @@ class SiegeEffectTests(unittest.TestCase):
         self.assertGreater(bright[0], faint[0])
         self.assertGreater(faint[0], floor[0])
         self.assertEqual(finished, floor)
+
+    def test_ground_stain_is_translucent_and_lasts_twenty_five_seconds(self):
+        self.assertEqual(SPLAT_FRAMES, 25*FPS)
+        floor, pigment = (24,20,35), (220,120,80)
+        s = pg.Surface((40,40))
+        teams = [SimpleNamespace(color=pigment)]
+        red = []
+        for age in (DEFEAT_BURST_FRAMES, 5*FPS, 20*FPS, 25*FPS):
+            s.fill(floor)
+            ground_splats(s, [(100,2,2,0)], 100+age, teams, 10)
+            red.append(s.get_at((20,20)).r)
+        self.assertEqual(red[0], round(floor[0]+(pigment[0]-floor[0])*.67))
+        self.assertGreater(red[0], red[1])
+        self.assertGreater(red[1], red[2])
+        self.assertGreater(red[2], red[3])
+        self.assertEqual(red[3], floor[0])
 
     def test_bright_pixels_scatter_then_leave_only_the_ground_splat(self):
         teams = [SimpleNamespace(color=(220, 120, 80))]

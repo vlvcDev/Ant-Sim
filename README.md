@@ -364,8 +364,8 @@ jointed legs attach to the thorax and alternate as the ant walks. Ore markers an
 silhouette remain visible at both scales. Ore Siege also uses theme-colored
 light on exposed rock lips, slow dust away from busy paths, and occasional
 glints on a single occupied crystal facet. These are visual only. In Ore Siege, defeats use
-a short burst of chunky, colony-colored pixels and a ground splat that lingers
-under living ants that fades over five seconds of match time. Both combat and cave-in deaths use splats
+a short burst of chunky, colony-colored pixels and a muted ground stain that
+fades under living ants over 25 seconds of match time. Both combat and cave-in deaths use splats
 instead of X markers. Damage throws a few droplets in the struck colony's
 color instead of a white flash. Droplets arc, bounce off rock, and fade as
 they settle. They stay within revealed terrain and do not affect combat.
