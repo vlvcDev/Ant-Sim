@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from reel_ant_gen import ant_look
+from reel_ant_gen import JAW_PROFILES, ant_look
 from reel_ant_sprites import DIRECTIONS, layered_sprite
 from reel_art import Art, SIZE
 from reel_event_camera import Closeup, RAMP_IN
@@ -44,9 +44,24 @@ class ColonyLookTests(unittest.TestCase):
         self.assertNotEqual(rgba(layered_portrait(0,coat,1,look=first)),
                             rgba(layered_portrait(0,coat,1,look=second)))
 
+    def test_jaws_change_the_warrior_silhouette_not_the_worker(self):
+        coat = (83,237,177)
+        looks = [replace(ant_look("Gorp"),jaw_style=i) for i in range(len(JAW_PROFILES))]
+        for density in (1,4):
+            sprites = [layered_sprite(coat,"warrior",0,-1,density=density,look=look)
+                       for look in looks]
+            self.assertEqual(len({rgba(sprite) for sprite in sprites}),len(looks))
+            # Check outlines, not just highlight colors, at native scale.
+            silhouettes = {tuple(pg.mask.from_surface(sprite).outline()) for sprite in sprites}
+            self.assertEqual(len(silhouettes),len(looks))
+        workers = [layered_sprite(coat,"worker",0,-1,look=look) for look in looks]
+        self.assertEqual(len({rgba(worker) for worker in workers}),1)
+        self.assertEqual(len({ant_look(str(i)).jaw_style for i in range(128)}),len(looks))
+
     def test_largest_variant_keeps_all_facing_and_stride_poses_inside_canvas(self):
         look = replace(ant_look("Gorp"), abdomen_length=1.20, abdomen_width=1.15,
-                       antenna_length=1.21, antenna_flare=1.21, mandible=1.22)
+                       antenna_length=1.21, antenna_flare=1.21, mandible=1.22,
+                       jaw_style=2)
         for role in ("worker", "warrior", "hero"):
             for facing in range(DIRECTIONS):
                 for stride in (-1,0,1,2,3):

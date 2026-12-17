@@ -160,3 +160,8 @@ color. The Pick a Color portraits, zoomed-in workers, warriors and hero,
 and pond reflections reuse the same profile. Roles keep their visual cues,
 and the wide-shot silhouettes, specialty invader models, authored cinematic
 actors and simulation mechanics are unchanged.
+Warriors also get one of five name-seeded pairs of mandibles: cleaver,
+sickle, trap-jaw, sawtooth, or broad pincer. These are projected with the
+head in close-ups and portraits, not drawn on top of a flat sprite. The
+Hero uses its colony's jaws on the stacked rig with its existing gold trim.
+Worker silhouettes, authored cutscenes, and combat behavior are unchanged.

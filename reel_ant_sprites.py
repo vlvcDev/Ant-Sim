@@ -4,7 +4,7 @@ from math import cos, pi, sin
 
 import pygame as pg
 
-from reel_ant_gen import SHELL_MARKS
+from reel_ant_gen import JAW_PROFILES, SHELL_MARKS
 
 INK = (11, 16, 31)
 WHITE = (243, 246, 255)
@@ -314,8 +314,20 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
               (6.+4.5*antenna-side*feelers*.16,side*3.9*flare+feelers,2.2)),
              HERO_GOLD if hero else pale)
         if role != "worker":
-            head_limb(((6.1,side*.95,1.8),(6.1+1.7*jaw,side*1.8,1.5),
-                       (6.1+2.8*jaw,side*.76,1.4)), pale)
+            if look is None:
+                head_limb(((6.1,side*.95,1.8),(7.8,side*1.8,1.5),
+                           (8.9,side*.76,1.4)), pale)
+            else:
+                # Under the head shell, so the mouthparts look attached.
+                # Pull together on the existing hero lunge without moving feet.
+                profile = JAW_PROFILES[look.jaw_style]
+                spread = 1.-.27*max(0.,action)
+                points = [proj(7.+(u-7.)*jaw+action*1.35,side*v*spread,1.85-action*.65)
+                          for u,v in profile]
+                tint = HERO_GOLD if hero else pale
+                pg.draw.polygon(tile,blend(tint,coat,.38),points)
+                pg.draw.lines(tile,dark,False,points[2:],max(1,density//2))
+                pg.draw.line(tile,tint,points[1],points[2],density)
 
     abdomen = tuple(rear(u,v) for u,v in (
         (-10.4,0.),(-8.6,-2.9),(-5.5,-3.1),(-3.1,-1.2),(-3.1,1.2),
