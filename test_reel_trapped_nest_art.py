@@ -33,16 +33,27 @@ class BattlefieldBlastTests(unittest.TestCase):
         self.assertNotEqual(pg.image.tobytes(self.paint(0),"RGB"),raw)
         self.assertNotEqual(pg.image.tobytes(self.paint(BLAST_FRAMES-3),"RGB"),raw)
 
-    def test_fog_clips_the_entire_layer_and_hidden_contacts_are_silent(self):
+    def test_revealed_blast_cloud_crosses_fog_without_revealing_terrain(self):
+        # After debris and the ground front expire only the cloud is left.
         base = (21,31,43)
-        s = self.paint(16, visible=lambda x,y: x>=13)
-        self.assertTrue(any(s.get_at((x,y))[:3] != base
-                            for x in range(130,195) for y in range(64,155)))
-        self.assertTrue(all(s.get_at((x,y))[:3] == base
-                            for x in range(70,130) for y in range(64,155)))
-        hidden = self.paint(16, visible=lambda x,y: x<13)
+        full = self.paint(37)
+        fog_edge = self.paint(37, visible=lambda x,y: x>=13)
+        self.assertEqual(pg.image.tobytes(full,"RGB"),pg.image.tobytes(fog_edge,"RGB"))
+        self.assertTrue(any(fog_edge.get_at((x,y))[:3] != base
+                            for x in range(75,130) for y in range(55,115)))
+        self.assertEqual(fog_edge.get_at((10,10))[:3],base)
+        hidden = self.paint(37, visible=lambda x,y: x<13)
         self.assertEqual(pg.image.tobytes(hidden,"RGB"),
                          pg.image.tobytes(self.paint(-1),"RGB"))
+
+    def test_early_ground_effects_still_respect_fog(self):
+        base = (21,31,43)
+        full = self.paint(1)
+        masked = self.paint(1, visible=lambda x,y: x>=13)
+        self.assertTrue(any(full.get_at((x,y))[:3] != base
+                            for x in range(70,130) for y in range(95,155)))
+        self.assertTrue(all(masked.get_at((x,y))[:3] == base
+                            for x in range(70,130) for y in range(95,155)))
 
     def test_ground_front_has_its_own_wall_mask_and_effect_is_repeatable(self):
         for age in (0,5,13,25,39,51):

@@ -147,8 +147,8 @@ def blast(surface, center, radius, age, site, tick, *, cell=10, visible=None, fl
     if not 0 <= age < BLAST_FRAMES or (visible is not None
                                       and not visible(center[0]//cell,center[1]//cell)):
         return
-    # Constrain allocation to the local event. Wall tiles hide the ground
-    # front; smoke can hang in front of rock but never unveils hidden tiles.
+    # A revealed blast can send airborne smoke in front of undiscovered
+    # terrain. This is an overlay only; the fog still hides the map below.
     r = max(9.,radius)
     x,y = center
     box = pg.Rect(x-round(2.9*r),y-round(3.05*r),round(5.8*r)+1,round(5.4*r)+1)
@@ -177,6 +177,12 @@ def blast(surface, center, radius, age, site, tick, *, cell=10, visible=None, fl
 
     if age >= 2:
         _plume(layer,lx,ly,r,age,site,tick)
+        # The caller already draws this above fog and below living ants.
+        # Don't crop the cloud against the tile mask used for ground effects.
+        surface.blit(layer,box)
+        if age >= DEBRIS_FRAMES:
+            return
+        layer.fill((0,0,0,0))
     if age < 7:
         # One fast local hit, tapering off rather than flashing repeatedly.
         swell = r*(.38+.12*min(age,4))
