@@ -219,10 +219,13 @@ class CutsceneTests(unittest.TestCase):
         after = pg.surfarray.array3d(target)
         # Crossing the old edit point must not repaint the cave.
         self.assertLess(np.any(before != after, axis=2).sum(), W*H*.04)
+        entrance.draw(target, 81)
+        retreat = pg.surfarray.array3d(target)
+        self.assertGreater(np.all(retreat == attacker, axis=2).sum(), 20)
         entrance.draw(target, FRAMES-1)
         last = pg.surfarray.array3d(target)
         self.assertGreater(np.all(last == mix(hero, BLACK, .19), axis=2).sum(), 20)
-        self.assertGreater(np.all(last == attacker, axis=2).sum(), 20)
+        self.assertFalse(np.any(np.all(last == attacker, axis=2)))
 
     def test_boulder_spotter_stops_and_looks_up_while_crowd_keeps_moving(self):
         import pygame as pg

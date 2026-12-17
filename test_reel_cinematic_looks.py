@@ -34,7 +34,7 @@ class CinematicLookTests(unittest.TestCase):
             (TrappedNestCutaway(cave,*coats,attacker_look=a),66,{a}),
             (LastStandCutaway(cave,*coats,defenders=10,main_fort=True,
                              defender_look=a,attacker_look=b),104,{a,b}),
-            (HeroEntrance(cave,*coats,hero_look=a,attacker_look=b),111,{a,b}),
+            (HeroEntrance(cave,*coats,hero_look=a,attacker_look=b),81,{a,b}),
             (FortVictory(cave,names[0],coats[0],main_fort=True),92,{a}),
         )
         target = pg.Surface((270,480))

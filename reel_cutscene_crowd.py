@@ -60,8 +60,9 @@ def crowd_pose(route, t, threat):
         return Pose(end,turn_toward(direction,away,turn),phase,True,route.lift*lift*(1.-turn))
 
     p = clamped((t-reacts)/(clear-reacts))
-    # Push off hard, then ease as the ant hits safety or leaves the shot.
-    v = p*p*(3.-2.*p) + .59*p*(1.-p)**2
+    # Speed builds through the exit. The route is only clamped once the
+    # whole sprite has cleared the frame, never while it is still visible.
+    v = p*(.64+.36*p)
     center,bearing = _arc(route.escape,v)
     if p < .13:
         _, off = _arc(route.escape,0.)
@@ -72,6 +73,14 @@ def crowd_pose(route, t, threat):
     return Pose(center,bearing,phase+v*distance/4.,p>=1.,0.)
 
 
+def crowd_in_frame(route, pose):
+    if pose is None:
+        return False
+    margin = 24*route.size
+    x,y = pose.center
+    return -margin <= x <= W+margin and -margin <= y <= H+margin
+
+
 def stage_crowd(surface, shadow_layer, routes, t, threat, colors, looks, *, centerpiece=None):
     if not colors:
         if centerpiece is not None:
@@ -80,7 +89,7 @@ def stage_crowd(surface, shadow_layer, routes, t, threat, colors, looks, *, cent
     cast = []
     for route in routes:
         pose = crowd_pose(route,t,threat)
-        if pose is not None and -28 <= pose.center[0] <= W+28 and -28 <= pose.center[1] <= H+28:
+        if crowd_in_frame(route,pose):
             cast.append((route,pose))
     cast.sort(key=lambda pair: pair[1].center[1])
     shadow_layer.fill((0,0,0,0))

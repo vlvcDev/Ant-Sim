@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from reel_cutscene_crowd import crowd_pose, stage_crowd
+from reel_cutscene_crowd import crowd_in_frame, crowd_pose, stage_crowd
 from reel_flood_cutaway import FLOOD_ROUTES, flood_front
 from reel_hero_entrance import HERO_ATTACKERS
 
@@ -38,6 +38,19 @@ class CrowdTests(unittest.TestCase):
                         self.assertLess(dist(prev.center,pose.center),14)
                     if routes is FLOOD_ROUTES and pose is not None and 60 < pose.center[0] < 210:
                         self.assertGreater(pose.center[1],flood_front(i/30)+8)
+
+    def test_every_fleeing_ant_keeps_running_until_fully_off_frame(self):
+        for routes,threat in ((FLOOD_ROUTES,(136,185)),(HERO_ATTACKERS,(135,285))):
+            for route in routes:
+                seen_running = False
+                for i in range(120):
+                    t = i/30
+                    pose = crowd_pose(route,t,threat)
+                    if t >= route.times[2] and crowd_in_frame(route,pose):
+                        seen_running = True
+                        self.assertFalse(pose.stopped,route)
+                self.assertTrue(seen_running)
+                self.assertFalse(crowd_in_frame(route,crowd_pose(route,119/30,threat)),route)
 
     def test_shadows_go_under_centerpiece_and_ants(self):
         target = pg.Surface((270,480))

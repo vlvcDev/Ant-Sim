@@ -175,4 +175,5 @@ The flood cutaway stages ten ants in staggered streams: a lookout stalls,
 nearby ants turn early, and the rest take different dry exits as the
 wave advances. The Hero entrance stages nine attackers whose approach,
 hesitation, and retreat overlap without resetting their positions. Cutaway
-lengths, sound timing, and the simulation payoffs are unchanged.
+lengths, sound timing, and the simulation payoffs are unchanged. Every
+fleeing ant runs past the frame edge without stopping in view.
