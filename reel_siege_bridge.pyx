@@ -233,7 +233,7 @@ def resolve_combat(object race, dict strikes, object capture_type, object hit_ty
                 dx, dy = cos(victim.angle), sin(victim.angle)
             victim.x, victim.y = race.map.shove(x, y, .83*dx, .83*dy)
             victim.recoil_x, victim.recoil_y = .24*dx, .24*dy
-            race.hit_marks.append(hit_type(tick, (x, y), (victim.x, victim.y), other))
+            race.hit_marks.append(hit_type(tick, (x, y), (victim.x, victim.y), other, (dx, dy), damage[victim]))
     if race.lifesteal and not race.overtime:
         excluded = race._lifesteal_excluded_ant()
         for attackers in strikes.values():
@@ -595,7 +595,7 @@ def resolve_indexed_combat(NativeState store, object race, dict strikes,
             else:
                 dx,dy = cos(victim.angle),sin(victim.angle)
             units[v,<int>RX],units[v,<int>RY] = .24*dx,.24*dy
-            race.hit_marks.append(hit_type(tick,(x,y),(tx,ty),other))
+            race.hit_marks.append(hit_type(tick,(x,y),(tx,ty),other,(dx,dy),damage[victim]))
     if race.lifesteal and not race.overtime:
         excluded = race._lifesteal_excluded_ant()
         for attackers in strikes.values():

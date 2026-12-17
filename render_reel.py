@@ -624,6 +624,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                                  if hybrid and shot is not None
                                                  and race.tick+1 == tick else None)
                                 race.step()
+                                if art.hit_spray is not None:
+                                    art.hit_spray.observe(race)
                                 if before_facing is not None:
                                     facing.update(before_facing, facing_actors(race))
                                 if hybrid and flash_flood and race.tick == OPENING_TRAFFIC_SECONDS*FPS:

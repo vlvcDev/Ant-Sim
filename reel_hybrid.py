@@ -19,7 +19,7 @@ from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
-from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Siege, War, WarAnt
+from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Hit, Siege, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 MIN_ROLLED_WORKERS = 16
@@ -151,6 +151,7 @@ class OreSiege(War):
         self.invader = None
         self.invader_rules = None
         self.invader_contacts = []
+        self.external_hits = []
         self.invader_slowed_ticks = 0
         if invader_kind is not None:
             from reel_invaders import species
@@ -900,7 +901,14 @@ class OreSiege(War):
                     ant.garrison, ant.guard = None, False
                 del self.capture_guards[ant]
 
+    def note_external_damage(self, ant, damage, direction):
+        """Rendering telemetry only: don't feed environmental hits into siege logic."""
+        point = (ant.x, ant.y)
+        self.external_hits.append(Hit(self.tick,point,point,ant.colony["id"],
+                                      direction,damage,ant.hp <= 0))
+
     def step(self):
+        self.external_hits.clear()
         # A spawn happens after that tick's movement. The next 90 movement
         # ticks are afraid, and normal orders resume on the following tick.
         if self.hero_fear_weaves and self.tick >= self.hero_fear_until:

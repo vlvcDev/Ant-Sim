@@ -1,6 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -119,7 +119,8 @@ class FlashFloodTests(unittest.TestCase):
                                            for x in range(24,27)))
         match = SimpleNamespace(map=world, ants=[worker,warrior,escapee,shallow],
                                 flash_flood=FlashFlood(lane,100), noncombat_defeats=[],
-                                last_loss={})
+                                last_loss={}, external_hits=[])
+        match.note_external_damage = MethodType(OreSiege.note_external_damage, match)
         start = 100+WARNING
         for match.tick in range(start, start+36):
             if match.tick == start+3:
@@ -134,6 +135,9 @@ class FlashFloodTests(unittest.TestCase):
         self.assertEqual(match.last_loss, {0:start+4, 1:start+10})
         self.assertFalse(match.flash_flood.carried)
         self.assertFalse(match.flash_flood.submerged)
+        self.assertEqual([hit.team for hit in match.external_hits if hit.fatal], [0,1])
+        self.assertTrue(all(hit.damage > 0 for hit in match.external_hits))
+        self.assertNotIn(3, {hit.team for hit in match.external_hits})
 
     def test_dry_map_never_triggers(self):
         match = OreSiege(900)

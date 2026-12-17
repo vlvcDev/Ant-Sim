@@ -196,6 +196,7 @@ def flood_step(match):
             if damage:
                 ant.hp -= damage
                 ant.hit_at = match.tick
+                match.note_external_damage(ant, damage, event.current[point])
                 if ant.hp <= 0:
                     team = ant.colony["id"]
                     loss = (match.tick, ant.x, ant.y, team)

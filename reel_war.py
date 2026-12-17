@@ -89,6 +89,9 @@ class Hit:
     contact: tuple[float, float]
     displaced: tuple[float, float]
     team: int
+    direction: tuple[float, float] | None = None
+    damage: int = 1
+    fatal: bool = False
 
 
 @dataclass(frozen=True)
@@ -411,7 +414,8 @@ class War:
                 dx, dy = ((x-ax)/distance, (y-ay)/distance) if distance else (cos(victim.angle), sin(victim.angle))
                 victim.x, victim.y = self.map.shove(x, y, .83*dx, .83*dy)
                 victim.recoil_x, victim.recoil_y = .24*dx, .24*dy
-                self.hit_marks.append(Hit(self.tick, (x, y), (victim.x, victim.y), j))
+                self.hit_marks.append(Hit(self.tick, (x, y), (victim.x, victim.y), j,
+                                          (dx, dy), damage[victim]))
         # Resolve all damage before lifesteal. A surviving striker can heal
         # from a landed blow, including a killing blow; dead ants can't revive.
         if self.lifesteal and not self.overtime:

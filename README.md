@@ -366,8 +366,11 @@ light on exposed rock lips, slow dust away from busy paths, and occasional
 glints on a single occupied crystal facet. These are visual only. In Ore Siege, defeats use
 a short burst of chunky, colony-colored pixels and a ground splat that lingers
 under living ants that fades over five seconds of match time. Both combat and cave-in deaths use splats
-instead of X markers; ordinary hits do not draw white flashes. Converted survivors leave no death effect. Ore deliveries
-send a short spark toward the fort, and newly captured forts and camps get
+instead of X markers. Damage throws a few droplets in the struck colony's
+color instead of a white flash. Droplets arc, bounce off rock, and fade as
+they settle. They stay within revealed terrain and do not affect combat.
+Converted survivors leave no death effect. Ore deliveries send a short
+spark toward the fort, and newly captured forts and camps get
 one quick ripple in the new owner's color.
 
 Major events have their own original synth cues in the exported audio:

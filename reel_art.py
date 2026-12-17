@@ -32,6 +32,7 @@ from reel_siege_fx import (DefeatHistory, SPLAT_FRAMES, ORE_FLASH_FRAMES, fort_r
                             capture_lock, capture_sweep, ground_splats, handoff_floor, ore_flash,
                             recent_stolen_forts, recent_transfers,
                             truce_forts, truce_rim_pulse)
+from reel_hit_spray import HitSpray
 from reel_timing import FPS
 from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
@@ -577,6 +578,7 @@ class Art:
             from reel_flood_wet_floor import WetFloor
             self.flood_wet_floor = WetFloor()
         self.defeat_history = DefeatHistory()
+        self.hit_spray = HitSpray(seed, CELL) if getattr(race,"ore_siege",False) else None
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
@@ -905,6 +907,9 @@ class Art:
         if show_deliveries:
             if siege:
                 self._siege_effects(s, race, collapse, fog, handoffs, terrain_visible)
+                if self.hit_spray is not None:
+                    self.hit_spray.observe(race)
+                    self.hit_spray.draw(s, race.cave, art_tick, visible=terrain_visible, view=view)
             else:
                 for mark in race.capture_marks:
                     capture_flash(s, mark, race.tick - mark.tick, race.teams)
