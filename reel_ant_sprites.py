@@ -205,7 +205,8 @@ def paint_layered(surface, x, y, color, role, angle, tick, *, moving=True, offse
 
 @lru_cache(maxsize=3072)
 def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0.,
-                   action=0., cave_light=None, look=None):
+                   action=0., cave_light=None, look=None,
+                   gait_phase=None, look_up=0., jaw_open=0., leg_pose=None, den_light=False):
     """Pixel rig: yaw the feet and shell, then project height above the floor."""
     from math import tau
 
@@ -218,10 +219,11 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     dark = blend(INK, coat, .50)
     pale = blend(coat, WHITE, .42)
     foot_ink = blend(INK, coat, .70)
-    phase = (stride+.35)*pi*.5
+    gold = blend(dark,HERO_GOLD,.34) if den_light else HERO_GOLD
+    phase = (stride+.35)*pi*.5 if gait_phase is None else gait_phase
     if look is not None:
         # Coat stays the team color; trim varies its value, never its hue.
-        trim = (blend(coat,INK,.64), blend(coat,WHITE,.64), blend(coat,INK,.41))[look.trim]
+        trim = (blend(coat,INK,.82), blend(coat,WHITE,.86), blend(coat,INK,.63))[look.trim]
     else:
         trim = pale
 
@@ -251,9 +253,14 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
         pg.draw.lines(tile, INK, False, path, width*density)
         pg.draw.lines(tile, tone, False, path, density)
 
-    def shell(profile, high, color, marking=None, badge=False):
-        bottom = [proj(u,v,.75) for u,v in profile]
-        top = [proj(u,v,high) for u,v in profile]
+    def head_point(u,v,z):
+        return proj(u+action*1.35-(u-4.8)*.13*look_up, v,
+                    z-action*.65+(u-4.8)*.56*look_up)
+
+    def shell(profile, high, color, marking=None, badge=False, is_head=False):
+        project = head_point if is_head else proj
+        bottom = [project(u,v,.75) for u,v in profile]
+        top = [project(u,v,high) for u,v in profile]
         for i in range(len(profile)):
             pg.draw.polygon(tile, dark, (bottom[i-1],bottom[i],top[i],top[i-1]))
         if cave_light is not None:
@@ -265,8 +272,8 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
         pg.draw.polygon(tile, INK, top, density)
         if marking is not None:
             for points in marking:
-                pg.draw.polygon(tile, blend(trim,color,.12),
-                                [proj(*rear(u,v),high) for u,v in points])
+                pg.draw.polygon(tile,trim,[proj(*rear(-7.35+(u+7.35)*1.07,v*1.15),high)
+                                           for u,v in points])
         if badge and look is not None:
             # A pigment collar, a diamond plate or two stamped studs.
             decor = (
@@ -277,7 +284,18 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
             )[look.marking % 3]
             tint = blend(INK,coat,.47) if look.trim == 1 else blend(coat,WHITE,.71)
             for points in decor:
-                pg.draw.polygon(tile,tint,[proj(u,v,high) for u,v in points])
+                pg.draw.polygon(tile,tint,[proj(u*1.08,v*1.13,high) for u,v in points])
+        if is_head and look is not None:
+            glint_color = blend(blend(INK,color,.19),color,.43)
+            for side in (-1,1):
+                if density == 1:
+                    tile.set_at(head_point(6.33,side*wide*.63,high),INK)
+                else:
+                    points = ((4.92,.67),(5.32,.83),(6.04,.84),
+                              (6.46,.61),(5.92,.41),(5.23,.47))
+                    pg.draw.polygon(tile,INK,[head_point(u+.68,side*v*wide,high) for u,v in points])
+                    glint = head_point(6.14,side*wide*.66,high)
+                    pg.draw.circle(tile,glint_color,glint,max(1,density//5))
         # Pick the screen-lit rim, not a highlight that rotates with the ant.
         light = min(range(len(top)),key=lambda i: top[i][1]+.30*top[i][0])
         j = min(((light-1)%len(top),(light+1)%len(top)),
@@ -295,6 +313,8 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
             legs.append(((root,side*1.0,2.25),
                          (root*1.52+swing*.40+reach*.55,side*(3.5+brace*.5),2.+lift*.5),
                          (root*2.13+swing+reach,side*((5.0 if i==1 else 4.45)+brace),lift)))
+    if leg_pose is not None:
+        legs = list(leg_pose)
     legs.sort(key=lambda path: proj(*path[-1])[1])
     for path in legs[:3]:
         limb(path, foot_ink)
@@ -303,7 +323,9 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     limb(((-6.2,0.,1.1),(-2.2,0.,1.6),(4.6,0.,1.6)), dark, 3)
 
     def head_limb(points, tint):
-        limb(tuple((u+action*1.35, v, z-action*.65) for u,v,z in points), tint)
+        path = [head_point(*p) for p in points]
+        pg.draw.lines(tile,INK,False,path,2*density)
+        pg.draw.lines(tile,tint,False,path,density)
 
     feelers += action*1.55
     for side in (-1,1):
@@ -312,7 +334,7 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
         jaw = 1. if look is None else look.mandible
         head_limb(((6.,side*1.25,2.6),(6.+2.25*antenna,side*3.*flare+feelers*.40,2.7),
               (6.+4.5*antenna-side*feelers*.16,side*3.9*flare+feelers,2.2)),
-             HERO_GOLD if hero else pale)
+             gold if hero else pale)
         if role != "worker":
             if look is None:
                 head_limb(((6.1,side*.95,1.8),(7.8,side*1.8,1.5),
@@ -321,10 +343,10 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
                 # Under the head shell, so the mouthparts look attached.
                 # Pull together on the existing hero lunge without moving feet.
                 profile = JAW_PROFILES[look.jaw_style]
-                spread = 1.-.27*max(0.,action)
-                points = [proj(7.+(u-7.)*jaw+action*1.35,side*v*spread,1.85-action*.65)
+                spread = 1.+.46*jaw_open-.27*max(0.,action)
+                points = [head_point(7.+(u-7.)*jaw,side*v*spread,1.85)
                           for u,v in profile]
-                tint = HERO_GOLD if hero else pale
+                tint = gold if hero else pale
                 pg.draw.polygon(tile,blend(tint,coat,.38),points)
                 pg.draw.lines(tile,dark,False,points[2:],max(1,density//2))
                 pg.draw.line(tile,tint,points[1],points[2],density)
@@ -340,10 +362,9 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     wide = 2.9 if role != "worker" else 2.4
     head = ((2.7,0.),(4.25,-wide),(6.5,-wide),(7.65,-1.),
             (7.65,1.),(6.5,wide),(4.25,wide))
-    head = tuple((u+action*1.35,v) for u,v in head)
     for profile,z,tint,center,mark in sorted((
-            (abdomen,3.5,coat,-6.4,markings), (thorax,3.5,HERO_GOLD if hero else coat,0.,None),
-            (head,3.15-action*.65,pale if role != "worker" else coat,5.4+action*1.35,None)),
+            (abdomen,3.5,coat,-6.4,markings), (thorax,3.5,gold if hero else coat,0.,None),
+            (head,3.15,coat if role == "worker" or den_light else pale,5.4+action*1.35,None)),
             key=lambda part: proj(part[3],0.)[1]):
-        shell(profile,z,tint,mark,badge=(center == 0.))
+        shell(profile,z,tint,mark,badge=(center == 0.),is_head=(center > 0.))
     return tile

@@ -53,8 +53,11 @@ def path_phase(t, start, duration):
 class LastStandCutaway:
     """Frame the real sides at their last held site; the match owns the impact."""
 
-    def __init__(self, palette, defender, attacker, *, defenders, main_fort, workers=0):
+    def __init__(self, palette, defender, attacker, *, defenders, main_fort, workers=0,
+                 defender_look=None, attacker_look=None):
         self.defender = defender
+        self.defender_look = defender_look
+        self.attacker_look = attacker_look
         self.attacker = attacker
         self.dark = mix(palette.shadow, INK, .58)
         self.floor = mix(palette.floor, self.dark, .21)
@@ -201,7 +204,7 @@ class LastStandCutaway:
                 planted = planted and shove in (0.,1.)
             if i >= self.warriors:
                 size *= .86
-            yield x,y,size,bearing,u*25+i,self.defender,planted
+            yield x,y,size,bearing,u*25+i,self.defender,planted,self.defender_look, "warrior" if i < self.warriors else "worker"
 
     def _attackers(self,t):
         for i,(sx,sy,tx,ty,size) in enumerate(
@@ -226,7 +229,7 @@ class LastStandCutaway:
                     points = ((tx,ty),(tx,ty-17))
                 x,y,bearing,reroute,planted = approach_route(points,t,turn,3.27+i*.10)
                 u = 1+reroute*.46
-            yield (x,y,size,bearing,u*33+i,mix(self.attacker,self.dark,.05+i*.027),planted)
+            yield (x,y,size,bearing,u*33+i,mix(self.attacker,self.dark,.05+i*.027),planted,self.attacker_look,"warrior")
 
     def _scrape(self,s,t):
         for i,(x,y) in enumerate(CONTACTS[:self.warriors]):
@@ -246,8 +249,8 @@ class LastStandCutaway:
         s.blit(self.set,(0,0))
         self._brace_stones(s,t)
         actors = (*self._defenders(t),*self._attackers(t))
-        for x,y,size,heading,phase,color,planted in sorted(actors,key=lambda pose:pose[1]):
-            walker(s,(x,y),size,heading,phase,color,planted=planted)
+        for x,y,size,heading,phase,color,planted,look,role in sorted(actors,key=lambda pose:pose[1]):
+            walker(s,(x,y),size,heading,phase,color,planted=planted,look=look,role=role)
         self._scrape(s,t)
         for x,y,phase,width in self.grit:
             p = x+round(2*sin(t+phase)),y-round(t*3+2*sin(t+phase))

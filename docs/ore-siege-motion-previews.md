@@ -157,11 +157,15 @@ Ore Siege's stacked ant rig now rolls a shared look from each full colony
 name. Abdomen proportions, antennae, warrior mandibles, shell markings and
 thorax ornaments are deterministic and independent of match RNG and team
 color. The Pick a Color portraits, zoomed-in workers, warriors and hero,
-and pond reflections reuse the same profile. Roles keep their visual cues,
-and the wide-shot silhouettes, specialty invader models, authored cinematic
-actors and simulation mechanics are unchanged.
+pond reflections, all event cutaways, and the victory flag raise reuse the
+same profile. Roles keep their visual cues. The wide-shot silhouettes,
+specialty invader models, and simulation mechanics are unchanged.
 Warriors also get one of five name-seeded pairs of mandibles: cleaver,
 sickle, trap-jaw, sawtooth, or broad pincer. These are projected with the
 head in close-ups and portraits, not drawn on top of a flat sprite. The
 Hero uses its colony's jaws on the stacked rig with its existing gold trim.
-Worker silhouettes, authored cutscenes, and combat behavior are unchanged.
+Worker silhouettes and combat behavior are unchanged. Stronger dark and
+light shell motifs keep their team hue. Forward-set outline-black compound
+eyes carry the same subtle glint in portraits and cinematic close-ups.
+The scenes retain their choreography and use the real sides' full names;
+the Hero entrance adapts its planted feet and snap to the shared rig.

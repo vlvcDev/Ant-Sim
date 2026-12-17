@@ -499,6 +499,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         canvas = pg.Surface(SIZE).convert()
         ui = ReelUI()
         if cutscene is not None:
+            looks = art.ant_looks
             if cutscene.kind == "last-stand":
                 from reel_stand_cutaway import LastStandCutaway
                 stand = next(s for s in cutaways.stands if s.defender == cutscene.home_team
@@ -507,25 +508,30 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                 cutaway = LastStandCutaway(cave, race.teams[stand.defender].color,
                                            race.teams[stand.attacker].color,
                                            defenders=stand.defenders,
-                                           main_fort=stand.main_fort)
+                                           main_fort=stand.main_fort,
+                                           defender_look=looks[stand.defender],
+                                           attacker_look=looks[stand.attacker])
             elif cutscene.kind == "hero-rises":
                 from reel_hero_entrance import HeroEntrance
                 cutaway = HeroEntrance(cave, race.teams[cutscene.home_team].color,
-                                       race.teams[cutscene.team].color)
+                                       race.teams[cutscene.team].color,
+                                       hero_look=looks[cutscene.home_team], attacker_look=looks[cutscene.team])
             elif cutscene.kind == "flash-flood":
                 from reel_flood_cutaway import FloodCutaway
-                colors = tuple(race.teams[i].color for i in (cutscene.team, cutscene.home_team)
-                               if i is not None)
-                cutaway = FloodCutaway(cave, colors)
+                owners = tuple(i for i in (cutscene.team, cutscene.home_team) if i is not None)
+                colors = tuple(race.teams[i].color for i in owners)
+                cutaway = FloodCutaway(cave, colors, looks=tuple(looks[i] for i in owners))
             elif cutscene.kind == "cave-in":
                 from reel_cave_cutaway import BoulderCutaway, CaveInCutaway
-                colors = tuple(race.teams[i].color for i in (cutscene.team, cutscene.home_team)
-                               if i is not None)
-                cutaway = (BoulderCutaway if boulder_cave_in else CaveInCutaway)(cave, colors)
+                owners = tuple(i for i in (cutscene.team, cutscene.home_team) if i is not None)
+                colors = tuple(race.teams[i].color for i in owners)
+                cutaway = (BoulderCutaway if boulder_cave_in else CaveInCutaway)(cave, colors,
+                                  looks=tuple(looks[i] for i in owners))
             else:
                 from reel_cutscene_art import TrappedNestCutaway
                 cutaway = TrappedNestCutaway(cave, race.teams[cutscene.team].color,
-                                           race.teams[cutscene.home_team].color)
+                                           race.teams[cutscene.home_team].color,
+                                           attacker_look=looks[cutscene.team])
         # Same-filesystem temp output avoids leaving a partial MP4 on failure.
         with tempfile.TemporaryDirectory(prefix=".ant-render-", dir=output.parent) as scratch:
             temp_video = Path(scratch, "reel.mp4")

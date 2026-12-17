@@ -35,8 +35,9 @@ def crest_points(t, y):
 
 
 class FloodCutaway:
-    def __init__(self, palette, colors):
+    def __init__(self, palette, colors, *, looks=()):
         self.colors = colors
+        self.looks = looks
         self.dark = mix(palette.shadow, INK, .51)
         self.rock = mix(palette.rock, self.dark, .22)
         self.floor = mix(palette.floor, self.dark, .17)
@@ -168,7 +169,8 @@ class FloodCutaway:
             turn = smoothstep(clamped((t-2.07-i*.17)/.33))
             bearing = depart if step else turn_toward(approach, depart, turn)
             walker(s,(x,y),2.12-i*.17,bearing,24*enter+22*step+i,
-                   mix(color,self.floor,.19),planted=(enter in (0,1) and step in (0,1)))
+                   mix(color,self.floor,.19),planted=(enter in (0,1) and step in (0,1)),
+                   look=self.looks[i] if i < len(self.looks) else None,role="worker" if i==0 else "warrior")
         s.fill(INK,(0,0,W,14))
         s.fill(INK,(0,H-14,W,14))
         pg.transform.scale(s,target.get_size(),target)

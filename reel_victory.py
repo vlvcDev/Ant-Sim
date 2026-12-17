@@ -5,6 +5,7 @@ from random import Random
 
 import pygame as pg
 
+from reel_ant_gen import ant_look
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
 from reel_timing import FPS, REVEAL
 from reel_cutscene_props import dress
@@ -40,6 +41,7 @@ def pole_at(t):
 class FortVictory:
     def __init__(self, palette, name, color, *, main_fort):
         self.name = name
+        self.look = ant_look(name)
         self.color = color
         self.dark = mix(palette.shadow, INK, .63)
         self.stone = mix(palette.rock, self.dark, .18)
@@ -156,12 +158,12 @@ class FortVictory:
             y=gy+17+i*4
             heading=atan2((gy-y)/.68,gx-x)
             walker(s,(x,y),1.60+i*.10,heading,23*lift+i,
-                   mix(self.color,self.stone,.27+i*.08),planted=t>2.10)
+                   mix(self.color,self.stone,.27+i*.08),planted=t>2.10,look=self.look)
         self._flag(s,foot,tip,t,lift)
         gx,gy=reach[0]
         x,y=gx-21,gy+14
         heading=atan2((gy-y)/.68,gx-x)
-        walker(s,(x,y),2.22,heading,24*lift,self.color,planted=t>2.10)
+        walker(s,(x,y),2.22,heading,24*lift,self.color,planted=t>2.10,look=self.look)
         for i,(gx,gy) in enumerate(reach):
             side=-1 if i==0 else 1
             pg.draw.line(s,INK,(round(gx+side*8),round(gy+7)),(round(gx),round(gy)),4)

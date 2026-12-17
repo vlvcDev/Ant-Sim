@@ -29,8 +29,9 @@ def visible_line(points, progress):
 
 
 class CaveInCutaway:
-    def __init__(self, palette, colors):
+    def __init__(self, palette, colors, *, looks=()):
         self.colors = colors
+        self.looks = looks
         self.dark = mix(palette.shadow, INK, .55)
         self.floor = mix(palette.floor, self.dark, .36)
         self.rock = mix(palette.rock, self.dark, .26)
@@ -162,7 +163,8 @@ class CaveInCutaway:
             turn = smoothstep(clamped((t-turn_start)/(2.62+i*.18-turn_start)))
             bearing = depart_bearing if retreat else turn_toward(start_bearing, depart_bearing, turn)
             walker(s,(x,y),(1.96,1.61)[i],bearing,approach*31+retreat*20+i,
-                   mix(color,self.floor,.18),planted=(approach in (0,1) and retreat in (0,1)))
+                   mix(color,self.floor,.18),planted=(approach in (0,1) and retreat in (0,1)),
+                   look=self.looks[i] if i < len(self.looks) else None,role="worker" if i==0 else "warrior")
 
         self._falling(s,t,wobble,drop)
         self.haze.fill((0,0,0,0))
@@ -211,8 +213,8 @@ class BoulderCutaway(CaveInCutaway):
         (3.39, .54, ((163,210),(182,202),(199,217),(217,218),(229,233))),
     )
 
-    def __init__(self, palette, colors):
-        super().__init__(palette,colors)
+    def __init__(self, palette, colors, *, looks=()):
+        super().__init__(palette,colors,looks=looks)
         self.pebbles = ((1.47,130,239,-13,2), (1.74,155,245,18,2),
                         (2.13,98,237,-23,3), (2.45,146,246,9,4),
                         (2.78,192,227,26,3), (2.97,114,235,-28,3),
@@ -236,11 +238,11 @@ class BoulderCutaway(CaveInCutaway):
             x,y = -26+325*progress,lane-29*progress
             color = self.coats[i%len(self.coats)]
             cast.append(((x,y),size,atan2(-29/.68,325),progress*52+i*1.31,
-                         mix(color,self.floor,.21),False,1.18,0.))
+                         mix(color,self.floor,.21),False,1.18,0.,i%len(self.coats)))
         x,y,look,run,planted = spotter_pose(t)
         if t >= .34:
             cast.append(((x,y),2.75,atan2(-57/.68,166)-.17*look,run*40,
-                         self.coats[0],planted,1.12,look))
+                         self.coats[0],planted,1.12,look,0))
         return sorted(cast,key=lambda pose: pose[0][1])
 
     def draw(self,target,frame):
@@ -271,9 +273,11 @@ class BoulderCutaway(CaveInCutaway):
         for center,size,*_ in ants:
             walker_shadow(self.shadows,center,size,(11,15,18,115))
         s.blit(self.shadows,(0,0))
-        for center,size,bearing,phase,color,planted,gait,look in ants:
+        for center,size,bearing,phase,color,planted,gait,look,index in ants:
             walker(s,center,size,bearing,phase,color,planted=planted,gait=gait,
-                   look_up=look,shadow=False)
+                   look_up=look,shadow=False,
+                   look=self.looks[index] if index < len(self.looks) else None,
+                   role="worker" if size==2.75 else "warrior")
         s.fill(INK,(0,0,W,14))
         s.fill(INK,(0,H-14,W,14))
         pg.transform.scale(s,target.get_size(),target)
