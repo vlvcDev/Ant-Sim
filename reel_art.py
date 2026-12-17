@@ -392,6 +392,42 @@ def _boulder_dust(surface, box, palette, age, visible):
         pg.draw.rect(surface,color,(x,y,size,size if j%5 else size+1))
 
 
+def _boulder_splash(surface, box, event, age, teams, visible):
+    """Short, low sprays in the colors of the ants actually hit."""
+    if not 0 <= age < 21 or not event.losses:
+        return
+    counts = {}
+    for _, _, team, _ in event.losses:
+        counts[team] = counts.get(team, 0) + 1
+    clip = surface.get_clip()
+    for team,count in sorted(counts.items()):
+        pigment = teams[team].color
+        for i in range(min(16, 9+count*2)):
+            t = (age - (i % 4)*.55)/21.
+            if not 0 <= t < 1:
+                continue
+            angle = i*2.39996323 + team*.79 + event.fell_at*.04
+            dx,dy = cos(angle),sin(angle)
+            side = max(abs(dx), abs(dy))
+            travel = 1.-(1.-t)**2
+            reach = .40 + .87*travel + (i%5)*(.033+.11*travel)
+            x = round(box.centerx + dx/side*box.w*reach)
+            y = round(box.centery + dy/side*box.h*reach)
+            size = max(1, round((3+i%4)*(1.-.73*t)))
+            if not clip.collidepoint(x,y):
+                continue
+            if visible is not None and not visible(x//CELL,y//CELL):
+                continue
+            fade = (1.-t)**.8
+            color = mix(surface.get_at((x,y))[:3],pigment,.95*fade)
+            tail = round(size*(.8+1.3*(1.-t)))
+            pg.draw.line(surface,color,(x-round(dx*tail),y-round(dy*tail)),
+                         (x,y),max(1,size//2))
+            pg.draw.rect(surface,color,(x-size//2,y-size//2,size,max(1,size-1)))
+            if size >= 4:
+                pg.draw.rect(surface,mix(color,WHITE,.24*fade),(x,y-1,2,1))
+
+
 def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_visible=None, settling_rubble=False):
     box = cave_in_bounds(event)
     cx, cy = box.center
@@ -405,9 +441,6 @@ def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_vi
             _boulder_warning(surface,box,palette,tick-event.warned_at)
             return
         impact_age = max(0,tick-event.fell_at)
-        hop = max(0., 4.-abs(impact_age-3.)*2)
-        if impact_age < 7:
-            _boulder(surface,box,palette,round(hop),max(0.,.09*(1.-impact_age/3.)))
         _boulder_dust(surface,box,palette,impact_age,dust_visible)
         return
     if event.fell_at is None:
@@ -720,8 +753,6 @@ class Art:
                                lambda x, y: supplied_mask(x, y) and fog.tile_visible(x, y))
         sky = self.light_shafts if self.light_shafts is not None and self.light_shafts.skylight else None
         s.blit(self.terrain, FIELD)
-        if collapse and collapse.boulder and collapse.fell_at is not None and art_tick >= collapse.fell_at+7:
-            _boulder(s,cave_in_bounds(collapse),self.palette)
         flood = getattr(race, "flash_flood", None)
         if self.flood_wet_floor is not None and flood is not None and show_deliveries:
             self.flood_wet_floor.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
@@ -852,6 +883,16 @@ class Art:
             else:
                 for mark in race.capture_marks:
                     capture_flash(s, mark, race.tick - mark.tick, race.teams)
+        if collapse and collapse.boulder and collapse.fell_at is not None:
+            box = cave_in_bounds(collapse)
+            if terrain_visible is None or terrain_visible(box.centerx//CELL,box.centery//CELL):
+                age = max(0,art_tick-collapse.fell_at)
+                if show_deliveries:
+                    _boulder_splash(s,box,collapse,age,race.teams,terrain_visible)
+                # Ground stains and the new spray both sit behind the rock
+                # during the bounce and after it settles.
+                hop = max(0.,4.-abs(age-3.)*2)
+                _boulder(s,box,self.palette,round(hop),max(0.,.09*(1.-age/3.)))
         if getattr(race, "ore_siege", False):
             for tick, owner, position in reversed(race.hero_impacts):
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
