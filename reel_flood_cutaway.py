@@ -34,6 +34,9 @@ FLOOD_ROUTES = (
 )
 
 
+FLOOD_INSCRIPTION = (81, 294)  # Wider stretch below the narrow banks.
+
+
 def flood_front(t):
     """The lip holds, then a single widening front runs at the camera."""
     head = smoothstep(clamped((t-.35)/1.50))
@@ -171,7 +174,7 @@ class FloodCutaway:
         s=self.canvas
         s.blit(self.ground,(0,0))
         # Shallow, wet lettering on the channel bed disappears under the surge.
-        inscribe(s,"FLASH FLOOD",(75,271),(147,210,216),
+        inscribe(s,"FLASH FLOOD",FLOOD_INSCRIPTION,(147,210,216),
                  .74*reveal(t,1.76,3.26),tilt=.24,wet=True,
                  sweep=lambda i: .87+.12*sin(t*12+i*.6))
         # The rock shelf sinks under the front; the side walls always mask

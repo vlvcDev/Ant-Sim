@@ -9,6 +9,7 @@ import reel_flood_cutaway as flood
 import reel_hero_entrance as hero
 import reel_stand_cutaway as stand
 from reel_palette import PALETTES
+from reel_scene_lettering import _dots
 
 
 class SceneLetteringTests(unittest.TestCase):
@@ -38,3 +39,13 @@ class SceneLetteringTests(unittest.TestCase):
                         shot.draw(target,frame)
                     baseline = pg.image.tobytes(target,"RGB")
                     self.assertEqual(result != baseline, frame == beat)
+
+
+    def test_flood_letters_fit_between_the_banks(self):
+        pal = PALETTES["moss"]
+        shot = flood.FloodCutaway(pal,pal.colonies[0][:2])
+        ox,oy = flood.FLOOD_INSCRIPTION
+        for dx,dy,index in _dots("FLASH FLOOD",11,.24):
+            for sx,sy in ((0,0),(1,0),(0,1),(1,1)):
+                self.assertEqual(shot.banks.get_at((ox+dx+sx,oy+dy+sy)).a,0,
+                                 f"Bank covers a pixel in letter {index+1}")
