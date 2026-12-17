@@ -152,3 +152,11 @@ not trigger it. Its own cutaway shows a rushing group and one ant braking
 and looking up. A hairline spreads into branching ceiling cracks as small
 chips fall. The boulder is not shown until the live drop; the full fall and
 impact play back on the simulation camera.
+
+Ore Siege's stacked ant rig now rolls a shared look from each full colony
+name. Abdomen proportions, antennae, warrior mandibles, shell markings and
+thorax ornaments are deterministic and independent of match RNG and team
+color. The Pick a Color portraits, zoomed-in workers, warriors and hero,
+and pond reflections reuse the same profile. Roles keep their visual cues,
+and the wide-shot silhouettes, specialty invader models, authored cinematic
+actors and simulation mechanics are unchanged.

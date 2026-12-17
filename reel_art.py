@@ -9,6 +9,7 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
+from reel_ant_gen import ant_look
 from reel_hero_pose import hero_action
 from reel_ant_sprites import (direction_frame, draw_hero_ant, draw_segmented_ant,
                               layered_sprite, paint_layered)
@@ -559,6 +560,9 @@ def hero_impact(surface, position, age, team_color):
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
                  hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False, shaft_count=None, shaft_temperature=None):
+        self.ant_looks = (tuple(ant_look(team.name) for team in race.teams)
+                          if getattr(race,"ore_siege",False) else ())
+
         self.palette = palette
         self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
         self.pond_ant_reflections = pond_ant_reflections
@@ -786,7 +790,8 @@ class Art:
                 angle,moving=facings.get(id(ant),(ant.angle,False))
                 stride=(int(art_tick*.5)+(ant.ready & 3))%4 if moving else -1
                 role="hero" if ant.is_hero else "worker" if ant.worker else "warrior"
-                sprite=layered_sprite(ant.colony["color"],role,direction_frame(angle),stride)
+                sprite=layered_sprite(ant.colony["color"],role,direction_frame(angle),stride,
+                                      look=self.ant_looks[ant.colony["id"]])
                 reflections.append((x*CELL,y*CELL,sprite))
         for pool in self.pools:
             pool.draw(s, race, art_tick, animate=show_deliveries,
@@ -970,7 +975,8 @@ class Art:
                     # linked workers read differently from moving traffic.
                     heading = bridge.gap.direction+pi/2+pi*(index%2)
                     paint_layered(s,x,y,mix(pigment,(230,247,221),.28),"worker",
-                                  heading,art_tick,moving=False,cave_light=ant_cave_light(x,y))
+                                  heading,art_tick,moving=False,cave_light=ant_cave_light(x,y),
+                                  look=self.ant_looks[ant.colony["id"]])
                 else:
                     pg.draw.circle(s, pigment, (x,y), 3)
         for ant in race.ants:
@@ -986,7 +992,7 @@ class Art:
             if segmented:
                 draw_segmented_ant(s, x, y, ant, art_tick,
                                    motion=facings.get(id(ant), (ant.angle, False)),
-                                   cave_light=ant_cave_light(x,y))
+                                   cave_light=ant_cave_light(x,y), look=self.ant_looks[ant.colony["id"]])
                 if not ant.worker and 0 < ant.surge_until and race.tick <= ant.surge_until:
                     pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
             elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not ant.worker and (siege or not ant.guard)):
@@ -1046,7 +1052,7 @@ class Art:
                 draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike,
                               action=action,
                               motion=facings.get(id(hero), (hero.angle, False)),
-                              cave_light=ant_cave_light(x,y))
+                              cave_light=ant_cave_light(x,y), look=self.ant_looks[hero.colony["id"]])
             else:
                 for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
                     pg.draw.polygon(s, color, ((x, y-radius), (x+radius, y),

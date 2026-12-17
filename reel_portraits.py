@@ -44,12 +44,12 @@ FEELER_POSES = (0., .45, .83, .45, 0., -.45, -.83, -.45)
 
 
 @lru_cache(maxsize=128)
-def layered_portrait(index, color, pose):
+def layered_portrait(index, color, pose, *, look=None):
     role, facing = INTRO_POSES[index]
     # Anchor every portrait on the thorax, so moving antennae never resize
     # the ant or jitter its placement relative to the label.
     small = layered_sprite(color, role, facing, -1, density=4, pitch=.82,
-                           feelers=FEELER_POSES[pose])
+                           feelers=FEELER_POSES[pose], look=look)
     tile = pygame.transform.scale_by(small,2)
     portrait = pygame.Surface((168,175),pygame.SRCALPHA)
     portrait.blit(tile,tile.get_rect(center=(84+(0,0,-6,6)[index],99)))

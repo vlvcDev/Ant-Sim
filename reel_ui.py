@@ -8,6 +8,7 @@ import pygame as p
 
 from reel_art import CELL, FIELD, ORE, nest_icon
 from reel_event_cues import TRUCE_LABEL_FRAMES
+from reel_ant_gen import ant_look
 from reel_portraits import FEELER_POSES, ant_portrait, layered_portrait
 from reel_war import OVERTIME_TICK, RALLY_ANTS
 from reel_timing import FPS
@@ -117,7 +118,7 @@ class ReelUI:
             top = 345 + (i // 2) * 211
             if hybrid:
                 pose = (frame//5+2*i)%len(FEELER_POSES)
-                portrait = layered_portrait(i,team.color,pose)
+                portrait = layered_portrait(i,team.color,pose,look=ant_look(team.name))
             else:
                 portrait = ant_portrait(i,team.color)
             s.blit(portrait, (cx-84, top))

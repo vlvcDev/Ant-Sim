@@ -4,6 +4,8 @@ from math import cos, pi, sin
 
 import pygame as pg
 
+from reel_ant_gen import SHELL_MARKS
+
 INK = (11, 16, 31)
 WHITE = (243, 246, 255)
 RADIUS = 10
@@ -69,11 +71,11 @@ def segmented_sprite(color, warrior, facing, stride):
     return tile
 
 
-def draw_segmented_ant(surface, x, y, ant, tick, *, motion=None, cave_light=None):
+def draw_segmented_ant(surface, x, y, ant, tick, *, motion=None, cave_light=None, look=None):
     if motion is not None:
         angle, moving = motion
         paint_layered(surface, x, y, ant.colony["color"], "worker" if ant.worker else "warrior",
-                      angle, tick, moving=moving, offset=ant.ready & 3, cave_light=cave_light)
+                      angle, tick, moving=moving, offset=ant.ready & 3, cave_light=cave_light, look=look)
         return
     facing = round(4*ant.angle/pi) % 8
     stride = (tick//4 + (ant.ready & 1)) % 2
@@ -155,7 +157,7 @@ def hero_recoil(age):
 
 
 def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, motion=None,
-                  action=None, cave_light=None):
+                  action=None, cave_light=None, look=None):
     if motion is not None:
         angle, moving = motion
         art_tick = tick if pose_tick is None else pose_tick
@@ -163,14 +165,14 @@ def draw_hero_ant(surface, x, y, ant, tick, *, pose_tick=None, strike=None, moti
             # Plant the stance around the unchanged gameplay position; the
             # pose has extra transparent margins so a full reach never clips.
             tile = layered_sprite(ant.colony["color"], "hero", direction_frame(angle),
-                                  -1, action=round(action*8)/8, cave_light=cave_light)
+                                  -1, action=round(action*8)/8, cave_light=cave_light, look=look)
             radius = tile.get_width()//2
             surface.blit(tile, (x-radius, y-radius))
             return
         recoil = hero_recoil(max(0,art_tick-strike)) if strike is not None and action is None else 0.
         paint_layered(surface, x-round(cos(angle)*recoil), y-round(sin(angle)*recoil),
                       ant.colony["color"], "hero", angle, art_tick,
-                      moving=moving and not recoil, offset=ant.ready & 3, cave_light=cave_light)
+                      moving=moving and not recoil, offset=ant.ready & 3, cave_light=cave_light, look=look)
         return
     facing = round(4*ant.angle/pi) % 8
     stride = (tick//4 + (ant.ready & 1)) % 2
@@ -194,19 +196,20 @@ def direction_frame(angle):
 
 
 def paint_layered(surface, x, y, color, role, angle, tick, *, moving=True, offset=0,
-                  cave_light=None):
+                  cave_light=None, look=None):
     stride = (int(tick*.5)+offset)%4 if moving else -1
-    tile = layered_sprite(color, role, direction_frame(angle), stride, cave_light=cave_light)
-    surface.blit(tile, (x-LAYER_RADIUS, y-LAYER_RADIUS))
+    tile = layered_sprite(color, role, direction_frame(angle), stride, cave_light=cave_light, look=look)
+    radius = tile.get_width()//2
+    surface.blit(tile, (x-radius, y-radius))
 
 
 @lru_cache(maxsize=3072)
 def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0.,
-                   action=0., cave_light=None):
+                   action=0., cave_light=None, look=None):
     """Pixel rig: yaw the feet and shell, then project height above the floor."""
     from math import tau
 
-    radius = (LAYER_RADIUS + (10 if action else 0))*density
+    radius = (LAYER_RADIUS + (3 if look is not None else 0) + (10 if action else 0))*density
     tile = pg.Surface((2*radius+1,)*2, pg.SRCALPHA)
     angle = facing*tau/DIRECTIONS
     co, si = cos(angle), sin(angle)
@@ -216,6 +219,16 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     pale = blend(coat, WHITE, .42)
     foot_ink = blend(INK, coat, .70)
     phase = (stride+.35)*pi*.5
+    if look is not None:
+        # Coat stays the team color; trim varies its value, never its hue.
+        trim = (blend(coat,INK,.64), blend(coat,WHITE,.64), blend(coat,INK,.41))[look.trim]
+    else:
+        trim = pale
+
+    def rear(u,v):
+        if look is None:
+            return u,v
+        return -3.1 + (u+3.1)*look.abdomen_length, v*look.abdomen_width
 
     def proj(u, v, z=0.):
         # Isotropic XY: movement direction stays correct on the map. Y is
@@ -238,7 +251,7 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
         pg.draw.lines(tile, INK, False, path, width*density)
         pg.draw.lines(tile, tone, False, path, density)
 
-    def shell(profile, high, color):
+    def shell(profile, high, color, marking=None, badge=False):
         bottom = [proj(u,v,.75) for u,v in profile]
         top = [proj(u,v,high) for u,v in profile]
         for i in range(len(profile)):
@@ -250,6 +263,21 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
             color = tuple(round(v+(255-v)*power*t/255) for v,t in zip(color,tint))
         pg.draw.polygon(tile, color, top)
         pg.draw.polygon(tile, INK, top, density)
+        if marking is not None:
+            for points in marking:
+                pg.draw.polygon(tile, blend(trim,color,.12),
+                                [proj(*rear(u,v),high) for u,v in points])
+        if badge and look is not None:
+            # A pigment collar, a diamond plate or two stamped studs.
+            decor = (
+                (((-1.45,-1.55),(-.48,-1.55),(-.48,1.55),(-1.45,1.55)),),
+                (((-1.25,0.),(.2,-1.35),(1.35,0.),(.2,1.35)),),
+                (((-.83,-1.65),(.42,-1.65),(.42,-.4),(-.83,-.4)),
+                 ((-.83,.4),(.42,.4),(.42,1.65),(-.83,1.65))),
+            )[look.marking % 3]
+            tint = blend(INK,coat,.47) if look.trim == 1 else blend(coat,WHITE,.71)
+            for points in decor:
+                pg.draw.polygon(tile,tint,[proj(u,v,high) for u,v in points])
         # Pick the screen-lit rim, not a highlight that rotates with the ant.
         light = min(range(len(top)),key=lambda i: top[i][1]+.30*top[i][0])
         j = min(((light-1)%len(top),(light+1)%len(top)),
@@ -279,22 +307,31 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
 
     feelers += action*1.55
     for side in (-1,1):
-        head_limb(((6.,side*1.25,2.6),(8.25,side*3.+feelers*.40,2.7),
-              (10.5-side*feelers*.16,side*3.9+feelers,2.2)),
+        antenna = 1. if look is None else look.antenna_length
+        flare = 1. if look is None else look.antenna_flare
+        jaw = 1. if look is None else look.mandible
+        head_limb(((6.,side*1.25,2.6),(6.+2.25*antenna,side*3.*flare+feelers*.40,2.7),
+              (6.+4.5*antenna-side*feelers*.16,side*3.9*flare+feelers,2.2)),
              HERO_GOLD if hero else pale)
         if role != "worker":
-            head_limb(((6.1,side*.95,1.8),(7.8,side*1.8,1.5),(8.9,side*.76,1.4)), pale)
+            head_limb(((6.1,side*.95,1.8),(6.1+1.7*jaw,side*1.8,1.5),
+                       (6.1+2.8*jaw,side*.76,1.4)), pale)
 
-    abdomen = (((-10.4,0.),(-8.6,-2.9),(-5.5,-3.1),(-3.1,-1.2),(-3.1,1.2),
-                (-5.5,3.1),(-8.6,2.9)))
+    abdomen = tuple(rear(u,v) for u,v in (
+        (-10.4,0.),(-8.6,-2.9),(-5.5,-3.1),(-3.1,-1.2),(-3.1,1.2),
+        (-5.5,3.1),(-8.6,2.9)))
+    markings = None
+    if look is not None:
+        mark = SHELL_MARKS[look.marking]
+        markings = (mark, tuple((u,-v) for u,v in mark)) if look.marking == 2 else (mark,)
     thorax = ((-3.,0.),(-1.6,-2.3),(1.7,-2.3),(3.,0.),(1.7,2.3),(-1.6,2.3))
     wide = 2.9 if role != "worker" else 2.4
     head = ((2.7,0.),(4.25,-wide),(6.5,-wide),(7.65,-1.),
             (7.65,1.),(6.5,wide),(4.25,wide))
     head = tuple((u+action*1.35,v) for u,v in head)
-    for profile,z,tint,center in sorted((
-            (abdomen,3.5,coat,-6.4), (thorax,3.5,HERO_GOLD if hero else coat,0.),
-            (head,3.15-action*.65,pale if role != "worker" else coat,5.4+action*1.35)),
+    for profile,z,tint,center,mark in sorted((
+            (abdomen,3.5,coat,-6.4,markings), (thorax,3.5,HERO_GOLD if hero else coat,0.,None),
+            (head,3.15-action*.65,pale if role != "worker" else coat,5.4+action*1.35,None)),
             key=lambda part: proj(part[3],0.)[1]):
-        shell(profile,z,tint)
+        shell(profile,z,tint,mark,badge=(center == 0.))
     return tile
