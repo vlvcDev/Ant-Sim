@@ -12,6 +12,7 @@ from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker, walker_shadow
 from reel_motion import turn_toward
 from reel_timing import FPS
+from reel_scene_lettering import inscribe, reveal
 
 
 # The main fracture and the smaller branching seams belong to the moving slab.
@@ -138,6 +139,8 @@ class CaveInCutaway:
         if drop > 5:
             s.fill(self.rock,(0,0,W,drop-5))
         s.blit(self.slab,(wobble,drop-5))
+        inscribe(s,"CAVE-IN",(96+wobble,69+drop-5),mix(self.edge,self.backlight,.35),
+                 .84*reveal(t,2.14,3.76),tilt=.32)
 
         def fracture(points, progress, thickness):
             line = [(x+wobble,y+drop-5) for x,y in visible_line(points,progress)]
@@ -257,6 +260,8 @@ class BoulderCutaway(CaveInCutaway):
         wobble = round(sin(t*30)*shift*2.)
         roof_y = -14
         s.blit(self.slab,(wobble,roof_y))
+        inscribe(s,"CAVE-IN",(96+wobble,71+roof_y),mix(self.edge,self.backlight,.35),
+                 .84*reveal(t,2.06,3.75),tilt=.32)
         bevel = mix(self.rock,self.backlight,.50)
         for i,(start,duration,points) in enumerate(self.seams):
             if t < start:

@@ -12,6 +12,7 @@ from reel_ant_sprites import direction_frame, layered_sprite
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
 from reel_timing import FPS
+from reel_scene_lettering import inscribe, reveal
 from reel_event_camera import smoothstep
 
 W, H = 270, 480
@@ -223,6 +224,9 @@ class TrappedNestCutaway:
         pg.draw.lines(s,INK,False,branch,3)
         if phase>5.1:
             pg.draw.lines(s,mix(AMBER,self.dark,.64),False,branch,1)
+        inscribe(s,"IT'S A TRAP!",(41,268),(248,199,133),
+                 reveal(t,.19,1.23),tilt=-.6,
+                 sweep=lambda i: .22+.018*i+.40*clamped((t-(.93-i*.035))/.24))
         if t>1.27:
             fade=round(235*smoothstep(clamped((t-1.27)/.18)))
             veil=pg.Surface((W,H),pg.SRCALPHA)

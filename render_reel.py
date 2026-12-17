@@ -46,7 +46,6 @@ from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_poo
 from reel_hero_pose import landed_strike
 from reel_motion import FacingHistory, capture_positions, facing_actors, midpoint_positions
 from reel_ore_follow import OreFollowProbe
-from reel_comic_caption import draw_interjection
 from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, CutawayEvents, StandBeat,
                            first_playback_frames, insert_soundtrack)
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
@@ -589,7 +588,6 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             print(f"{label} at {frame/FPS:.2f}s; {beat_name} at {(impact_frame+CUTSCENE_FRAMES)/FPS:.2f}s.")
                             for beat in range(CUTSCENE_FRAMES):
                                 cutaway.draw(canvas, beat)
-                                draw_interjection(canvas, cutscene.kind, beat)
                                 ffmpeg.stdin.write(pg.image.tobytes(canvas, "RGB"))
                         elapsed = (frame - INTRO * FPS) / FPS
                         if hybrid and frame >= INTRO*FPS+match_frames:

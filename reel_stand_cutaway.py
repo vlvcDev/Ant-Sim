@@ -12,6 +12,7 @@ from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, w
 from reel_cutscene_props import dress
 from reel_motion import turn_toward
 from reel_timing import FPS
+from reel_scene_lettering import inscribe, reveal
 
 PAPER = (247, 240, 210)
 
@@ -250,6 +251,9 @@ class LastStandCutaway:
         t = max(0,min(FRAMES-1,frame))/FPS
         s = self.canvas
         s.blit(self.set,(0,0))
+        # A worn motto on the fort's lintel catches the light as the line forms.
+        inscribe(s,"LAST STAND",(80,119),mix(self.edge,self.defender,.20),
+                 .82*reveal(t,2.28,3.87),tilt=.15)
         self._brace_stones(s,t)
         actors = sorted((*self._defenders(t),*self._attackers(t)),key=lambda pose:pose[1])
         for x,y,size,*_ in actors:

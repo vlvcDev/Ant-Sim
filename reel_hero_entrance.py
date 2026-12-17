@@ -12,6 +12,7 @@ from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
 from reel_cutscene_crowd import Route, stage_crowd
 from reel_timing import FPS
+from reel_scene_lettering import inscribe, reveal
 
 BLACK = (8, 12, 17)
 COLD = (111, 150, 145)
@@ -185,6 +186,10 @@ class HeroEntrance:
                look=self.hero_look,jaw_open=mandible_flare(t),leg_pose=pose)
         # The original roof masks the abdomen as the Hero emerges.
         s.blit(self.overhang,(0,0))
+        # The first step lights an inscription above the nest mouth.
+        lamp = mix(self.coat,(248,225,182),.63)
+        inscribe(s,"HERO RISES",(79,183),lamp,.77*reveal(t,2.14,3.80),
+                 tilt=-.26,sweep=lambda i: .85+.15*sin(t*6+i*.43))
 
     def draw(self,target,frame):
         t=max(0,min(FRAMES-1,frame))/FPS

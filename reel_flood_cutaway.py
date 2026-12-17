@@ -14,6 +14,7 @@ from reel_cutscene_crowd import Route, stage_crowd
 from reel_flood_art import FOAM
 from reel_pool import tint_pool_floor
 from reel_timing import FPS
+from reel_scene_lettering import inscribe, reveal
 
 
 # Two columns meet at the waterline. A lone scout pauses on the bend;
@@ -169,6 +170,10 @@ class FloodCutaway:
         t=max(0,min(FRAMES-1,frame))/FPS
         s=self.canvas
         s.blit(self.ground,(0,0))
+        # Shallow, wet lettering on the channel bed disappears under the surge.
+        inscribe(s,"FLASH FLOOD",(75,271),(147,210,216),
+                 .74*reveal(t,1.76,3.26),tilt=.24,wet=True,
+                 sweep=lambda i: .87+.12*sin(t*12+i*.6))
         # The rock shelf sinks under the front; the side walls always mask
         # the water, so it never looks like a separate flat asset.
         sink=smoothstep(clamped((t-1.56)/.86))
