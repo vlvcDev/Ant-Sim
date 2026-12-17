@@ -51,6 +51,8 @@ from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, CutawayEvents, StandBeat,
 from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
 
 RATE = 44_100
+ORE_SIEGE_CAPTURE_COOLDOWN = True
+
 PROCEDURAL_CUES = {
     **dict.fromkeys(CAVE_IN_CUES,cave_in_cue),
     **dict.fromkeys(FLOOD_CUES,flood_cue),
@@ -273,11 +275,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
-           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=False):
+           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
+    if capture_ore_cooldown is None:
+        capture_ore_cooldown = hybrid and ORE_SIEGE_CAPTURE_COOLDOWN
     if ore_pickup_art is None:
         ore_pickup_art = hybrid
     if ant_cave_lighting is None:
@@ -685,8 +689,12 @@ def main():
     parser.add_argument("--real-time", action="store_true", help="disable speed ramps and slow-motion close-ups in siege modes")
     parser.add_argument("--theme", choices=("auto", *PALETTES), default="auto",
                         help="seeded cave and colony colors; classic keeps the original look")
-    parser.add_argument("--capture-ore-cooldown", action="store_true",
-                        help="experimental Ore Siege: new captures wait eight seconds before accepting ore")
+    cooldown = parser.add_mutually_exclusive_group()
+    cooldown.add_argument("--capture-ore-cooldown", dest="capture_ore_cooldown", action="store_true",
+                          help="Ore Siege: new captures wait eight seconds before accepting ore (default)")
+    cooldown.add_argument("--no-capture-ore-cooldown", dest="capture_ore_cooldown", action="store_false",
+                          help="Ore Siege: use immediate ore drop-offs for comparison")
+    parser.set_defaults(capture_ore_cooldown=None)
     parser.add_argument("--home-muster", action="store_true",
                         help="experimental Ore Siege: ore creates warriors at home or the oldest held fort")
     parser.add_argument("--fort-workers", action="store_true",

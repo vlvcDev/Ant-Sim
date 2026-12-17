@@ -98,3 +98,30 @@ class OreDropoffCooldownTests(unittest.TestCase):
     def test_flag_is_ore_siege_only(self):
         with self.assertRaisesRegex(ValueError,"only applies to Ore Siege"):
             render(Path("/tmp/cooldown-do-not-render.mp4"),4,mode="war",capture_ore_cooldown=True)
+
+    def test_render_cli_defaults_only_ore_siege_to_cooldown(self):
+        from render_reel import main
+
+        class PreplayReached(Exception):
+            pass
+
+        for mode, flags, expected in (
+                ("ore-siege", [], True),
+                ("ore-siege", ["--no-capture-ore-cooldown"], False),
+                ("ore-siege", ["--capture-ore-cooldown"], True),
+                ("war", [], False)):
+            with self.subTest(mode=mode,flags=flags), patch(
+                    "sys.argv", ["render_reel.py","--mode",mode,"--seed","89",
+                                 "--output","/tmp/ore-cooldown-default-test.mp4",*flags]), patch(
+                    "render_reel.war_match_length",side_effect=PreplayReached) as preview:
+                with self.assertRaises(PreplayReached):
+                    main()
+                self.assertIs(preview.call_args.kwargs["capture_ore_cooldown"],expected)
+
+    def test_seed_scout_uses_the_same_cooldown_without_publishing(self):
+        from buffer_publish import PublishError, choose_seed
+
+        with patch("render_reel.war_match_length",side_effect=ValueError("test seed")) as preview:
+            with self.assertRaises(PublishError):
+                choose_seed([(89,"moss")])
+        self.assertIs(preview.call_args.kwargs["capture_ore_cooldown"],True)

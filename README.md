@@ -212,7 +212,11 @@ are unchanged. This does not affect Ant War or Resource Battle.
 
 Small neutral camps can be captured by warriors. Every camp capture or
 recapture immediately grants four unarmed workers to the new owner. Held
-camps count as forts for survival and ore delivery. A team loses only when
+camps count as forts for survival and ore delivery. In standard Ore Siege
+renders, newly taken forts wait eight seconds before accepting ore, unless
+the site is the colony's only remaining fort. Use
+`--no-capture-ore-cooldown` for the original immediate drop-offs.
+A team loses only when
 it holds neither a starting fort nor a camp. There are no passive warrior
 spawns. Veins replenish after a short pause. Every four seconds, each living
 colony spawns one worker at a held site, regardless of how many sites it owns.

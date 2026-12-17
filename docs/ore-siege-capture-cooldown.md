@@ -1,7 +1,8 @@
 # Captured-fort ore cooldown trial
 
-**Keep off by default.** The experimental `--capture-ore-cooldown` flag
-makes a newly taken fort or camp wait eight simulation seconds before
+**On by default in standard Ore Siege renders.** Use
+`--no-capture-ore-cooldown` to reproduce the original immediate drop-offs.
+A newly taken fort or camp waits eight simulation seconds before
 accepting ore. A recapture starts a new timer. If the site becomes that
 colony's only remaining fort, it accepts ore immediately. Couriers keep
 their cargo and reroute to an accepting site; when none can accept it
@@ -10,7 +11,10 @@ ownership, the camp's four-worker reward, passive workers, and the
 one-ore-one-warrior rule are unchanged. The home-muster experiment was
 off in both arms.
 
-## Result
+The cooldown was kept for pacing after reviewing the same-seed replay;
+the trial did not establish a reduction in sweeps.
+
+## Original trial results
 
 48 matched seeds (12017100–12017147), with the usual Ore Siege map and
 event rules. Forty seed pairs finished and had an enemy home capture
