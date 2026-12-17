@@ -97,7 +97,8 @@ class OreFollowProbe:
         team = ant.colony["id"]
         first = self.race.ore_delivered[team] == 0
         result = self._deliver(ant,site)
-        if result and route is not None:
+        if (result and route is not None and
+                (not getattr(self.race,"home_muster",False) or self.race._ore_spawn_site(site)==site)):
             pickup, trace = route
             when = self.race.tick
             if first and MIN_TRAVEL <= when-pickup <= MAX_TRAVEL and len(trace)==when-pickup:

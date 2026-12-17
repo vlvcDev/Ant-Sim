@@ -133,7 +133,8 @@ class OreSiege(War):
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                  shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
-                 cave_layout="classic", boulder_cave_in=False):
+                 cave_layout="classic", boulder_cave_in=False, home_muster=False):
+        self.home_muster = home_muster
         self.trap_rng = Random(f"ant-arena/ore-siege/trapped-nest/v1/{seed}") if trapped_nest else None
         self.trapped_nests = []
         self.invader_kind = invader_kind
@@ -405,6 +406,24 @@ class OreSiege(War):
         ant.recoil_y *= .42
         return point
 
+    def _ore_spawn_site(self, delivery_site):
+        if not self.home_muster:
+            return delivery_site
+        team = self.forts[delivery_site].owner
+        if self.forts[team].owner == team:
+            return team
+        # Among forts still owned, prefer the longest-held current tenure.
+        # A lost and later recaptured fort gets a new tenure, not its old date.
+        held = {i for i, fort in enumerate(self.forts) if fort.owner == team}
+        since = {}
+        for tick, owner, _, index in reversed(self.taken):
+            if index in held and owner == team:
+                since[index] = max(since.get(index,-1),tick)
+        for tick, owner, index, _ in reversed(self.recruited):
+            if index in held and owner == team:
+                since[index] = max(since.get(index,-1),tick)
+        return min(held,key=lambda i: (since.get(i,-1),i))
+
     def _deliver(self, ant, fort_index):
         team = ant.colony["id"]
         fort = self.forts[fort_index]
@@ -420,7 +439,9 @@ class OreSiege(War):
         if self.tick - self._last_ore_flash.get(fort_index, -ORE_FLASH_SPACING) >= ORE_FLASH_SPACING:
             self.ore_flashes.append((self.tick, fort_index, team, (ant.x, ant.y)))
             self._last_ore_flash[fort_index] = self.tick
-        self._spawn(fort_index, guard=False)
+        muster = self._ore_spawn_site(fort_index)
+        spawn_fort = self.forts[muster]
+        self._spawn(muster, guard=False)
         # Send a few new warriors to secure smaller outposts, then fall back
         # to the usual siege behavior once the objective is held.
         if self.ore_delivered[team] % 3 == 1 and len(self.leaders()) > 2:
@@ -429,12 +450,12 @@ class OreSiege(War):
             if camps:
                 self.ants[-1].camp_target = min(camps, key=lambda i: (
                     self.forts[i].owner is not None,
-                    self.map.path_length(fort.center, self.forts[i].center)))
-        if fort.spawned_at != self.tick:
-            fort.spawned_count = 0
-        fort.spawned_at = self.tick
-        fort.spawned_count += 1
-        self.births.append((self.tick, team, fort_index))
+                    self.map.path_length(spawn_fort.center, self.forts[i].center)))
+        if spawn_fort.spawned_at != self.tick:
+            spawn_fort.spawned_count = 0
+        spawn_fort.spawned_at = self.tick
+        spawn_fort.spawned_count += 1
+        self.births.append((self.tick, team, muster))
         return True
 
     def _resolve_fallen_ants(self, remaining, captors):
