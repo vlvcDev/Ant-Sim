@@ -39,6 +39,14 @@ class CrowdTests(unittest.TestCase):
                     if routes is FLOOD_ROUTES and pose is not None and 60 < pose.center[0] < 210:
                         self.assertGreater(pose.center[1],flood_front(i/30)+8)
 
+    def test_flood_ants_enter_from_beyond_the_whole_sprite_margin(self):
+        for route in FLOOD_ROUTES:
+            start,brakes,_,_ = route.times
+            threat = (136,185)
+            self.assertIsNone(crowd_pose(route,start-.001,threat))
+            self.assertFalse(crowd_in_frame(route,crowd_pose(route,start,threat)),route)
+            self.assertTrue(crowd_in_frame(route,crowd_pose(route,brakes,threat)),route)
+
     def test_every_fleeing_ant_keeps_running_until_fully_off_frame(self):
         for routes,threat in ((FLOOD_ROUTES,(136,185)),(HERO_ATTACKERS,(135,285))):
             for route in routes:
