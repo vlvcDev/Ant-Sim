@@ -200,12 +200,24 @@ def spotter_pose(t):
 class BoulderCutaway(CaveInCutaway):
     """A low-angle rush through the chamber; only one ant clocks the ceiling."""
 
-    def __init__(self, palette, colors):
-        from reel_art import _boulder
+    # The first hairline opens directly above the spotter. Later branches
+    # fan outward across the ceiling without outlining a detachable rock.
+    seams = (
+        (1.18, 2.06, ((123,61),(132,84),(126,107),(143,127),(136,148),
+                      (151,169),(145,191),(163,210),(160,247))),
+        (1.96, 1.10, ((126,107),(105,114),(94,132),(70,135),(49,157),(22,159))),
+        (2.43, .90, ((143,127),(166,120),(182,139),(205,138),(238,157))),
+        (2.96, .76, ((151,169),(128,176),(111,193),(90,194),(73,214))),
+        (3.39, .54, ((163,210),(182,202),(199,217),(217,218),(229,233))),
+    )
 
+    def __init__(self, palette, colors):
         super().__init__(palette,colors)
-        self.boulder = pg.Surface((124,122),pg.SRCALPHA)
-        _boulder(self.boulder,self.boulder.get_rect(),palette)
+        self.pebbles = ((1.47,130,239,-13,2), (1.74,155,245,18,2),
+                        (2.13,98,237,-23,3), (2.45,146,246,9,4),
+                        (2.78,192,227,26,3), (2.97,114,235,-28,3),
+                        (3.27,160,246,12,4), (3.47,145,244,-20,4),
+                        (3.55,180,243,17,5), (3.66,131,246,-14,3))
         self.coats = colors or ((152,202,183),(186,152,207))
         self.shadows = pg.Surface((W,H),pg.SRCALPHA)
         # Keep the rushing lanes physically behind the spotter's foreground
@@ -235,20 +247,23 @@ class BoulderCutaway(CaveInCutaway):
         t = max(0,min(FRAMES-1,frame))/FPS
         s = self.canvas
         s.blit(self.back,(0,0))
+        # The roof stays in place. Only the seams widen and chips fall;
+        # the actual boulder first appears on the gameplay camera.
         shift = smoothstep(clamped((t-1.65)/1.55))
         wobble = round(sin(t*30)*shift*2.)
-        s.blit(self.slab,(wobble,-14))
-        # Reveal the whole silhouette before the reaction; the real crush
-        # happens once, back on the gameplay camera.
-        release = clamped((t-3.57)/.42)
-        drop = round(shift*10 + 18*release**2)
-        s.blit(self.boulder,(104+wobble,105+drop))
-        seam = ((96,96),(108,119),(104,137),(99,156),(109,175))
-        if t > 1.37:
-            crack = visible_line(seam,(t-1.37)/1.78)
-            pg.draw.lines(s,self.dark,False,crack,3)
-            pg.draw.lines(s,self.backlight,False,[(x,y+1) for x,y in crack],1)
-        self._falling(s,t,wobble,drop*.28)
+        roof_y = -14
+        s.blit(self.slab,(wobble,roof_y))
+        bevel = mix(self.rock,self.backlight,.50)
+        for i,(start,duration,points) in enumerate(self.seams):
+            if t < start:
+                continue
+            age = t-start
+            crack = [(x+wobble,y+roof_y)
+                     for x,y in visible_line(points,age/duration)]
+            width = round(1 + (3 if i == 0 else 1) * smoothstep(clamped(age/1.1)))
+            pg.draw.lines(s,bevel,False,[(x,y+1) for x,y in crack],width+1)
+            pg.draw.lines(s,self.dark,False,crack,width)
+        self._falling(s,t,wobble,0)
         ants = self._ants(t)
         # Shadows are translucent floor details, never painted on shells.
         # Bodies are sorted by ground contact, not by narrative importance.

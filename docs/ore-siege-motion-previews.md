@@ -149,5 +149,6 @@ replaces the normal collapse family, lands on a compact 21-tile footprint,
 and stays as a permanent obstacle. Landing sites avoid forts and veins
 and must leave neighboring passages connected. Unsafe or quiet maps may
 not trigger it. Its own cutaway shows a rushing group and one ant braking
-and looking up. The cutaway begins before the live drop. It ends on a small slip; the
-full fall and impact play back on the simulation camera.
+and looking up. A hairline spreads into branching ceiling cracks as small
+chips fall. The boulder is not shown until the live drop; the full fall and
+impact play back on the simulation camera.

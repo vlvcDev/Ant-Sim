@@ -254,8 +254,15 @@ class CutsceneTests(unittest.TestCase):
         np.testing.assert_array_equal(pixels(66),pixels(66))
         # The floor keeps moving around the stationary spotter.
         self.assertGreater(np.count_nonzero(pixels(66)[:,270:]!=pixels(90)[:,270:]),200)
-        # Late in the cutaway the same boulder detaches from the roof.
-        self.assertGreater(np.count_nonzero(pixels(90)[:,110:275]!=pixels(116)[:,110:275]),500)
+        # A seam opens overhead and spreads outward.
+        opening, late = pixels(25), pixels(116)
+        self.assertGreater(np.count_nonzero(opening[:,35:225]!=late[:,35:225]),500)
+        from unittest.mock import patch
+        # The cinematic must never use the live boulder sprite.
+        with patch("reel_art._boulder", side_effect=AssertionError("live rock in cutaway")):
+            crack_only = BoulderCutaway(PALETTES["ember"], ())
+            for tick in (0, 58, 90, FRAMES-1):
+                crack_only.draw(target,tick)
 
     def test_original_audio_on_either_side_of_the_insert_is_exact(self):
         with TemporaryDirectory() as work:
