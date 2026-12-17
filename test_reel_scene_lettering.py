@@ -25,7 +25,6 @@ class SceneLetteringTests(unittest.TestCase):
             (trap,trap.TrappedNestCutaway(pal,a,b),101),
             (flood,flood.FloodCutaway(pal,(a,b)),68),
             (cave,cave.CaveInCutaway(pal,(a,b)),85),
-            (cave,cave.BoulderCutaway(pal,(a,b)),85),
             (hero,hero.HeroEntrance(pal,a,b),87),
             (stand,stand.LastStandCutaway(pal,a,b,defenders=10,main_fort=True),90),
         )

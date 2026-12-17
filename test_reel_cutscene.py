@@ -229,7 +229,7 @@ class CutsceneTests(unittest.TestCase):
 
     def test_boulder_spotter_stops_and_looks_up_while_crowd_keeps_moving(self):
         import pygame as pg
-        from reel_cave_cutaway import BoulderCutaway, spotter_pose
+        from reel_cave_cutaway import CaveInCutaway, spotter_pose
         from reel_art import PALETTES
         self.assertFalse(spotter_pose(1.)[-1])
         a,b = spotter_pose(2.2),spotter_pose(3.)
@@ -242,7 +242,7 @@ class CutsceneTests(unittest.TestCase):
             self.addCleanup(pg.display.quit)
         if pg.display.get_surface() is None:
             pg.display.set_mode((1,1))
-        scene = BoulderCutaway(PALETTES["ember"], ((138,208,228),(177,145,209)))
+        scene = CaveInCutaway(PALETTES["ember"], ((138,208,228),(177,145,209)))
         target = pg.Surface((270,480))
         for tick in range(50,105):
             ants = scene._ants(tick/FPS)
@@ -263,7 +263,7 @@ class CutsceneTests(unittest.TestCase):
         from unittest.mock import patch
         # The cinematic must never use the live boulder sprite.
         with patch("reel_art._boulder", side_effect=AssertionError("live rock in cutaway")):
-            crack_only = BoulderCutaway(PALETTES["ember"], ())
+            crack_only = CaveInCutaway(PALETTES["ember"], ())
             for tick in (0, 58, 90, FRAMES-1):
                 crack_only.draw(target,tick)
 

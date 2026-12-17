@@ -5,7 +5,7 @@ import pygame as pg
 
 from reel_ant_gen import ant_look
 from reel_ant_sprites import layered_sprite
-from reel_cave_cutaway import BoulderCutaway, CaveInCutaway
+from reel_cave_cutaway import CaveInCutaway
 from reel_cutscene_art import TrappedNestCutaway
 from reel_flood_cutaway import FloodCutaway
 from reel_hero_entrance import HeroEntrance
@@ -15,7 +15,7 @@ from reel_victory import FortVictory
 
 
 class CinematicLookTests(unittest.TestCase):
-    def test_all_seven_scene_casts_reuse_named_profiles(self):
+    def test_all_scene_casts_reuse_named_profiles(self):
         if not pg.display.get_init():
             pg.display.init()
             self.addCleanup(pg.display.quit)
@@ -28,8 +28,7 @@ class CinematicLookTests(unittest.TestCase):
         names = ("Glorp","Glen")
         a,b = looks = tuple(map(ant_look,names))
         cases = (
-            (CaveInCutaway(cave,coats,looks=looks),77,{a,b}),
-            (BoulderCutaway(cave,coats,looks=looks),91,{a,b}),
+            (CaveInCutaway(cave,coats,looks=looks),91,{a,b}),
             (FloodCutaway(cave,coats,looks=looks),76,{a,b}),
             (TrappedNestCutaway(cave,*coats,attacker_look=a),66,{a}),
             (LastStandCutaway(cave,*coats,defenders=10,main_fort=True,
@@ -47,7 +46,7 @@ class CinematicLookTests(unittest.TestCase):
                     hero, = [call for call in draw.call_args_list if call.args[1]=="hero"]
                     self.assertIs(hero.kwargs["look"],a)
                     self.assertEqual(len(hero.kwargs["leg_pose"]),6)
-                if isinstance(scene,BoulderCutaway):
+                if isinstance(scene,CaveInCutaway):
                     lookout, = [call for call in draw.call_args_list if call.args[1]=="worker"]
                     self.assertEqual(lookout.kwargs["look_up"],1.)
                     self.assertEqual(lookout.args[3],-1)

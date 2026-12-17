@@ -148,10 +148,10 @@ and their timing stay unchanged; the other modes retain the arcade score.
 replaces the normal collapse family, lands on a compact 21-tile footprint,
 and stays as a permanent obstacle. Landing sites avoid forts and veins
 and must leave neighboring passages connected. Unsafe or quiet maps may
-not trigger it. Its own cutaway shows a rushing group and one ant braking
-and looking up. A hairline spreads into branching ceiling cracks as small
-chips fall. The boulder is not shown until the live drop; the full fall and
-impact play back on the simulation camera.
+not trigger it. Both collapse types share the same cutaway: a rushing group
+and one ant braking and looking up as a hairline branches overhead. The
+actual collapse or boulder first appears on the gameplay camera. Regular
+collapses retain their normal simulation rules.
 
 Ore Siege's stacked ant rig now rolls a shared look from each full colony
 name. Abdomen proportions, antennae, warrior mandibles, shell markings and

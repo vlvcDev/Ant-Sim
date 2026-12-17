@@ -10,16 +10,8 @@ from reel_cinematic import ShotLens
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker, walker_shadow
-from reel_motion import turn_toward
 from reel_timing import FPS
 from reel_scene_lettering import inscribe, reveal
-
-
-# The main fracture and the smaller branching seams belong to the moving slab.
-CRACK = ((31,101),(57,113),(75,144),(99,138),(112,165),(138,159),
-         (157,179),(176,163),(194,188),(217,184),(234,210),(258,205))
-BRANCHES = (((75,144),(69,169),(83,187)), ((138,159),(143,131),(162,116),(161,93)),
-            ((194,188),(187,214),(202,232)), ((234,210),(242,191),(257,180)))
 
 
 def visible_line(points, progress):
@@ -31,7 +23,30 @@ def visible_line(points, progress):
     return [*points[:index+1], (round(x+(tx-x)*u), round(y+(ty-y)*u))]
 
 
+def spotter_pose(t):
+    """Position, head lift and foot plant for the one ant who notices."""
+    run = clamped((t-.34)/1.30)
+    # Most of the approach is a rush; brake only on the last few strides.
+    run = 1.-(1.-run)**1.38
+    look = smoothstep(clamped((t-1.63)/.27))
+    recoil = smoothstep(clamped((t-3.49)/.27))
+    return (-30+166*run-11*recoil,382-57*run+6*recoil,look,run,1.49 <= t < 3.49)
+
+
 class CaveInCutaway:
+    """Rushing ants and cracking rock, with the fall reserved for gameplay."""
+
+    # The first hairline opens directly above the spotter. Later branches
+    # fan outward across the ceiling without outlining a detachable rock.
+    seams = (
+        (1.18, 2.06, ((123,61),(132,84),(126,107),(143,127),(136,148),
+                      (151,169),(145,191),(163,210),(160,247))),
+        (1.96, 1.10, ((126,107),(105,114),(94,132),(70,135),(49,157),(22,159))),
+        (2.43, .90, ((143,127),(166,120),(182,139),(205,138),(238,157))),
+        (2.96, .76, ((151,169),(128,176),(111,193),(90,194),(73,214))),
+        (3.39, .54, ((163,210),(182,202),(199,217),(217,218),(229,233))),
+    )
+
     def __init__(self, palette, colors, *, looks=()):
         self.colors = colors
         self.looks = looks
@@ -44,16 +59,19 @@ class CaveInCutaway:
         self.canvas = pg.Surface((W,H)).convert()
         self.back = self._wall()
         self.slab = self._slab()
-        self.haze = pg.Surface((W,H), pg.SRCALPHA)
-        rng = Random(30761)
-        self.pebbles = [(when, x, y, drift, size)
-                        for when, x, y, drift, size in
-                        ((.58,71,240,17,2), (1.08,168,248,-17,4), (1.51,212,239,-15,4),
-                         (1.94,124,268,-22,5), (2.18,199,235,19,5), (2.43,88,253,22,6),
-                         (2.64,169,255,-13,6), (2.83,137,267,14,9), (3.17,185,244,18,9))]
-        self.grit = tuple((rng.uniform(.85,3.80), rng.randrange(41,245),
-                           rng.randrange(220,277), rng.uniform(-34,34), rng.randrange(1,4))
-                          for _ in range(68))
+        self.pebbles = ((1.47,130,239,-13,2), (1.74,155,245,18,2),
+                        (2.13,98,237,-23,3), (2.45,146,246,9,4),
+                        (2.78,192,227,26,3), (2.97,114,235,-28,3),
+                        (3.27,160,246,12,4), (3.47,145,244,-20,4),
+                        (3.55,180,243,17,5), (3.66,131,246,-14,3))
+        self.coats = colors or ((152,202,183),(186,152,207))
+        self.shadows = pg.Surface((W,H),pg.SRCALPHA)
+        # Keep the rushing lanes physically behind the spotter's foreground
+        # lane, including when their wide rear legs reach back.
+        self.runners = ((.00,286,1.45),(.18,303,1.50),(.41,281,1.25),
+                        (.63,297,1.66),(.82,287,1.55),(1.07,300,1.21),
+                        (1.36,284,1.45),(1.64,303,1.41),(1.97,281,1.62),
+                        (2.15,298,1.52),(2.51,283,1.32),(2.74,295,1.43))
 
     def _wall(self):
         s = pg.Surface((W,H)).convert()
@@ -128,111 +146,6 @@ class CaveInCutaway:
                               (px+size*.6,py+size),(px-size*.5,py+size*.5)))
             pg.draw.line(s,self.edge,(round(px-size*.6),round(py)),
                          (round(px),round(py-size*.72)),max(1,size//3))
-
-    def draw(self, target, frame):
-        t=max(0,min(FRAMES-1,frame))/FPS
-        s=self.canvas
-        s.blit(self.back,(0,0))
-        shift = smoothstep(clamped((t-2.53)/1.4))
-        wobble = round(sin(t*30)*(1+4*shift)*smoothstep(clamped((t-1.35)/.45)))
-        drop = round(shift*19 + max(0,t-3.65)*28)
-        if drop > 5:
-            s.fill(self.rock,(0,0,W,drop-5))
-        s.blit(self.slab,(wobble,drop-5))
-        inscribe(s,"CAVE-IN",(96+wobble,69+drop-5),mix(self.edge,self.backlight,.35),
-                 .84*reveal(t,2.14,3.76),tilt=.32)
-
-        def fracture(points, progress, thickness):
-            line = [(x+wobble,y+drop-5) for x,y in visible_line(points,progress)]
-            pg.draw.lines(s,mix(self.rock,self.backlight,.36),False,
-                          [(x,y+2) for x,y in line],thickness+2)
-            pg.draw.lines(s,self.dark,False,line,thickness)
-
-        if t >= .82:
-            fracture(CRACK,(t-.82)/2.42,round(2+3*shift))
-        for start,branch in zip((1.41,2.02,2.52,3.05),BRANCHES):
-            if t >= start:
-                fracture(branch,(t-start)/.56,round(1+shift*2))
-
-        for i, color in enumerate(self.colors):
-            # Front ants cross in different lanes. They break away as the
-            # dust thickens; the cutaway never depicts the real impact twice.
-            start=(-15,285)[i]
-            sign=(1,-1)[i]
-            approach=smoothstep(clamped((t-i*.37)/2.15))
-            retreat=smoothstep(clamped((t-2.62-i*.18)/1.20))
-            x=start+sign*(117*approach-53*retreat)
-            y=(391,337)[i]+(8,-13)[i]*approach+13*retreat
-            start_bearing = atan2((8,-13)[i]/.68, sign*117)
-            depart_bearing = atan2(13/.68,-sign*53)
-            turn_start = max(2.31+i*.18, 2.15+i*.37)
-            turn = smoothstep(clamped((t-turn_start)/(2.62+i*.18-turn_start)))
-            bearing = depart_bearing if retreat else turn_toward(start_bearing, depart_bearing, turn)
-            walker(s,(x,y),(1.96,1.61)[i],bearing,approach*31+retreat*20+i,
-                   mix(color,self.floor,.18),planted=(approach in (0,1) and retreat in (0,1)),
-                   look=self.looks[i] if i < len(self.looks) else None,role="worker" if i==0 else "warrior")
-
-        self._falling(s,t,wobble,drop)
-        self.haze.fill((0,0,0,0))
-        for when,x,y,velocity,sz in self.grit:
-            age=t-when
-            if 0 < age < 1.12:
-                px=round(x+velocity*age+wobble*.3)
-                py=round(y+age*(22+36*age)+drop*.45)
-                power=smoothstep(clamped(age/.12)) * (1-age/1.12)
-                pg.draw.ellipse(self.haze,(*self.backlight,round(power*(66+55*shift))),
-                                (px,py,sz*2,sz))
-        if t > 2.6:
-            # Backlit dust wafts down from the seam but leaves the floor readable.
-            for x,y,d in ((71,266,48),(131,283,67),(191,268,58),(221,251,35)):
-                grow=smoothstep(clamped((t-2.6)/1.34))
-                pg.draw.ellipse(self.haze,(*self.backlight,round(33*grow)),
-                                (round(x-d*grow/2),round(y+8*grow),round(d*grow+1),
-                                 round(49*grow+1)))
-        s.blit(self.haze,(0,0))
-        self.lens.present(s,target,t)
-
-
-def spotter_pose(t):
-    """Position, head lift and foot plant for the one ant who notices."""
-    run = clamped((t-.34)/1.30)
-    # Most of the approach is a rush; brake only on the last few strides.
-    run = 1.-(1.-run)**1.38
-    look = smoothstep(clamped((t-1.63)/.27))
-    recoil = smoothstep(clamped((t-3.49)/.27))
-    return (-30+166*run-11*recoil,382-57*run+6*recoil,look,run,1.49 <= t < 3.49)
-
-
-class BoulderCutaway(CaveInCutaway):
-    """A low-angle rush through the chamber; only one ant clocks the ceiling."""
-
-    # The first hairline opens directly above the spotter. Later branches
-    # fan outward across the ceiling without outlining a detachable rock.
-    seams = (
-        (1.18, 2.06, ((123,61),(132,84),(126,107),(143,127),(136,148),
-                      (151,169),(145,191),(163,210),(160,247))),
-        (1.96, 1.10, ((126,107),(105,114),(94,132),(70,135),(49,157),(22,159))),
-        (2.43, .90, ((143,127),(166,120),(182,139),(205,138),(238,157))),
-        (2.96, .76, ((151,169),(128,176),(111,193),(90,194),(73,214))),
-        (3.39, .54, ((163,210),(182,202),(199,217),(217,218),(229,233))),
-    )
-
-    def __init__(self, palette, colors, *, looks=()):
-        super().__init__(palette,colors,looks=looks)
-        self.lens = ShotLens("boulder")
-        self.pebbles = ((1.47,130,239,-13,2), (1.74,155,245,18,2),
-                        (2.13,98,237,-23,3), (2.45,146,246,9,4),
-                        (2.78,192,227,26,3), (2.97,114,235,-28,3),
-                        (3.27,160,246,12,4), (3.47,145,244,-20,4),
-                        (3.55,180,243,17,5), (3.66,131,246,-14,3))
-        self.coats = colors or ((152,202,183),(186,152,207))
-        self.shadows = pg.Surface((W,H),pg.SRCALPHA)
-        # Keep the rushing lanes physically behind the spotter's foreground
-        # lane, including when their wide rear legs reach back.
-        self.runners = ((.00,286,1.45),(.18,303,1.50),(.41,281,1.25),
-                        (.63,297,1.66),(.82,287,1.55),(1.07,300,1.21),
-                        (1.36,284,1.45),(1.64,303,1.41),(1.97,281,1.62),
-                        (2.15,298,1.52),(2.51,283,1.32),(2.74,295,1.43))
 
     def _ants(self,t):
         cast = []

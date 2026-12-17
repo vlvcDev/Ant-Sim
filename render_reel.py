@@ -539,10 +539,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                 colors = tuple(race.teams[i].color for i in owners)
                 cutaway = FloodCutaway(cave, colors, looks=tuple(looks[i] for i in owners))
             elif cutscene.kind == "cave-in":
-                from reel_cave_cutaway import BoulderCutaway, CaveInCutaway
+                from reel_cave_cutaway import CaveInCutaway
                 owners = tuple(i for i in (cutscene.team, cutscene.home_team) if i is not None)
                 colors = tuple(race.teams[i].color for i in owners)
-                cutaway = (BoulderCutaway if boulder_cave_in else CaveInCutaway)(cave, colors,
+                cutaway = CaveInCutaway(cave, colors,
                                   looks=tuple(looks[i] for i in owners))
             else:
                 from reel_cutscene_art import TrappedNestCutaway
