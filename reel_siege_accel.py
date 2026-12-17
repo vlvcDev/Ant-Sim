@@ -776,6 +776,8 @@ class SiegeKernels:
         for i, vein in enumerate(race.food):
             self.veins[i, 2] = vein["value"]
         posted = race.stand_guards
+        if race.capture_guards:
+            posted = posted | {ant: site for ant, (site, _) in race.capture_guards.items()}
         if posted and (self.store is not None or self.native_tick) and not getattr(bridge,"GARRISON_API",0):
             self.invalidate_economy()
             self.fort_masks = None

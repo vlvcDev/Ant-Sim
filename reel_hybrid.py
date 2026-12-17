@@ -47,6 +47,8 @@ STAND_WAVE_FLASH = 18
 STAND_WAVE_FRINGE = .9
 WORKER_RESPAWN_TICKS = 4 * FPS
 CAPTURE_ORE_COOLDOWN_TICKS = 8 * FPS
+CAPTURE_GARRISON_TICKS = 10 * FPS
+CAPTURE_GARRISON_LIMIT = 4
 VEINS = 12
 VEIN_SPACING = 5
 MIN_FORT_ORE_DISTANCE = 10
@@ -134,7 +136,11 @@ class OreSiege(War):
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                  shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
-                 cave_layout="classic", boulder_cave_in=False, home_muster=False, capture_ore_cooldown=False):
+                 cave_layout="classic", boulder_cave_in=False, home_muster=False, capture_ore_cooldown=False,
+                 capture_garrison=False):
+        self.capture_garrison = capture_garrison
+        self.capture_guards = {}  # warrior -> (fort index, final posted movement tick)
+        self.garrison_assignments = []
         self.home_muster = home_muster
         self.capture_ore_cooldown = capture_ore_cooldown
         self._ore_open_at = {}
@@ -484,6 +490,17 @@ class OreSiege(War):
     def _resolve_fallen_ants(self, remaining, captors):
         if self._kernels is not None:
             self._kernels.invalidate_economy()
+        if self.capture_garrison and len(remaining) > 1:
+            # Transfer is settled, but defectors and this tick's ore births
+            # haven't been added to the winning army yet.
+            recent = []
+            for when, winner, _, site in reversed(self.taken):
+                if when != self.tick:
+                    break
+                if self.forts[site].owner == winner:
+                    recent.append(site)
+            for site in reversed(recent):
+                self._post_capture_guards(site)
         if not self.convert_survivors:
             return self._remove_fallen_ants(remaining, captors)
         counts = {}
@@ -851,6 +868,38 @@ class OreSiege(War):
         self.targets.clear()
         self._choose_targets()
 
+    def _post_capture_guards(self, index):
+        fort = self.forts[index]
+        x, y = fort.center
+        candidates = []
+        for ant in self.ants:
+            if (ant.worker or ant.is_hero or ant.garrison is not None or ant.opening
+                    or ant.rally_target is not None or ant in self.hero_fear_routes
+                    or ant.colony["id"] != fort.owner):
+                continue
+            distance = hypot(ant.x-x, ant.y-y)
+            if distance <= fort.radius:
+                candidates.append((distance, ant))
+        # Leave at least half the unposted captors free to keep moving.
+        count = min(CAPTURE_GARRISON_LIMIT, len(candidates)//2)
+        if count:
+            candidates.sort(key=lambda candidate: candidate[0])
+            for _, ant in candidates[:count]:
+                ant.garrison, ant.guard = index, True
+                self.capture_guards[ant] = (index, self.tick+CAPTURE_GARRISON_TICKS)
+            self.garrison_assignments.append((self.tick,index,fort.owner,count))
+
+    def _release_capture_guards(self):
+        if not self.capture_guards:
+            return
+        live = set(self.ants)
+        for ant, (site, expiry) in tuple(self.capture_guards.items()):
+            if (ant not in live or self.tick >= expiry or ant.garrison != site
+                    or self.forts[site].owner != ant.colony["id"]):
+                if ant in live and ant.garrison == site:
+                    ant.garrison, ant.guard = None, False
+                del self.capture_guards[ant]
+
     def step(self):
         # A spawn happens after that tick's movement. The next 90 movement
         # ticks are afraid, and normal orders resume on the following tick.
@@ -861,6 +910,9 @@ class OreSiege(War):
             self._end_truce()
         hero = self.hero_unit
         super().step()
+        # The final posted movement tick is inclusive. Release survivors
+        # before the next step, and never retain dead or displaced posts.
+        self._release_capture_guards()
         if self.stand_guards:
             # Keep only actual living garrisons. The base capture rule clears
             # a lost post without deleting a surviving warrior.
@@ -911,7 +963,8 @@ class OreSiege(War):
             from reel_siege_accel import SiegeKernels
             self._kernels = SiegeKernels(self)
         if (not self._kernels.native_tick and any(
-                (a.garrison is not None and a not in self.stand_guards) or a.opening or
+                (a.garrison is not None and a not in self.stand_guards
+                 and a not in self.capture_guards) or a.opening or
                 a.rally_target is not None for a in self.ants)):
             return super()._advance_units(duel)
         strikes = self._kernels.advance(self, duel)
