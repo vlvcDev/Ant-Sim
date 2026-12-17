@@ -5,6 +5,8 @@ from random import Random
 
 import pygame as pg
 
+from reel_cinematic import ShotLens
+
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker, walker_shadow
@@ -37,6 +39,7 @@ class CaveInCutaway:
         self.rock = mix(palette.rock, self.dark, .26)
         self.edge = mix(palette.edge, palette.floor, .43)
         self.backlight = mix(palette.edge, (213,197,141), .48)
+        self.lens = ShotLens("cave-in")
         self.canvas = pg.Surface((W,H)).convert()
         self.back = self._wall()
         self.slab = self._slab()
@@ -184,9 +187,7 @@ class CaveInCutaway:
                                 (round(x-d*grow/2),round(y+8*grow),round(d*grow+1),
                                  round(49*grow+1)))
         s.blit(self.haze,(0,0))
-        s.fill(INK,(0,0,W,14))
-        s.fill(INK,(0,H-14,W,14))
-        pg.transform.scale(s,target.get_size(),target)
+        self.lens.present(s,target,t)
 
 
 def spotter_pose(t):
@@ -215,6 +216,7 @@ class BoulderCutaway(CaveInCutaway):
 
     def __init__(self, palette, colors, *, looks=()):
         super().__init__(palette,colors,looks=looks)
+        self.lens = ShotLens("boulder")
         self.pebbles = ((1.47,130,239,-13,2), (1.74,155,245,18,2),
                         (2.13,98,237,-23,3), (2.45,146,246,9,4),
                         (2.78,192,227,26,3), (2.97,114,235,-28,3),
@@ -278,6 +280,4 @@ class BoulderCutaway(CaveInCutaway):
                    look_up=look,shadow=False,
                    look=self.looks[index] if index < len(self.looks) else None,
                    role="worker" if size==2.75 else "warrior")
-        s.fill(INK,(0,0,W,14))
-        s.fill(INK,(0,H-14,W,14))
-        pg.transform.scale(s,target.get_size(),target)
+        self.lens.present(s,target,t)

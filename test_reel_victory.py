@@ -75,7 +75,12 @@ class VictoryTests(unittest.TestCase):
         before=pg.surfarray.array3d(surface)
         scene.draw(surface,REVEAL*FPS-1)
         after=pg.surfarray.array3d(surface)
-        self.assertTrue(np.array_equal(before[:,83:147], after[:,83:147]))
+        # Camera motion can change scenery under the text, not the text itself.
+        from reel_ui import PAPER
+        pixels = np.all(before[:,96:125] == PAPER,axis=2)
+        self.assertGreater(pixels.sum(),200)
+        self.assertTrue(np.array_equal(pixels,np.all(after[:,96:125] == PAPER,axis=2)))
+        self.assertTrue(np.array_equal(before[35:236,83],after[35:236,83]))
         self.assertGreater(np.any(before != after, axis=2).sum(), 600)
 
 

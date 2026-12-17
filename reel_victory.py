@@ -5,8 +5,10 @@ from random import Random
 
 import pygame as pg
 
+from reel_cinematic import ShotLens
+
 from reel_ant_gen import ant_look
-from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
+from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker, walker_shadow
 from reel_timing import FPS, REVEAL
 from reel_cutscene_props import dress
 from reel_ui import PAPER, bitmap, txt
@@ -47,6 +49,7 @@ class FortVictory:
         self.stone = mix(palette.rock, self.dark, .18)
         self.floor = mix(palette.floor, self.dark, .36)
         self.edge = mix(palette.edge, PAPER, .24)
+        self.lens = ShotLens("victory")
         self.canvas = pg.Surface((W,H)).convert()
         self.fort = self._build_fort(main_fort)
         rng = Random(4864)
@@ -152,27 +155,30 @@ class FortVictory:
         foot,tip,lift=pole_at(t)
         reach=tuple((foot[0]+(tip[0]-foot[0])*part,foot[1]+(tip[1]-foot[1])*part)
                     for part in (.13,.26,.35))
-        # The two helpers brace behind the lead ant as the pole goes upright.
+        # The cast shadows are laid down before the three ants and flag.
+        helpers = []
         for i,(gx,gy) in enumerate(reach[1:]):
             x=gx+(12 if i == 0 else 22)
             y=gy+17+i*4
-            heading=atan2((gy-y)/.68,gx-x)
-            walker(s,(x,y),1.60+i*.10,heading,23*lift+i,
-                   mix(self.color,self.stone,.27+i*.08),planted=t>2.10,look=self.look)
-        self._flag(s,foot,tip,t,lift)
+            helpers.append(((x,y),1.60+i*.10,atan2((gy-y)/.68,gx-x)))
         gx,gy=reach[0]
         x,y=gx-21,gy+14
         heading=atan2((gy-y)/.68,gx-x)
-        walker(s,(x,y),2.22,heading,24*lift,self.color,planted=t>2.10,look=self.look)
+        for center,size,_ in (*helpers,((x,y),2.22,heading)):
+            walker_shadow(s,center,size)
+        for i,(center,size,bearing) in enumerate(helpers):
+            walker(s,center,size,bearing,23*lift+i,
+                   mix(self.color,self.stone,.27+i*.08),planted=t>2.10,look=self.look,shadow=False)
+        self._flag(s,foot,tip,t,lift)
+        walker(s,(x,y),2.22,heading,24*lift,self.color,planted=t>2.10,look=self.look,shadow=False)
         for i,(gx,gy) in enumerate(reach):
             side=-1 if i==0 else 1
             pg.draw.line(s,INK,(round(gx+side*8),round(gy+7)),(round(gx),round(gy)),4)
             pg.draw.line(s,mix(self.color,self.stone,.22),
                          (round(gx+side*6),round(gy+5)),(round(gx),round(gy)),2)
-        # The result is readable from the first frame through the final flap.
-        pg.draw.line(s,self.color,(35,83),(235,83),2)
-        bitmap(s,"VICTORY",53,96,4,PAPER)
-        txt(s,self.name,135,132,24,self.color,align="center",max_width=202)
-        s.fill(INK,(0,0,W,14))
-        s.fill(INK,(0,H-14,W,14))
-        pg.transform.scale(s,target.get_size(),target)
+        # Keep lettering on the glass, not on the shaking stage.
+        def title(frame):
+            pg.draw.line(frame,self.color,(35,83),(235,83),2)
+            bitmap(frame,"VICTORY",53,96,4,PAPER)
+            txt(frame,self.name,135,132,24,self.color,align="center",max_width=202)
+        self.lens.present(s,target,t,overlay=title)

@@ -5,6 +5,8 @@ from random import Random
 
 import pygame as pg
 
+from reel_cinematic import ShotLens, contact_shadow
+
 from reel_ant_gen import ant_look
 from reel_ant_sprites import direction_frame, layered_sprite
 from reel_cutscene import FRAMES
@@ -40,10 +42,8 @@ def glow(s, at, r, color, strength):
     s.blit(stamp, (round(at[0])-r-1, round(at[1])-r-1), special_flags=pg.BLEND_ALPHA_SDL2)
 
 
-def walker_shadow(s, center, size, color=(11,22,24)):
-    x,y = center
-    pg.draw.ellipse(s,color,(round(x-14*size),round(y-4*size),
-                             round(28*size),round(10*size)))
+def walker_shadow(s, center, size, color=(11,22,24,187)):
+    contact_shadow(s,center,size,color)
 
 
 def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1.,
@@ -75,6 +75,7 @@ class TrappedNestCutaway:
         self.attacker = attacker
         self.attacker_look = attacker_look
         self.defender = defender
+        self.lens = ShotLens("trapped-nest")
         self.canvas = pg.Surface((W,H)).convert()
         rng=Random(439)
         self.dust=tuple((rng.randrange(10,260),rng.randrange(58,453),rng.randrange(2,10))
@@ -238,8 +239,8 @@ class TrappedNestCutaway:
         else:
             self._paint_under(s,t-2.64)
         # Edge framing only; the battle HUD is not drawn over the cutaway.
-        s.fill(INK,(0,0,W,14))
-        s.fill(INK,(0,H-14,W,14))
-        pg.transform.scale(s,target.get_size(),target)
+        # Three shots; the macro and under-rock inserts each start a new push.
+        reset=2.64 if t>=2.64 else 1.56 if t>=1.56 else 0.
+        self.lens.present(s,target,t,push_t=reset)
 
 

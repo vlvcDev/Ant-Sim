@@ -5,6 +5,8 @@ from random import Random
 
 import pygame as pg
 
+from reel_cinematic import ShotLens
+
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep
@@ -59,6 +61,7 @@ class FloodCutaway:
         self.rock = mix(palette.rock, self.dark, .22)
         self.floor = mix(palette.floor, self.dark, .17)
         self.edge = mix(palette.edge, FOAM, .17)
+        self.lens = ShotLens("flood")
         self.canvas = pg.Surface((W,H)).convert()
         self.ground = self._channel()
         self.tinted = self.ground.convert_alpha()
@@ -177,6 +180,4 @@ class FloodCutaway:
         s.blit(self.banks,(0,0))
         colors = tuple(mix(color,self.floor,.13) for color in self.colors)
         stage_crowd(s,self.shadows,FLOOD_ROUTES,t,(136,185),colors,self.looks)
-        s.fill(INK,(0,0,W,14))
-        s.fill(INK,(0,H-14,W,14))
-        pg.transform.scale(s,target.get_size(),target)
+        self.lens.present(s,target,t)

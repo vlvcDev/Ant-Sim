@@ -177,3 +177,10 @@ wave advances. The Hero entrance stages nine attackers whose approach,
 hesitation, and retreat overlap without resetting their positions. Cutaway
 lengths, sound timing, and the simulation payoffs are unchanged. Every
 fleeing ant runs past the frame edge without stopping in view.
+
+All seven cutaways use a scene-specific lens: soft contact and cast shadows,
+darker edges around a clear subject, sparse out-of-focus foreground lights,
+and a slight push in. Camera recoil is tied to individual beats (cracks,
+heavy steps, the surge, sliding stones, or the flagpole settling), not
+constant shake. The victory title stays fixed. The lens does not run during
+gameplay, change the event timing, or change the audio.

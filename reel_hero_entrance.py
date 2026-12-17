@@ -5,6 +5,8 @@ from random import Random
 
 import pygame as pg
 
+from reel_cinematic import ShotLens, contact_shadow
+
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
@@ -69,6 +71,7 @@ class HeroEntrance:
         self.rock = mix(palette.rock, (34, 45, 48), .52)
         self.floor = mix(palette.floor, (29, 50, 46), .46)
         self.edge = mix(palette.edge, (151, 155, 119), .55)
+        self.lens = ShotLens("hero")
         self.canvas = pg.Surface((W, H)).convert()
         self.shadows = pg.Surface((W,H),pg.SRCALPHA)
         self.den = self._den(Random(7465))
@@ -177,7 +180,8 @@ class HeroEntrance:
                     px=x+dx*.28*(.3+q)
                     py=fy+dy*.2*q+drift*q
                     s.fill(mix(self.edge,self.floor,q),(round(px),round(py),w,1))
-        walker(s,(135,y),size,pi/2,cycle*2*pi,shade,role="hero",
+        contact_shadow(s,(135,y),size,(4,8,12,204))
+        walker(s,(135,y),size,pi/2,cycle*2*pi,shade,role="hero",shadow=False,
                look=self.hero_look,jaw_open=mandible_flare(t),leg_pose=pose)
         # The original roof masks the abdomen as the Hero emerges.
         s.blit(self.overhang,(0,0))
@@ -186,6 +190,4 @@ class HeroEntrance:
         t=max(0,min(FRAMES-1,frame))/FPS
         s=self.canvas
         self._loom(s,t)
-        s.fill(INK,(0,0,W,14))
-        s.fill(INK,(0,H-14,W,14))
-        pg.transform.scale(s,target.get_size(),target)
+        self.lens.present(s,target,t)

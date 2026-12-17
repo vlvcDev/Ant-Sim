@@ -5,8 +5,10 @@ from random import Random
 
 import pygame as pg
 
+from reel_cinematic import ShotLens
+
 from reel_cutscene import FRAMES
-from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
+from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker, walker_shadow
 from reel_cutscene_props import dress
 from reel_motion import turn_toward
 from reel_timing import FPS
@@ -65,6 +67,7 @@ class LastStandCutaway:
         self.edge = mix(palette.edge, PAPER, .23)
         self.warriors = min(len(POSTS),defenders)
         self.defenders = min(len(POSTS),self.warriors+workers)
+        self.lens = ShotLens("last-stand")
         self.canvas = pg.Surface((W,H)).convert()
         self.set = self._fort(main_fort)
         rng = Random(11301)
@@ -248,13 +251,13 @@ class LastStandCutaway:
         s = self.canvas
         s.blit(self.set,(0,0))
         self._brace_stones(s,t)
-        actors = (*self._defenders(t),*self._attackers(t))
-        for x,y,size,heading,phase,color,planted,look,role in sorted(actors,key=lambda pose:pose[1]):
-            walker(s,(x,y),size,heading,phase,color,planted=planted,look=look,role=role)
+        actors = sorted((*self._defenders(t),*self._attackers(t)),key=lambda pose:pose[1])
+        for x,y,size,*_ in actors:
+            walker_shadow(s,(x,y),size)
+        for x,y,size,heading,phase,color,planted,look,role in actors:
+            walker(s,(x,y),size,heading,phase,color,planted=planted,look=look,role=role,shadow=False)
         self._scrape(s,t)
         for x,y,phase,width in self.grit:
             p = x+round(2*sin(t+phase)),y-round(t*3+2*sin(t+phase))
             s.fill(mix(s.get_at(p)[:3],self.edge,.16),(*p,width,1))
-        s.fill(INK,(0,0,W,14))
-        s.fill(INK,(0,H-14,W,14))
-        pg.transform.scale(s,target.get_size(),target)
+        self.lens.present(s,target,t)
