@@ -1,4 +1,4 @@
-"""Paired headless Ore Siege balance trial. Uses the default event rules."""
+"""Paired headless Ore Siege balance trials, with default event rules."""
 from argparse import ArgumentParser
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
@@ -13,8 +13,8 @@ from reel_timing import FPS
 CHECKS = (10,15,20,30)
 
 
-def audit(seed, home_muster):
-    race=OreSiege(seed,home_muster=home_muster,hero_event=True,cave_in_event=True,cave_layout=select_cave_layout(seed,"auto",ore_siege=True,fortress_layout=None))
+def audit(seed, home_muster=False, capture_ore_cooldown=False):
+    race=OreSiege(seed,home_muster=home_muster,capture_ore_cooldown=capture_ore_cooldown,hero_event=True,cave_in_event=True,cave_layout=select_cave_layout(seed,"auto",ore_siege=True,fortress_layout=None))
     flood=bool(flood_roll(seed) and roll_pool_sizes(seed))
     opening=tuple(map(tuple,race.cave)) if flood else ()
     stop=OPENING_TRAFFIC_SECONDS*FPS
@@ -22,6 +22,8 @@ def audit(seed, home_muster):
     positions={}
     largest_ratio_lead={}
     capture_started=None
+    first_home=None
+    ore_window=None
     while not race.finished and race.tick<150*FPS:
         race.step()
         if flood and race.tick<=stop:
@@ -42,6 +44,15 @@ def audit(seed, home_muster):
                         largest_ratio_lead.setdefault(team,race.tick)
         if capture_started is None and (race.recruited or race.taken):
             capture_started=race.tick
+        if first_home is None and race.taken and race.taken[-1][0]==race.tick:
+            first_home=next((event for event in race.taken
+                             if event[0]==race.tick and race.forts[event[3]].home),None)
+            if first_home is not None:
+                before_window=tuple(race.ore_delivered)
+        if first_home is not None and race.tick==first_home[0]+10*FPS:
+            added=tuple(after-before for before,after in zip(before_window,race.ore_delivered))
+            captor=first_home[1]
+            ore_window=(added[captor],max(n for i,n in enumerate(added) if i!=captor))
     alive=tuple(race.leaders())
     winner=alive[0] if race.finished and len(alive)==1 else None
     home_captures=[(when,owner,old,index) for when,owner,old,index in race.taken
@@ -56,7 +67,7 @@ def audit(seed, home_muster):
                 sweep=swept,won_after_clear_trail=winner in largest_ratio_lead,
                 lead20=clear20,lead20_won=winner is not None and winner==clear20,
                 first_site=capture_started,armies=positions,home_captures=home_captures,
-                ore=list(race.ore_delivered),hero=bool(race.hero_arrival),
+                ore=list(race.ore_delivered),ore_window=ore_window,hero=bool(race.hero_arrival),
                 native=bool(race._kernels and race._kernels.native_tick))
 
 
@@ -64,23 +75,30 @@ def paired(seed):
     return {"seed":seed,"current":audit(seed,False),"muster":audit(seed,True)}
 
 
+
+def paired_cooldown(seed):
+    return {"seed":seed,"current":audit(seed),"cooldown":audit(seed,capture_ore_cooldown=True)}
+
+
 def main():
     parser=ArgumentParser(description=__doc__)
     parser.add_argument("--start",type=int,default=12017100)
     parser.add_argument("--count",type=int,default=48)
     parser.add_argument("--jobs",type=int,default=6)
+    parser.add_argument("--experiment",choices=("muster","cooldown"),default="muster")
     parser.add_argument("--include",type=int,nargs="*",default=[])
     parser.add_argument("--output",required=True)
     args=parser.parse_args()
     seeds=list(dict.fromkeys([*args.include,*range(args.start,args.start+args.count)]))
+    compare=paired_cooldown if args.experiment=="cooldown" else paired
     # Warm up kernels once in the parent before forking, when available.
     with open(args.output,"w",encoding="utf-8") as out:
-        first=paired(seeds[0])
+        first=compare(seeds[0])
         out.write(json.dumps(first)+"\n")
         out.flush()
         print(f"1/{len(seeds)} seed {first['seed']}",flush=True)
         with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-            for n,row in enumerate(pool.map(paired,seeds[1:]),2):
+            for n,row in enumerate(pool.map(compare,seeds[1:]),2):
                 out.write(json.dumps(row)+"\n")
                 out.flush()
                 print(f"{n}/{len(seeds)} seed {row['seed']}",flush=True)

@@ -46,6 +46,7 @@ STAND_GUARD_HP = 4 * MAX_HP
 STAND_WAVE_FLASH = 18
 STAND_WAVE_FRINGE = .9
 WORKER_RESPAWN_TICKS = 4 * FPS
+CAPTURE_ORE_COOLDOWN_TICKS = 8 * FPS
 VEINS = 12
 VEIN_SPACING = 5
 MIN_FORT_ORE_DISTANCE = 10
@@ -133,8 +134,11 @@ class OreSiege(War):
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                  shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
-                 cave_layout="classic", boulder_cave_in=False, home_muster=False):
+                 cave_layout="classic", boulder_cave_in=False, home_muster=False, capture_ore_cooldown=False):
         self.home_muster = home_muster
+        self.capture_ore_cooldown = capture_ore_cooldown
+        self._ore_open_at = {}
+        self._ore_gate_cache = None
         self.trap_rng = Random(f"ant-arena/ore-siege/trapped-nest/v1/{seed}") if trapped_nest else None
         self.trapped_nests = []
         self.invader_kind = invader_kind
@@ -294,11 +298,29 @@ class OreSiege(War):
                                 0,
                                 hp=3))
 
+    def _ore_dropoff_owners(self):
+        owners = tuple(f.owner for f in self.forts)
+        if not self.capture_ore_cooldown:
+            return owners
+        key = self.tick,owners
+        if self._ore_gate_cache is None or key != self._ore_gate_cache[0]:
+            holdings = Counter(owners)
+            accepting = tuple(owner if owner is None or holdings[owner] == 1
+                              or self.tick >= self._ore_open_at.get(i,0) else None
+                              for i,owner in enumerate(owners))
+            self._ore_gate_cache = key,accepting
+        return self._ore_gate_cache[1]
+
     def _home(self, ant, forts=None):
         x, y = ant.x, ant.y
         team = ant.colony["id"]
         if forts is None:
-            forts = [i for i, f in enumerate(self.forts) if f.owner == team]
+            if self.capture_ore_cooldown:
+                forts = [i for i, owner in enumerate(self._ore_dropoff_owners()) if owner == team]
+            if not forts:
+                # If all held sites are cooling, carry the ore toward a
+                # friendly fort and wait for an actual drop-off to open.
+                forts = [i for i, f in enumerate(self.forts) if f.owner == team]
         if len(forts) == 1:
             return forts[0]
         cell = int(x), int(y)
@@ -427,7 +449,8 @@ class OreSiege(War):
     def _deliver(self, ant, fort_index):
         team = ant.colony["id"]
         fort = self.forts[fort_index]
-        if not ant.cargo or fort.owner != team:
+        if (not ant.cargo or fort.owner != team or
+                (self.capture_ore_cooldown and self._ore_dropoff_owners()[fort_index] != team)):
             return False
         ant.cargo, ant.site = False, None
         ant.angle += pi
@@ -536,13 +559,14 @@ class OreSiege(War):
     def _mine_workers(self):
         workers = [a for a in self.ants if a.worker and (a.cargo or a.site is not None)]
         homes = {}
-        owners = tuple((fort.owner, fort.center) for fort in self.forts)
+        eligible = self._ore_dropoff_owners()
+        owners = tuple((owner,fort.center) for owner,fort in zip(eligible,self.forts))
         if owners != self._delivery_owner_key:
             self._delivery_owner_key = owners
             held = [[] for _ in self.teams]
-            for i, fort in enumerate(self.forts):
-                if fort.owner is not None:
-                    held[fort.owner].append(i)
+            for i, owner in enumerate(eligible):
+                if owner is not None:
+                    held[owner].append(i)
             self._delivery_sites = held
             self._delivery_regions = tuple(
                 {(x, y) for i in sites for cx, cy in (self.forts[i].center,)
@@ -900,6 +924,7 @@ class OreSiege(War):
         self._kernels.update_fort_masks()
 
     def _capture_forts(self):
+        previous = tuple(f.owner for f in self.forts) if self.capture_ore_cooldown else None
         try:
             if (self._kernels is None or self.trapped_nests
                     or not self._kernels.quiet_captures(self, FPS, SIEGE_WARNING)):
@@ -907,6 +932,14 @@ class OreSiege(War):
         finally:
             if self._kernels is not None:
                 self._kernels.fort_masks = None
+        if previous is not None:
+            for i,(old,fort) in enumerate(zip(previous,self.forts)):
+                if old != fort.owner:
+                    if fort.owner is None:
+                        self._ore_open_at.pop(i,None)
+                    else:
+                        self._ore_open_at[i] = self.tick+CAPTURE_ORE_COOLDOWN_TICKS
+                    self._ore_gate_cache = None
 
     def _replace_capture(self, index, winner):
         fort = self.forts[index]

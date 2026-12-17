@@ -393,7 +393,7 @@ def _movement_home(tiles, x, y, team, forts, paths, depths, valid, queue, homes)
 @njit(cache=True, nogil=True)
 def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng,
           grids, paths, depths, valid, queue, duel, result, buckets, cache, valid_masks, team_words,
-          trail_seen=None, open_area=None, homes=None, posts=None, radii=None):
+          trail_seen=None, open_area=None, homes=None, posts=None, radii=None, ore_forts=None):
     if trail_seen is not None:
         # Until a team's first nonzero splat, every possible reading is
         # zero. Check the actual grid (including edits through Python)
@@ -427,8 +427,12 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
                     if trail_seen is not None:
                         trail_seen[team] = True
                     scent += 1
-                index = _movement_home(tiles, x, y, team, forts, paths, depths,
+                options = forts if ore_forts is None else ore_forts
+                index = _movement_home(tiles, x, y, team, options, paths, depths,
                                        valid, queue, homes)
+                if index < 0:
+                    index = _movement_home(tiles, x, y, team, forts, paths, depths,
+                                           valid, queue, None)
                 tx, ty = float(forts[index, 0]), float(forts[index, 1])
             elif site >= 0:
                 tx, ty = veins[site, 0], veins[site, 1]
@@ -679,6 +683,7 @@ class SiegeKernels:
         self.valid = np.zeros(WIDTH*HEIGHT, np.bool_)
         self.queue = np.empty(WIDTH*HEIGHT, np.int16)
         self.forts = np.asarray([[*f.center, -1] for f in race.forts], dtype=np.int64)
+        self.ore_forts = self.forts.copy() if race.capture_ore_cooldown else None
         self.radii = np.asarray([f.radius for f in race.forts], dtype=np.float64)
         self.fort_indices = {id(f): i for i, f in enumerate(race.forts)}
         self.fort_masks = None
@@ -756,10 +761,15 @@ class SiegeKernels:
         for team in range(len(race.teams)):
             ally = race._ally(team)
             self.allies[team] = -1 if ally is None else ally
+        if self.ore_forts is not None:
+            eligible = race._ore_dropoff_owners()
+            for i,owner in enumerate(eligible):
+                self.ore_forts[i,2] = -1 if owner is None else owner
         if self.homes is not None:
             owners = tuple(fort.owner for fort in race.forts)
-            if owners != self.home_signature:
-                self.home_signature = owners
+            signature = owners if self.ore_forts is None else (owners,eligible)
+            if signature != self.home_signature:
+                self.home_signature = signature
                 self.homes.fill(-1)
         for i, fort in enumerate(race.forts):
             self.forts[i, 2] = -1 if fort.owner is None else fort.owner
@@ -818,7 +828,8 @@ class SiegeKernels:
               self.scouts, self.rng, self.grids, self.paths, self.depths, self.valid,
               self.queue, duel, self.result, self.buckets,
               self.query_cache, self.query_valid, self.team_words, self.trail_seen,
-              self.open_area, self.homes, self.posts if posted else None, self.radii if posted else None)
+              self.open_area, self.homes, self.posts if posted else None, self.radii if posted else None,
+              self.ore_forts)
         if self.store is not None:
             _attacks(self.tiles, self.units, self.order, self.result, count, self.allies,
                      race.tick, self.hits, self.buckets, self.query_cache, self.query_valid,
@@ -904,8 +915,13 @@ class SiegeKernels:
         self.economy_tick = -1
         for i, vein in enumerate(race.food):
             self.ore[i] = vein["value"]
+        dropoffs = self.forts
+        if self.ore_forts is not None:
+            dropoffs = self.ore_forts
+            for i,owner in enumerate(race._ore_dropoff_owners()):
+                dropoffs[i,2] = -1 if owner is None else owner
         count = _economy_actions(self.tiles, self.units, self.order, self.result, self.economy, self.moved_count,
-                                 self.dead, self.forts, self.veins, self.paths, self.depths, self.valid,
+                                 self.dead, dropoffs, self.veins, self.paths, self.depths, self.valid,
                                  self.queue, self.ore, mine_ticks, self.actions, self.fort_tiles)
         bridge.apply_economy(race, self.economy_refs, self.actions, count)
         return True

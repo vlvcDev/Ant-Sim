@@ -147,13 +147,14 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None, hero_cutscene_events=None,
                      cave_cutscene_events=None, flood_cutscene_events=None, stand_cutscene_events=None,
                      ore_follow_shots=None, exact_finish=False, cave_layout="classic", hero_strike_ticks=None,
-                     home_muster=False):
+                     home_muster=False, capture_ore_cooldown=False):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
                       territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event, boulder_cave_in=boulder_cave_in,
                       shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
-                      trapped_nest=trapped_nest, cave_layout=cave_layout, home_muster=home_muster) if hybrid else
+                      trapped_nest=trapped_nest, cave_layout=cave_layout, home_muster=home_muster,
+                      capture_ore_cooldown=capture_ore_cooldown) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     ore_follow = OreFollowProbe(trial) if hybrid and ore_follow_shots is not None else None
@@ -272,7 +273,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
-           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False):
+           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -403,6 +404,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--no-last-stand only applies to Ore Siege.")
     if convert_survivors and not hybrid:
         raise ValueError("--convert-survivors only applies to Ore Siege.")
+    if capture_ore_cooldown and not hybrid:
+        raise ValueError("--capture-ore-cooldown only applies to Ore Siege.")
     if home_muster and not hybrid:
         raise ValueError("--home-muster only applies to Ore Siege.")
     if fort_workers and not hybrid:
@@ -449,6 +452,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  invader_kind=invader_kind, trapped_nest=trapped_nest,
                                  ore_follow_shots=ore_follow_shots, exact_finish=hybrid, cave_layout=cave_layout,
                                  hero_strike_ticks=hero_strike_ticks, home_muster=home_muster,
+                                 capture_ore_cooldown=capture_ore_cooldown,
                                  **cutaways.preplay())
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
@@ -480,7 +484,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             convert_survivors=convert_survivors, last_stand=last_stand, territory_damage=territory_damage,
                             starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event, boulder_cave_in=boulder_cave_in,
                             shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
-                            trapped_nest=trapped_nest, cave_layout=cave_layout, home_muster=home_muster)
+                            trapped_nest=trapped_nest, cave_layout=cave_layout, home_muster=home_muster,
+                            capture_ore_cooldown=capture_ore_cooldown)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -680,6 +685,8 @@ def main():
     parser.add_argument("--real-time", action="store_true", help="disable speed ramps and slow-motion close-ups in siege modes")
     parser.add_argument("--theme", choices=("auto", *PALETTES), default="auto",
                         help="seeded cave and colony colors; classic keeps the original look")
+    parser.add_argument("--capture-ore-cooldown", action="store_true",
+                        help="experimental Ore Siege: new captures wait eight seconds before accepting ore")
     parser.add_argument("--home-muster", action="store_true",
                         help="experimental Ore Siege: ore creates warriors at home or the oldest held fort")
     parser.add_argument("--fort-workers", action="store_true",
@@ -839,7 +846,8 @@ def main():
     options = parser.parse_args()
     try:
         scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
-                        duration=options.duration, mode=options.mode, home_muster=options.home_muster, starting_ants=options.starting_ants,
+                        duration=options.duration, mode=options.mode, home_muster=options.home_muster,
+                        capture_ore_cooldown=options.capture_ore_cooldown, starting_ants=options.starting_ants,
                         realtime=options.real_time, fortress_layout=options.fortresses, theme=options.theme,
                         fort_workers=options.fort_workers, convert_survivors=options.convert_survivors,
                         last_stand=not options.no_last_stand, territory_damage=not options.no_territory_bonus,
