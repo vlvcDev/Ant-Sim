@@ -1,17 +1,33 @@
 """Waterline cutaway for a naturally triggered Ore Siege flash flood."""
 
-from math import atan2, sin
+from math import sin
 from random import Random
 
 import pygame as pg
 
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
-from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
+from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep
+from reel_cutscene_crowd import Route, stage_crowd
 from reel_flood_art import FOAM
 from reel_pool import tint_pool_floor
-from reel_motion import turn_toward
 from reel_timing import FPS
+
+
+# Two columns meet at the waterline. A lone scout pauses on the bend;
+# each lane breaks on its own beat, with dry exits to both sides.
+FLOOD_ROUTES = (
+    Route(0,"worker",2.11,(0.,1.19,2.06,3.24),((76,436),(92,365),(115,327)),((115,327),(87,357),(37,416)),.62),
+    Route(1,"warrior",1.76,(0.,1.10,2.23,3.45),((208,431),(194,376),(165,335)),((165,335),(187,385),(247,427)),.24),
+    Route(0,"warrior",1.49,(.18,1.54,2.13,3.46),((45,449),(54,392),(86,359)),((86,359),(50,386),(14,432)),.30),
+    Route(1,"worker",1.64,(.29,1.68,2.48,3.83),((180,493),(187,422),(195,363)),((195,363),(232,384),(261,450)),.31),
+    Route(0,"worker",1.69,(.35,1.72,2.56,3.81),((110,507),(113,451),(124,383)),((124,383),(94,429),(24,468)),.27),
+    Route(1,"warrior",1.53,(.52,1.92,2.40,3.49),((238,474),(227,434),(223,396)),((223,396),(258,410),(283,464)),.14),
+    Route(0,"warrior",1.54,(.65,1.92,2.67,3.86),((19,472),(30,437),(63,403)),((63,403),(60,443),(-22,469)),.22),
+    Route(1,"worker",1.66,(.79,2.15,2.78,3.99),((145,516),(164,469),(159,411)),((159,411),(205,454),(254,480)),.36),
+    Route(0,"worker",1.43,(.93,2.30,2.97,3.92),((92,513),(92,472),(84,426)),((84,426),(122,452),(106,505)),.40),
+    Route(1,"warrior",1.45,(1.18,2.49,3.12,3.99),((217,540),(193,475),(192,424)),((192,424),(165,452),(182,505)),.33),
+)
 
 
 def flood_front(t):
@@ -47,7 +63,7 @@ class FloodCutaway:
         self.tinted = self.ground.convert_alpha()
         tint_pool_floor(self.tinted)
         self.mask = pg.Surface((W,H),pg.SRCALPHA)
-        self.alpha = pg.Surface((W,H),pg.SRCALPHA)
+        self.shadows = pg.Surface((W,H),pg.SRCALPHA)
         self.banks = self._banks()
         self.sill = self._sill()
         rng = Random(30452)
@@ -158,19 +174,8 @@ class FloodCutaway:
         if t < 1.76:
             s.blit(self.sill,(0,round(17*sink)))
         s.blit(self.banks,(0,0))
-        for i,color in enumerate(self.colors):
-            enter=smoothstep(clamped((t-i*.31)/1.72))
-            step=smoothstep(clamped((t-2.40-i*.17)/1.12))
-            side=(-1,1)[i]
-            x=(27,243)[i] - side*(62*enter-60*step)
-            y=(405,373)[i] - (23+6*i)*enter + (29+12*i)*step
-            approach = atan2(-(23+6*i)/.68,-side*62)
-            depart = atan2((29+12*i)/.68,side*60)
-            turn = smoothstep(clamped((t-2.07-i*.17)/.33))
-            bearing = depart if step else turn_toward(approach, depart, turn)
-            walker(s,(x,y),2.12-i*.17,bearing,24*enter+22*step+i,
-                   mix(color,self.floor,.19),planted=(enter in (0,1) and step in (0,1)),
-                   look=self.looks[i] if i < len(self.looks) else None,role="worker" if i==0 else "warrior")
+        colors = tuple(mix(color,self.floor,.13) for color in self.colors)
+        stage_crowd(s,self.shadows,FLOOD_ROUTES,t,(136,185),colors,self.looks)
         s.fill(INK,(0,0,W,14))
         s.fill(INK,(0,H-14,W,14))
         pg.transform.scale(s,target.get_size(),target)

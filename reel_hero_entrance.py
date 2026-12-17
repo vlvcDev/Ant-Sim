@@ -1,6 +1,6 @@
 """The Last Guard: a four-second tease for the Ore Siege Hero arrival."""
 
-from math import atan2, floor, pi, sin
+from math import floor, pi, sin
 from random import Random
 
 import pygame as pg
@@ -8,7 +8,7 @@ import pygame as pg
 from reel_cutscene import FRAMES
 from reel_cutscene_props import dress
 from reel_cutscene_art import H, INK, W, clamped, glow, mix, poly, smoothstep, walker
-from reel_motion import turn_toward
+from reel_cutscene_crowd import Route, stage_crowd
 from reel_timing import FPS
 
 BLACK = (8, 12, 17)
@@ -17,6 +17,21 @@ COLD = (111, 150, 145)
 
 STRIDE = 12.
 STANCE = .60
+
+
+# One lead dares the tunnel mouth; the rest react in waves, not formation.
+# Their exits wrap round the Hero's center lane instead of running through him.
+HERO_ATTACKERS = (
+    Route(0,"warrior",2.12,(0.,.94,1.63,2.89),((31,440),(74,382),(105,323)),((105,323),(71,357),(22,397)),.51),
+    Route(0,"warrior",1.79,(.04,1.17,1.97,3.26),((244,426),(212,368),(169,323)),((169,323),(220,343),(247,407)),.33),
+    Route(0,"warrior",1.58,(.25,1.45,2.02,3.46),((16,491),(44,410),(78,358)),((78,358),(46,385),(19,451)),.20),
+    Route(0,"worker",1.64,(.36,1.55,2.44,3.77),((220,510),(208,421),(197,361)),((197,361),(224,399),(284,464)),.30),
+    Route(0,"warrior",1.58,(.53,1.87,2.39,3.57),((99,516),(99,436),(110,378)),((110,378),(80,411),(58,487)),.20),
+    Route(0,"warrior",1.69,(.62,1.86,2.70,3.82),((150,529),(156,446),(161,382)),((161,382),(186,423),(218,487)),.24),
+    Route(0,"warrior",1.47,(.76,2.00,2.85,3.92),((274,504),(242,471),(237,410)),((237,410),(276,413),(289,457)),.10),
+    Route(0,"worker",1.56,(.83,2.16,3.24,3.95),((11,506),(33,464),(48,410)),((48,410),(16,431),(-17,464)),.38),
+    Route(0,"warrior",1.59,(1.02,2.34,3.34,3.99),((118,534),(118,466),(136,423)),((136,423),(119,452),(87,500)),.51),
+)
 
 
 def entrance_legs(cycle):
@@ -55,6 +70,7 @@ class HeroEntrance:
         self.floor = mix(palette.floor, (29, 50, 46), .46)
         self.edge = mix(palette.edge, (151, 155, 119), .55)
         self.canvas = pg.Surface((W, H)).convert()
+        self.shadows = pg.Surface((W,H),pg.SRCALPHA)
         self.den = self._den(Random(7465))
         self.overhang = self._overhang()
         rng = Random(51901)
@@ -135,37 +151,12 @@ class HeroEntrance:
                            (x,y,min(5,W-x),1))
         return layer
 
-    def _attackers(self, s, t):
-        # One continuous shot. The same ants approach, brace, and flee;
-        # no pose or screen-position reset when the Hero enters the light.
-        for n, (start, stop, flee, delay, size) in enumerate((
-                ((35,444),(98,335),(43,397),.02,2.05),
-                ((240,464),(175,348),(226,414),.13,1.88))):
-            approach_t=clamped((t-delay)/1.03)
-            retreat_t=clamped((t-1.65-delay)/.90)
-            u=smoothstep(approach_t)
-            back=smoothstep(retreat_t)
-            x=start[0]+(stop[0]-start[0])*u+(flee[0]-stop[0])*back
-            y=start[1]+(stop[1]-start[1])*u+(flee[1]-stop[1])*back
-            approach=atan2((stop[1]-start[1])/.68,stop[0]-start[0])
-            lookout = atan2((298-stop[1])/.68,135-stop[0])
-            depart = atan2((flee[1]-stop[1])/.68, flee[0]-stop[0])
-            if retreat_t > 0:
-                bearing = depart
-            elif approach_t < 1:
-                bearing = approach
-            elif t-delay < 1.32:
-                bearing = turn_toward(approach, lookout, smoothstep(clamped((t-delay-1.03)/.29)))
-            else:
-                bearing = turn_toward(lookout, depart, smoothstep(clamped((t-delay-1.32)/.33)))
-            # Tie leg phase to traveled distance, so the feet naturally stop.
-            phase=25*u+18*back+n*pi
-            walker(s,(x,y),size,bearing,phase,self.attacker,
-                   gait=4*(approach_t*(1-approach_t)+retreat_t*(1-retreat_t)),
-                   look=self.attacker_look)
-
     def _loom(self,s,t):
         s.blit(self.den,(0,0))
+        stage_crowd(s,self.shadows,HERO_ATTACKERS,t,(135,285),(self.attacker,),(self.attacker_look,),
+                    centerpiece=lambda: self._paint_hero(s,t))
+
+    def _paint_hero(self,s,t):
         cycle=4.5*smoothstep(clamped((t-.80)/2.92))
         travel=cycle*STRIDE-36.
         y=274+travel*1.97
@@ -190,7 +181,6 @@ class HeroEntrance:
                look=self.hero_look,jaw_open=mandible_flare(t),leg_pose=pose)
         # The original roof masks the abdomen as the Hero emerges.
         s.blit(self.overhang,(0,0))
-        self._attackers(s,t)
 
     def draw(self,target,frame):
         t=max(0,min(FRAMES-1,frame))/FPS

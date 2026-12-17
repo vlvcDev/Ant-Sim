@@ -169,3 +169,10 @@ light shell motifs keep their team hue. Forward-set outline-black compound
 eyes carry the same subtle glint in portraits and cinematic close-ups.
 The scenes retain their choreography and use the real sides' full names;
 the Hero entrance adapts its planted feet and snap to the shared rig.
+
+
+The flood cutaway stages ten ants in staggered streams: a lookout stalls,
+nearby ants turn early, and the rest take different dry exits as the
+wave advances. The Hero entrance stages nine attackers whose approach,
+hesitation, and retreat overlap without resetting their positions. Cutaway
+lengths, sound timing, and the simulation payoffs are unchanged.
