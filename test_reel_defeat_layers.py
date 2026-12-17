@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from reel_art import Art, CELL, SIZE, _boulder_splash, cave_in_bounds
+from reel_art import Art, CELL, SIZE, _boulder_splash, _landed_boulder, cave_in_bounds
 from reel_cave_in import CaveIn
 from reel_hybrid import OreSiege
 from reel_race import Capture
@@ -84,6 +84,13 @@ class DefeatLayerTests(unittest.TestCase):
                     bare_rock = self.render_pixel()
                     self.match.cave_in.losses = (loss,)
                     self.assertEqual(self.render_pixel(),bare_rock)
+
+    def test_landed_boulder_keeps_its_edges_inside_revealed_tiles(self):
+        box = pg.Rect(10*CELL,10*CELL,5*CELL,5*CELL)
+        s = pg.Surface(SIZE)
+        _landed_boulder(s,box,self.art.palette,12,lambda x,y: x >= 12)
+        self.assertEqual(s.get_at((11*CELL+CELL//2,box.centery))[:3],(0,0,0))
+        self.assertNotEqual(s.get_at(box.center)[:3],(0,0,0))
 
     def test_boulder_spray_uses_victim_colors_and_expires(self):
         cells = tuple((x,y) for x in range(22,27) for y in range(48,53))

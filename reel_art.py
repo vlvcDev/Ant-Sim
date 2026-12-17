@@ -360,6 +360,26 @@ def _boulder(surface, box, palette, lift=0, squash=0):
     pg.draw.line(surface,mix(stone,palette.edge,.51),xy(.12,.44),xy(.23,.63),2)
 
 
+def _landed_boulder(surface, box, palette, age, visible):
+    hop = round(max(0.,4.-abs(age-3.)*2))
+    squash = max(0.,.09*(1.-age/3.))
+    if visible is None:
+        _boulder(surface,box,palette,hop,squash)
+        return
+    # The rock now draws after floor stains, which are already fog-clipped.
+    # Clip the sprite to revealed tiles too, rather than revealing its edges.
+    bounds = box.move(0,-hop).clip(surface.get_clip())
+    if not bounds:
+        return
+    sprite = pg.Surface(box.size,pg.SRCALPHA)
+    _boulder(sprite,sprite.get_rect(),palette,squash=squash)
+    for ty in range(bounds.top//CELL,(bounds.bottom-1)//CELL+1):
+        for tx in range(bounds.left//CELL,(bounds.right-1)//CELL+1):
+            if visible(tx,ty):
+                dest = bounds.clip((tx*CELL,ty*CELL,CELL,CELL))
+                surface.blit(sprite,dest,dest.move(-box.left,hop-box.top))
+
+
 def _boulder_warning(surface, box, palette, age):
     amber = (255,199,101)
     progress = max(0.,min(1.,age/CAVE_WARNING))
@@ -891,8 +911,7 @@ class Art:
                     _boulder_splash(s,box,collapse,age,race.teams,terrain_visible)
                 # Ground stains and the new spray both sit behind the rock
                 # during the bounce and after it settles.
-                hop = max(0.,4.-abs(age-3.)*2)
-                _boulder(s,box,self.palette,round(hop),max(0.,.09*(1.-age/3.)))
+                _landed_boulder(s,box,self.palette,age,terrain_visible)
         if getattr(race, "ore_siege", False):
             for tick, owner, position in reversed(race.hero_impacts):
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
