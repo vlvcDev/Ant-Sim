@@ -449,7 +449,10 @@ By default, each completed hostile capture of an occupied Ore Siege site has a
 6% chance to trigger a trap instead. Its captors inside the siege ring die,
 and the site becomes a permanent ruin: no capture, worker spawns, deliveries,
 or defense bonus. Neutral camps and workers cannot trigger a trap. The roll
-uses a separate seeded stream. Use `--no-trapped-nest` to disable it.
+uses a separate seeded stream. The live blast kicks out a low dust ring,
+throws glowing debris, and rises into a brief mushroom-shaped smoke plume.
+The effect does not change the trap radius or timing. Use
+`--no-trapped-nest` to disable the event.
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12143018 --theme moss \

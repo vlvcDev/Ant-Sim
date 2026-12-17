@@ -19,7 +19,7 @@ from reel_cave_depth import paint_contacts, paint_depth_tile
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
 from reel_fort_art import draw_carved_site
-from reel_trapped_nest_art import blast as trap_blast, ruin as trap_ruin
+from reel_trapped_nest_art import BLAST_FRAMES, blast as trap_blast, ruin as trap_ruin
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
@@ -927,10 +927,15 @@ class Art:
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
                     break
                 hero_impact(s, position, max(0, art_tick-tick), race.teams[owner].color)
-        for event in getattr(race, "trapped_nests", ()):
-            fort = race.forts[event.site]
-            trap_blast(s, tuple(round(v*CELL) for v in fort.center), fort.radius*CELL,
-                       max(0, art_tick-event.tick), event.site, event.tick)
+        if show_deliveries:
+            for event in reversed(getattr(race, "trapped_nests", ())):
+                age = art_tick-event.tick
+                if age >= BLAST_FRAMES:
+                    break
+                fort = race.forts[event.site]
+                trap_blast(s, tuple(round(v*CELL) for v in fort.center), fort.radius*CELL,
+                           age, event.site, event.tick, cell=CELL, visible=terrain_visible,
+                           floor=lambda x,y: not race.cave[y][x])
         # The crest can visibly wash over a fort decal; ants still draw above it.
         if flood is not None and show_deliveries:
             self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
