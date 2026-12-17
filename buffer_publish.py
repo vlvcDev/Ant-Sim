@@ -203,7 +203,8 @@ def choose_seed(candidates):
     from reel_cave_layouts import select_cave_layout
     from reel_cutscene import CutawayEvents, SECONDS as CUTAWAY_SECONDS, first_playback_frames
     from reel_flash_flood import flood_roll
-    from render_reel import INTRO, REVEAL, FPS, ORE_SIEGE_CAPTURE_COOLDOWN, war_match_length
+    from render_reel import (INTRO, REVEAL, FPS, ORE_SIEGE_CAPTURE_COOLDOWN,
+                             ORE_SIEGE_CAPTURE_GARRISON, war_match_length)
     best = None
     for seed,theme in candidates:
         frames, cues, shots, tunnel, truce = [], [], [], [], []
@@ -213,6 +214,7 @@ def choose_seed(candidates):
         try:
             war_match_length(seed, hybrid=True, hero_event=True, cave_in_event=True,
                              capture_ore_cooldown=ORE_SIEGE_CAPTURE_COOLDOWN,
+                             capture_garrison=ORE_SIEGE_CAPTURE_GARRISON,
                              cave_layout=select_cave_layout(seed),
                              flash_flood=flood, pool_sites=[] if flood else None,
                              playback=frames, event_ticks=cues, closeups=shots,

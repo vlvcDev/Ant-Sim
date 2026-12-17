@@ -118,16 +118,30 @@ class GarrisonTests(unittest.TestCase):
                 self.assertAlmostEqual(x[1], y[1], places=12)
                 self.assertEqual(x[2:], y[2:])
 
-    def test_experiment_is_opt_in_and_keeps_the_ore_gate(self):
+    def test_garrison_defaults_to_ore_siege_and_keeps_the_ore_gate(self):
         class PreplayReached(Exception):
             pass
-        for flags, enabled in (([], False), (["--capture-garrison"], True)):
-            with patch("sys.argv", ["render_reel.py", "--mode", "ore-siege",
-                    "--seed", "89", "--output", "/tmp/not-rendered.mp4", *flags]), patch(
+        for mode, flags, enabled in (
+                ("ore-siege", [], True),
+                ("ore-siege", ["--capture-garrison"], True),
+                ("ore-siege", ["--no-capture-garrison"], False),
+                ("war", [], False)):
+            with self.subTest(mode=mode, flags=flags), patch(
+                    "sys.argv", ["render_reel.py", "--mode", mode, "--seed", "89",
+                                 "--output", "/tmp/not-rendered.mp4", *flags]), patch(
                     "render_reel.war_match_length", side_effect=PreplayReached) as preplay:
                 with self.assertRaises(PreplayReached):
                     main()
                 self.assertIs(preplay.call_args.kwargs["capture_garrison"], enabled)
-                self.assertTrue(preplay.call_args.kwargs["capture_ore_cooldown"])
+                self.assertIs(preplay.call_args.kwargs["capture_ore_cooldown"], mode == "ore-siege")
         with self.assertRaisesRegex(ValueError, "only applies to Ore Siege"):
             render(Path("/tmp/not-rendered.mp4"), 89, mode="war", capture_garrison=True)
+
+    def test_seed_scout_uses_the_same_garrison_default(self):
+        from buffer_publish import PublishError, choose_seed
+
+        with patch("render_reel.war_match_length", side_effect=ValueError("test seed")) as preplay:
+            with self.assertRaises(PublishError):
+                choose_seed([(89, "moss")])
+        self.assertIs(preplay.call_args.kwargs["capture_garrison"], True)
+        self.assertIs(preplay.call_args.kwargs["capture_ore_cooldown"], True)

@@ -52,6 +52,7 @@ from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, pl
 
 RATE = 44_100
 ORE_SIEGE_CAPTURE_COOLDOWN = True
+ORE_SIEGE_CAPTURE_GARRISON = True
 
 PROCEDURAL_CUES = {
     **dict.fromkeys(CAVE_IN_CUES,cave_in_cue),
@@ -275,13 +276,15 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
-           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=False):
+           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
     if capture_ore_cooldown is None:
         capture_ore_cooldown = hybrid and ORE_SIEGE_CAPTURE_COOLDOWN
+    if capture_garrison is None:
+        capture_garrison = hybrid and ORE_SIEGE_CAPTURE_GARRISON
     if ore_pickup_art is None:
         ore_pickup_art = hybrid
     if ant_cave_lighting is None:
@@ -697,8 +700,12 @@ def main():
     cooldown.add_argument("--no-capture-ore-cooldown", dest="capture_ore_cooldown", action="store_false",
                           help="Ore Siege: use immediate ore drop-offs for comparison")
     parser.set_defaults(capture_ore_cooldown=None)
-    parser.add_argument("--capture-garrison", action="store_true",
-                        help="trial: reserve up to four existing warriors at captured enemy forts")
+    garrison = parser.add_mutually_exclusive_group()
+    garrison.add_argument("--capture-garrison", dest="capture_garrison", action="store_true",
+                          help="Ore Siege: reserve up to four existing warriors at captured enemy forts (default)")
+    garrison.add_argument("--no-capture-garrison", dest="capture_garrison", action="store_false",
+                          help="Ore Siege: leave all captors free for comparison")
+    parser.set_defaults(capture_garrison=None)
     parser.add_argument("--home-muster", action="store_true",
                         help="experimental Ore Siege: ore creates warriors at home or the oldest held fort")
     parser.add_argument("--fort-workers", action="store_true",

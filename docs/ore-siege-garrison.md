@@ -1,6 +1,8 @@
 # Captured-fort garrison trial
 
-`--capture-garrison` is opt-in. On a hostile transfer of a fort or camp,
+Garrisons are enabled in standard Ore Siege renders and the scheduled
+renderer's seed scout. Use `--no-capture-garrison` for the previous behavior.
+On a hostile transfer of a fort or camp,
 up to four of the existing warriors in the capture ring become local
 defenders for ten seconds. At least half of the eligible warriors are
 left free. Workers, the Hero, and already-posted guards are excluded.
@@ -28,7 +30,8 @@ rival army at least 12 warriors, at least 1.5× as large and ahead by at least
 six warriors. Five of the 39 jointly finished pairs changed winners.
 Garrisons changed individual matches, including the showcase, without a
 clear improvement for underdogs. A post spends attackers but also makes
-the newly taken site harder to retake. Leave it off by default.
+the newly taken site harder to retake. Kept enabled by user choice; the
+balance results above are unchanged.
 
 ```sh
 python benchmark_home_muster.py --experiment garrison --start 12017200 \

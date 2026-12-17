@@ -216,9 +216,9 @@ camps count as forts for survival and ore delivery. In standard Ore Siege
 renders, newly taken forts wait eight seconds before accepting ore, unless
 the site is the colony's only remaining fort. Use
 `--no-capture-ore-cooldown` for the original immediate drop-offs.
-The optional `--capture-garrison` trial posts up to four existing warriors
-at a captured enemy site for ten seconds. First captures of neutral camps
-don't post guards. See the [paired balance trial](docs/ore-siege-garrison.md).
+Capturing an enemy site posts up to four existing warriors there for ten
+seconds. First captures of neutral camps don't post guards. Use
+`--no-capture-garrison` for comparison runs. See the [paired balance trial](docs/ore-siege-garrison.md).
 A team loses only when
 it holds neither a starting fort nor a camp. There are no passive warrior
 spawns. Veins replenish after a short pause. Every four seconds, each living
