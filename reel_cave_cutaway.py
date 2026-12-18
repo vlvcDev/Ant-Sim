@@ -173,8 +173,6 @@ class CaveInCutaway:
         wobble = round(sin(t*30)*shift*2.)
         roof_y = -14
         s.blit(self.slab,(wobble,roof_y))
-        inscribe(s,"CAVE-IN",(96+wobble,71+roof_y),mix(self.edge,self.backlight,.35),
-                 .84*reveal(t,2.06,3.75),tilt=.32)
         bevel = mix(self.rock,self.backlight,.50)
         for i,(start,duration,points) in enumerate(self.seams):
             if t < start:
@@ -185,6 +183,9 @@ class CaveInCutaway:
             width = round(1 + (3 if i == 0 else 1) * smoothstep(clamped(age/1.1)))
             pg.draw.lines(s,bevel,False,[(x,y+1) for x,y in crack],width+1)
             pg.draw.lines(s,self.dark,False,crack,width)
+        # Keep the inscription attached to the slab but above the seams.
+        inscribe(s,"CAVE-IN",(96+wobble,71+roof_y),mix(self.edge,self.backlight,.35),
+                 .84*reveal(t,2.06,3.75),tilt=.32)
         self._falling(s,t,wobble,0)
         ants = self._ants(t)
         # Shadows are translucent floor details, never painted on shells.

@@ -48,3 +48,22 @@ class SceneLetteringTests(unittest.TestCase):
             for sx,sy in ((0,0),(1,0),(0,1),(1,1)):
                 self.assertEqual(shot.banks.get_at((ox+dx+sx,oy+dy+sy)).a,0,
                                  f"Bank covers a pixel in letter {index+1}")
+
+
+    def test_cave_inscription_draws_after_both_crack_passes(self):
+        pal = PALETTES["moss"]
+        shot = cave.CaveInCutaway(pal,pal.colonies[0][:2])
+        layers = []
+        draw_lines = pg.draw.lines
+        def lines(*args, **kwargs):
+            layers.append("crack")
+            return draw_lines(*args, **kwargs)
+        def lettering(*args, **kwargs):
+            layers.append("inscription")
+        with patch.object(cave.pg.draw,"lines",side_effect=lines), \
+             patch.object(cave,"inscribe",side_effect=lettering), \
+             patch.object(shot,"_ants",return_value=[]), \
+             patch.object(shot.lens,"present"):
+            shot.draw(pg.Surface((270,480)),88)
+        self.assertGreater(layers.count("crack"),0)
+        self.assertEqual(layers[-1],"inscription")
