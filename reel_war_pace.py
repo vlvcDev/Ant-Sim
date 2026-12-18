@@ -1,4 +1,4 @@
-"""Playback-only acceleration for low-action stretches of Ant War."""
+"""Playback-only pacing for Ant War and Ore Siege."""
 
 from itertools import groupby
 from math import ceil
@@ -13,6 +13,8 @@ FAST_RAMP = FPS
 SLOW_RAMP = FPS//4
 SLOW_LENGTH = 7*FPS//5
 SLOW_MIN = .62
+ORE_SIEGE_OT_SPEED = 1.25
+OT_RAMP = FPS//2
 
 
 def full_match_frames(finish_tick):
@@ -93,22 +95,26 @@ def closeup_slow_windows(shots, collapse, finish_tick):
     return tuple(windows)
 
 
-def playback_ticks(total_frames, finish_tick, protected, *, slow_windows=(), rates=None):
+def playback_ticks(total_frames, finish_tick, protected, *, slow_windows=(), rates=None,
+                   pad_to_second=True, overtime_speed=1., sync_ticks=()):
     """Map output frames to source ticks. Ease only the presentation, never the sim."""
     frames = []
+    speeds = []
     slow = {}
     for start, stop in slow_windows:
         for tick in range(max(1, start), min(stop, total_frames+1)):
             edge = min(tick-start, stop-1-tick)
             slow[tick] = 1-(1-SLOW_MIN)*smoothstep(min(1., edge/SLOW_RAMP))
 
+    accelerated_ot = overtime_speed > 1 and finish_tick > OVERTIME_TICK
+    pinned = {*sync_ticks, OVERTIME_TICK+1, finish_tick, total_frames} if accelerated_ot else set()
+
     def keep(tick):
-        return tick <= 2*FPS or tick >= finish_tick-2*FPS or tick in protected or tick in slow
+        return tick <= 2*FPS or tick >= finish_tick-2*FPS or tick in protected or tick in slow or (tick > OVERTIME_TICK and tick in pinned)
 
     def append(tick, rate):
         frames.append(tick)
-        if rates is not None:
-            rates.append(rate)
+        speeds.append(rate)
 
     for keep_every_tick, seq in groupby(range(1, total_frames+1), keep):
         region = list(seq)
@@ -138,7 +144,29 @@ def playback_ticks(total_frames, finish_tick, protected, *, slow_windows=(), rat
                 step = 1+int(credit >= 1)
                 credit -= step-1
                 tick += min(step, max(1, end-tick))
+    if accelerated_ot:
+        # Compress the already edited timeline, not the simulation. Preserve
+        # authored slow-motion pictures and the exact frames used to sync cues.
+        trimmed_frames, trimmed_speeds = [], []
+        debt = 0.
+        for tick,rate in zip(frames,speeds):
+            if tick > OVERTIME_TICK and tick not in slow:
+                speed = 1+(overtime_speed-1)*smoothstep(
+                    min(1.,(tick-OVERTIME_TICK-1)/OT_RAMP))
+                debt = min(1.,debt+1-1/speed)
+                if debt >= 1. - 1e-9 and tick not in pinned:
+                    debt = 0.
+                    continue
+                rate *= speed
+            else:
+                debt = 0.
+            trimmed_frames.append(tick)
+            trimmed_speeds.append(rate)
+        frames,speeds = trimmed_frames,trimmed_speeds
     # Keep the original synth score and reveal on exact frame boundaries.
-    for _ in range(-len(frames) % FPS):
-        append(total_frames, 1.)
+    if pad_to_second:
+        for _ in range(-len(frames) % FPS):
+            append(total_frames, 1.)
+    if rates is not None:
+        rates.extend(speeds)
     return frames

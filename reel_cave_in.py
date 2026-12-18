@@ -24,6 +24,7 @@ class CaveIn:
     warned_at: int
     fell_at: int | None = None
     losses: tuple = ()
+    boulder: bool = False
 
 
 def large_roll(seed):
@@ -95,6 +96,23 @@ def junctions(cave, forts, veins):
             if sum(n > 0 for n in entrances) >= 3 and sum(entrances) <= 2*(w+h)-4:
                 candidates.add(cells)
     return tuple(sorted(candidates))
+
+
+BOULDER_MASK = tuple((x,y) for y in range(-2,3) for x in range(-2,3)
+                     if abs(x)+abs(y) < 4)
+BOULDER_MIN_TRAFFIC = 9
+
+
+def boulder_sites(cave, forts, veins):
+    """A compact 21-tile landing zone, away from forts and resource veins."""
+    floor, protected = _terrain(cave, forts, veins)
+    eligible = floor - protected
+    sites = []
+    for x,y in sorted(eligible):
+        footprint = tuple((x+dx,y+dy) for dx,dy in BOULDER_MASK)
+        if all(cell in eligible for cell in footprint):
+            sites.append(footprint)
+    return tuple(sites)
 
 
 def safe_to_close(cave, cells):

@@ -5,8 +5,6 @@ from reel_war import OVERTIME_TICK
 # Each voice is (delay, Hz, duration, gain, second harmonic, Hz/sec).
 # Little score cues are short; larger events have a distinctive rhythm/register.
 CUE_VOICES = {
-    "trapped-nest": ((0, 147, .34, .44, .83, -230), (0, 920, .10, .24, .80, -6650),
-                     (.07, 290, .21, .23, .79, -920), (.17, 167, .25, .12, .36, -320)),
     "invader-arrival": ((0, 392, .18, .23, .26, 35), (.12, 587, .29, .20, .45, -12)),
     "invader-fire": ((0, 180, .30, .28, .82, -210), (.07, 430, .10, .22, .65, -1500),
                      (.16, 520, .12, .22, .73, -2000), (.25, 640, .17, .19, .55, -2300)),
@@ -18,30 +16,12 @@ CUE_VOICES = {
     "warning": ((0, 145, .16, .20, .60, -290),),
     "save": ((0, 1480, .10, .24, .45, -10300), (0, 235, .13, .14, 0, -850)),
     "crack": ((0, 690, .12, .10, .72, -3200), (.27, 570, .15, .10, .67, -2200)),
-    "ceiling-crack": ((0, 78, .62, .16, .65, -22), (.08, 680, .18, .19, .55, -1800),
-                      (.35, 995, .20, .22, .69, -2400)),
-    "collapse": ((0, 100, .58, .43, .55, -95), (0, 515, .24, .21, .86, -1250),
-                 (.10, 315, .28, .15, .78, -620), (.22, 147, .36, .14, .59, -205)),
     "breach": ((0, 145, .28, .22, .60, -410), (0, 760, .18, .15, .74, -3700)),
-    "hero-rises": ((0, 392, .26, .22, .38, 20), (.08, 587, .28, .22, .35, 12),
-                   (.17, 784, .48, .27, .43, 10), (.19, 1175, .31, .12, .25, -10)),
-    "hero-falls": ((0, 330, .24, .25, .65, -650), (.09, 208, .30, .24, .50, -320),
-                   (.19, 98, .39, .26, .55, -120)),
-    "hero-fades": ((0, 988, .32, .18, .18, -130), (.12, 740, .31, .16, .12, -170),
-                   (.22, 494, .48, .15, .08, -155)),
-    "last-stand": ((0, 156, .27, .31, .52, -410), (.12, 132, .34, .37, .60, -205),
-                   (.15, 247, .30, .17, .70, 35)),
     "truce-start": ((0, 523, .24, .18, .13, 5), (.07, 659, .24, .18, .16, -4),
                     (.15, 784, .38, .20, .12, 3), (.15, 523, .38, .14, .12, 0)),
     "truce-end": ((0, 740, .10, .15, .30, -100), (.13, 392, .20, .21, .26, -220)),
-    "flood-warning": ((0, 670, .16, .12, .55, 1800), (.19, 915, .20, .12, .35, -290)),
-    "flash-flood": ((0, 115, .56, .29, .73, -125), (0, 325, .31, .19, .68, -810),
-                    (.07, 780, .29, .14, .76, -2330), (.20, 148, .50, .12, .45, -80)),
     "living-bridge": ((0, 575, .18, .16, .60, 10), (.06, 790, .17, .12, .46, 15),
                       (.14, 1020, .26, .16, .23, -30)),
-    "camp-taking": ((0, 1060, .07, .18, .42, -1780), (.07, 1450, .08, .15, .33, -550)),
-    "fort-taking": ((0, 294, .18, .23, .30, 3), (.11, 587, .30, .23, .32, 3)),
-    "colony-out": ((0, 182, .24, .29, .50, -120), (.15, 144, .42, .27, .30, -125)),
     "defectors": ((0, 466, .15, .16, .30, 15), (.06, 698, .15, .17, .27, 20),
                   (.12, 932, .24, .18, .22, 22)),
     "territory-hit": ((0, 314, .09, .17, .65, -780),),
@@ -57,7 +37,7 @@ CUE_VOICES = {
 FEATURED_CUES = frozenset((
     "trapped-nest",
     "invader-arrival", "invader-fire", "invader-bullet", "invader-acid",
-    "hero-rises", "hero-falls", "hero-fades", "last-stand", "truce-start", "truce-end",
+    "hero-rises", "hero-falls", "last-stand", "truce-start", "truce-end",
     "collapse", "ceiling-crack", "colony-out", "duel", "overtime", "living-bridge", "flash-flood",
 ))
 ORE_CUE_NAMES = {
@@ -112,7 +92,7 @@ def battle_sound_cues(match, *, truce_presentation=None):
         cues.add((arrival[0], "hero-rises"))
     ending = getattr(match, "hero_exit", None)
     if ending:
-        cues.add((ending[0], "hero-fades" if ending[3] == "expired" else "hero-falls"))
+        cues.add((ending[0], "hero-falls"))
     truce = getattr(match, "truce", None)
     if truce:
         start = truce.tick if truce_presentation is None else truce_presentation.start

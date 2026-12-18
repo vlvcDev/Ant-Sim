@@ -1,5 +1,7 @@
 """One authored edit beat per reel, independent of the simulation clock."""
+from collections import Counter
 from dataclasses import dataclass
+from random import Random
 import wave
 
 import numpy as np
@@ -14,8 +16,18 @@ FRAMES = SECONDS * FPS
 class Cutscene:
     kind: str
     frame: int          # Zero-based on the *uncut* video timeline.
-    attacker: int
+    team: int | None
+    home_team: int | None
+
+
+@dataclass(frozen=True)
+class StandBeat:
+    tick: int
     defender: int
+    attacker: int
+    defenders: int
+    main_fort: bool
+    center: tuple[float,float]
 
 
 def first_playback_frames(playback):
@@ -28,19 +40,95 @@ def first_playback_frames(playback):
     return retime
 
 
-def choose_cutscene(traps, closeups, retime):
-    """Only cut to a story beat whose real payoff already earns a close-up."""
-    feature = next((s for s in closeups if s.kind == "trapped-nest"), None)
-    if feature is None:
+def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None,
+                    flood=None, stands=(), preferred=None, seed=0):
+    """Choose one seeded cutaway among the event types with a camera close-up."""
+    def schedule(kind, tick, team, home_team):
+        frame = tick if retime is None else retime.get(tick)
+        if frame is None or frame < 2:
+            return None
+        return Cutscene(kind, INTRO * FPS + frame - 1, team, home_team)
+
+    eligible = []
+    if flood is not None and flood.burst_at is not None and any(
+            shot.kind == "flash-flood" and shot.payoff == flood.burst_at for shot in closeups):
+        teams = Counter(team for team, _ in flood.crossed.values()).most_common(2)
+        first = teams[0][0] if teams else None
+        second = teams[1][0] if len(teams) > 1 else first
+        wave = schedule("flash-flood", flood.burst_at, first, second)
+        if wave is not None:
+            eligible.append(wave)
+
+    if collapse is not None and collapse.fell_at is not None and any(
+            shot.kind == "cave-in" and shot.payoff == collapse.fell_at for shot in closeups):
+        teams = Counter(team for _, _, team, _ in collapse.losses).most_common(2)
+        first = teams[0][0] if teams else None
+        second = teams[1][0] if len(teams) > 1 else first
+        # Show the reaction before any of the live fall plays. Ordinary
+        # tunnel cutaways still end on the impact frame as before.
+        splice_tick = collapse.warned_at if collapse.boulder else collapse.fell_at
+        cave = schedule("cave-in", splice_tick, first, second)
+        if cave is not None and (retime is None or collapse.fell_at in retime):
+            eligible.append(cave)
+
+    if hero_arrival is not None:
+        tick, owner, attacker = hero_arrival
+        if any(shot.kind == "hero-rises" and shot.beat == tick for shot in closeups):
+            hero = schedule("hero-rises", tick, attacker, owner)
+            if hero is not None:
+                eligible.append(hero)
+
+    for stand in stands:
+        if any(s.kind == "last-stand" and s.center == stand.center
+               and s.beat == stand.tick and s.payoff == stand.tick
+               for s in closeups):
+            cut = schedule("last-stand", stand.tick, stand.attacker, stand.defender)
+            if cut is not None:
+                eligible.append(cut)
+
+    shot = next((s for s in closeups if s.kind == "trapped-nest"), None)
+    if shot is not None:
+        event = next((t for t in traps if t.tick == shot.payoff), None)
+        if event is not None:
+            trapped = schedule("trapped-nest", event.tick, event.attacker, event.defender)
+            if trapped is not None:
+                eligible.append(trapped)
+    # One ticket per type: multiple Last Stands must not increase its odds.
+    # Keep the first valid shot for that type and sort by type for stable draws.
+    by_kind = {}
+    for cut in eligible:
+        by_kind.setdefault(cut.kind, cut)
+    if preferred in by_kind:
+        return by_kind[preferred]
+    if not by_kind:
         return None
-    event = next((t for t in traps if t.tick == feature.payoff), None)
-    if event is None:
-        return None
-    playback_tick = event.tick if retime is None else retime.get(event.tick)
-    if playback_tick is None or playback_tick < 2:
-        return None
-    return Cutscene("trapped-nest", INTRO * FPS + playback_tick - 1,
-                    event.attacker, event.defender)
+    rng = Random(f"ore-siege/cutaway-choice/v1/{seed}")
+    return by_kind[rng.choice(sorted(by_kind))]
+
+
+class CutawayEvents:
+    """Share the same source events and cutaway selection with the seed scout."""
+
+    def __init__(self,enabled=True):
+        self.traps = [] if enabled else None
+        self.heroes = [] if enabled else None
+        self.caves = [] if enabled else None
+        self.floods = [] if enabled else None
+        self.stands = [] if enabled else None
+
+    def preplay(self):
+        return dict(cutscene_events=self.traps, hero_cutscene_events=self.heroes,
+                    cave_cutscene_events=self.caves, flood_cutscene_events=self.floods,
+                    stand_cutscene_events=self.stands)
+
+    def select(self, closeups, retime, *, preferred=None, seed=0):
+        if self.traps is None:
+            return None
+        return choose_cutscene(self.traps,closeups,retime,
+                               hero_arrival=next(iter(self.heroes),None),
+                               collapse=next(iter(self.caves),None),
+                               flood=next(iter(self.floods),None),
+                               stands=self.stands,preferred=preferred,seed=seed)
 
 
 def insert_soundtrack(path, cutscene):
@@ -51,25 +139,21 @@ def insert_soundtrack(path, cutscene):
     assert params.nchannels == 1 and params.sampwidth == 2
     rate = params.framerate
     at = cutscene.frame * rate // FPS * 2
-    mix = np.zeros(SECONDS * rate, dtype=np.float32)
-
-    def tone(start, hz, length, amp, *, sweep=0., grit=0.):
-        i = round(start * rate)
-        n = min(len(mix)-i, round(length*rate))
-        t = np.arange(n, dtype=np.float32) / rate
-        phase = (hz*t + .5*sweep*t*t) * (2*np.pi)
-        env = np.minimum(t/.025, 1) * np.exp(-4*t/length)
-        mix[i:i+n] += amp * env * (np.sin(phase) + grit*np.sin(2.9*phase))
-
-    # Soft footfalls and air, a stone tick, then an unreal mineral resonance.
-    tone(0, 48, 1.7, .12, sweep=-7, grit=.18)
-    for t in (.28, .57, .89, 1.28):
-        tone(t, 190, .20, .12, sweep=-610, grit=.65)
-    tone(2.15, 450, .24, .24, sweep=-1300, grit=.8)
-    tone(2.19, 80, .46, .16, sweep=-56, grit=.3)
-    tone(2.68, 117, 1.15, .16, sweep=240, grit=.3)
-    tone(2.84, 221, .97, .11, sweep=375, grit=.25)
-    tone(3.24, 560, .49, .15, sweep=510, grit=.24)
+    if cutscene.kind == "hero-rises":
+        from reel_hero_audio import hero_entrance_audio
+        mix = hero_entrance_audio(rate,SECONDS)
+    elif cutscene.kind == "flash-flood":
+        from reel_flood_audio import flood_build_up
+        mix = flood_build_up(rate,SECONDS)
+    elif cutscene.kind == "cave-in":
+        from reel_cave_in_audio import cave_in_build_up
+        mix = cave_in_build_up(rate,SECONDS)
+    elif cutscene.kind == "last-stand":
+        from reel_stand_audio import stand_build_up
+        mix = stand_build_up(rate,SECONDS)
+    else:
+        from reel_trap_audio import trapped_nest_build_up
+        mix = trapped_nest_build_up(rate,SECONDS)
     # Leave a beat of quiet before the unchanged in-match impact sound.
     mix[-round(.14*rate):] = 0
     payload = (np.clip(mix, -1., 1.) * 32767).astype("<i2").tobytes()

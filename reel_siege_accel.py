@@ -16,6 +16,10 @@ try:
     import reel_siege_bridge as bridge
 except ImportError:
     bridge = None
+if getattr(bridge, "HERO_FLAG_API", 0) != 1:
+    bridge = None  # An old build expects a Hero expiry field; rebuild to use it.
+if getattr(bridge, "LIFESTEAL_CUTOFF_API", 0) != 1:
+    bridge = None  # Older builds cannot honor the Hero lifesteal cutoff.
 
 
 def make_native_state():
@@ -389,7 +393,7 @@ def _movement_home(tiles, x, y, team, forts, paths, depths, valid, queue, homes)
 @njit(cache=True, nogil=True)
 def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng,
           grids, paths, depths, valid, queue, duel, result, buckets, cache, valid_masks, team_words,
-          trail_seen=None, open_area=None, homes=None):
+          trail_seen=None, open_area=None, homes=None, posts=None, radii=None, ore_forts=None):
     if trail_seen is not None:
         # Until a team's first nonzero splat, every possible reading is
         # zero. Check the actual grid (including edits through Python)
@@ -423,8 +427,12 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
                     if trail_seen is not None:
                         trail_seen[team] = True
                     scent += 1
-                index = _movement_home(tiles, x, y, team, forts, paths, depths,
+                options = forts if ore_forts is None else ore_forts
+                index = _movement_home(tiles, x, y, team, options, paths, depths,
                                        valid, queue, homes)
+                if index < 0:
+                    index = _movement_home(tiles, x, y, team, forts, paths, depths,
+                                           valid, queue, None)
                 tx, ty = float(forts[index, 0]), float(forts[index, 1])
             elif site >= 0:
                 tx, ty = veins[site, 0], veins[site, 1]
@@ -442,9 +450,12 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
             nx, ny = _move_slide(tiles, x, y, nx+rx, ny+ry, safe)
         else:
             ally = allies[team]
-            goal = targets[team]
+            post = -1 if posts is None else posts[i]
+            defending = post >= 0 and forts[post,2] == team
+            goal = post if defending else targets[team]
             gx, gy = float(forts[goal, 0]), float(forts[goal, 1])
-            best = (3.3 if _norm(x-gx, y-gy) <= 4.8 else 1.05) if duel else 4.4
+            patrol = radii[post]+.55 if defending and radii is not None else 0.
+            best = (3.3 if _norm(x-gx, y-gy) <= 4.8 else 1.05) if duel and not defending else 4.4
             enemy_x, enemy_y, found = 0., 0., False
             group = _candidate_key(buckets, x, y, best, cache, valid_masks, words)
             for word in range(words):
@@ -460,13 +471,16 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
                     if (abs(dx) < best and abs(dy) < best
                             and dx*dx+dy*dy < best*best+1e-12):
                         dist = _norm(dx, dy)
-                        if dist < best and _clear(tiles, x, y, other[X], other[Y]):
+                        if (dist < best and (not defending or _norm(other[X]-gx,other[Y]-gy) <= patrol)
+                                and _clear(tiles, x, y, other[X], other[Y])):
                             best, enemy_x, enemy_y, found = dist, other[X], other[Y], True
             if found:
                 tx, ty = enemy_x, enemy_y
             else:
                 camp = int(row[CAMP])
-                if ally < 0 and not duel and camp >= 0 and forts[camp, 2] != team:
+                if defending:
+                    tx, ty = gx+1.35*cos(angle), gy+1.35*sin(angle)
+                elif ally < 0 and not duel and camp >= 0 and forts[camp, 2] != team:
                     tx, ty = forts[camp, 0]+1.25*cos(angle), forts[camp, 1]+1.25*sin(angle)
                 else:
                     tx, ty = gx+1.65*cos(angle), gy+1.65*sin(angle)
@@ -488,7 +502,7 @@ def _move(tiles, units, order, count, forts, targets, allies, veins, scouts, rng
                         if 0. < dist < .95:
                             vx += dx/dist*(.95-dist)
                             vy += dy/dist*(.95-dist)
-            pace = speed*(1.16 if duel else 1.)/_speed_floor(vx, vy, 1.)
+            pace = speed*(1.16 if duel and not defending else 1.)/_speed_floor(vx, vy, 1.)
             nx, ny = _move_slide(tiles, x, y, x+vx*pace+rx, y+vy*pace+ry, safe)
         result[i, SX], result[i, SY], result[i, SA] = nx, ny, angle
         result[i, SSITE], result[i, SCELL], result[i, SSCENT] = site, cell, scent
@@ -669,6 +683,7 @@ class SiegeKernels:
         self.valid = np.zeros(WIDTH*HEIGHT, np.bool_)
         self.queue = np.empty(WIDTH*HEIGHT, np.int16)
         self.forts = np.asarray([[*f.center, -1] for f in race.forts], dtype=np.int64)
+        self.ore_forts = self.forts.copy() if race.capture_ore_cooldown else None
         self.radii = np.asarray([f.radius for f in race.forts], dtype=np.float64)
         self.fort_indices = {id(f): i for i, f in enumerate(race.forts)}
         self.fort_masks = None
@@ -717,6 +732,7 @@ class SiegeKernels:
                 self.units = np.empty((self.capacity, 14), np.float64)
             self.result = np.empty((self.capacity, 6), np.float64)
             self.rng = np.empty((self.capacity, 2), np.float64)
+            self.posts = np.empty(self.capacity, np.int64)
             self.scouts = np.empty(self.capacity, np.int64)
             self.hits = np.empty((self.capacity, 3), np.int64)
             self.dead = np.empty(self.capacity, np.bool_)
@@ -745,23 +761,41 @@ class SiegeKernels:
         for team in range(len(race.teams)):
             ally = race._ally(team)
             self.allies[team] = -1 if ally is None else ally
+        if self.ore_forts is not None:
+            eligible = race._ore_dropoff_owners()
+            for i,owner in enumerate(eligible):
+                self.ore_forts[i,2] = -1 if owner is None else owner
         if self.homes is not None:
             owners = tuple(fort.owner for fort in race.forts)
-            if owners != self.home_signature:
-                self.home_signature = owners
+            signature = owners if self.ore_forts is None else (owners,eligible)
+            if signature != self.home_signature:
+                self.home_signature = signature
                 self.homes.fill(-1)
         for i, fort in enumerate(race.forts):
             self.forts[i, 2] = -1 if fort.owner is None else fort.owner
         for i, vein in enumerate(race.food):
             self.veins[i, 2] = vein["value"]
+        posted = race.stand_guards
+        if race.capture_guards:
+            posted = posted | {ant: site for ant, (site, _) in race.capture_guards.items()}
+        if posted and (self.store is not None or self.native_tick) and not getattr(bridge,"GARRISON_API",0):
+            self.invalidate_economy()
+            self.fort_masks = None
+            return None  # Older optional bridge: keep the portable guard rules.
+        if posted:
+            for i,ant in enumerate(ants):
+                self.posts[i] = posted.get(ant,-1)
         if self.store is not None:
-            if not self.store.order(ants, self.order):
+            accepted = (self.store.order(ants,self.order,posted) if posted else self.store.order(ants,self.order))
+            if not accepted:
                 self.invalidate_economy()
                 self.fort_masks = None
                 return None
             self.units, self.economy = self.store.units, self.store.economy
         elif self.native_tick:
-            if not bridge.pack(ants, self.units, WIDTH, self.economy):
+            accepted = (bridge.pack(ants,self.units,WIDTH,self.economy,posted)
+                        if posted else bridge.pack(ants,self.units,WIDTH,self.economy))
+            if not accepted:
                 self.invalidate_economy()
                 self.fort_masks = None
                 return None
@@ -778,7 +812,7 @@ class SiegeKernels:
                         -1 if cell is None else cell[1]*WIDTH+cell[0],
                         ant.scent_steps if worker else 0,
                         -1 if ant.camp_target is None else ant.camp_target,
-                        ant.ready, ant.hero_until))
+                        ant.ready, ant.is_hero))
             self.units[:count] = rows
         _scout(self.tiles, self.units, self.order, self.veins, count, self.scouts)
         draws = race.economy_rng.random
@@ -796,7 +830,8 @@ class SiegeKernels:
               self.scouts, self.rng, self.grids, self.paths, self.depths, self.valid,
               self.queue, duel, self.result, self.buckets,
               self.query_cache, self.query_valid, self.team_words, self.trail_seen,
-              self.open_area, self.homes)
+              self.open_area, self.homes, self.posts if posted else None, self.radii if posted else None,
+              self.ore_forts)
         if self.store is not None:
             _attacks(self.tiles, self.units, self.order, self.result, count, self.allies,
                      race.tick, self.hits, self.buckets, self.query_cache, self.query_valid,
@@ -838,7 +873,7 @@ class SiegeKernels:
                 victim = ants[j]
                 self.victim_indices[victim] = j
                 strikes.setdefault(victim, []).append(ant)
-            ant.ready = race.tick + (race.rng.randrange(5, 8) if ant.hero_until else race.rng.randrange(10, 17))
+            ant.ready = race.tick + (race.rng.randrange(5, 8) if ant.is_hero else race.rng.randrange(10, 17))
         return strikes
 
     def update_fort_masks(self):
@@ -882,8 +917,13 @@ class SiegeKernels:
         self.economy_tick = -1
         for i, vein in enumerate(race.food):
             self.ore[i] = vein["value"]
+        dropoffs = self.forts
+        if self.ore_forts is not None:
+            dropoffs = self.ore_forts
+            for i,owner in enumerate(race._ore_dropoff_owners()):
+                dropoffs[i,2] = -1 if owner is None else owner
         count = _economy_actions(self.tiles, self.units, self.order, self.result, self.economy, self.moved_count,
-                                 self.dead, self.forts, self.veins, self.paths, self.depths, self.valid,
+                                 self.dead, dropoffs, self.veins, self.paths, self.depths, self.valid,
                                  self.queue, self.ore, mine_ticks, self.actions, self.fort_tiles)
         bridge.apply_economy(race, self.economy_refs, self.actions, count)
         return True

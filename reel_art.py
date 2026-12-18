@@ -1,7 +1,7 @@
 """Pixel cave art, race HUD, and opening and result cards."""
 
 import random
-from math import hypot, pi
+from math import cos, hypot, pi, sin
 from functools import lru_cache
 from pathlib import Path
 
@@ -9,14 +9,17 @@ import numpy as np
 import pygame as pg
 
 from ant import SoldierAnt, WorkerAnt
-from reel_ant_sprites import RADIUS, draw_hero_ant, draw_segmented_ant, segmented_sprite
+from reel_ant_gen import ant_look
+from reel_hero_pose import hero_action
+from reel_ant_sprites import (direction_frame, draw_hero_ant, draw_segmented_ant,
+                              layered_sprite, paint_layered)
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_cave_depth import paint_contacts, paint_depth_tile
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
 from reel_fort_art import draw_carved_site
-from reel_trapped_nest_art import blast as trap_blast, ruin as trap_ruin
+from reel_trapped_nest_art import BLAST_FRAMES, blast as trap_blast, ruin as trap_ruin
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_rubble import draw_rubble, make_rubble
@@ -29,6 +32,7 @@ from reel_siege_fx import (DefeatHistory, SPLAT_FRAMES, ORE_FLASH_FRAMES, fort_r
                             capture_lock, capture_sweep, ground_splats, handoff_floor, ore_flash,
                             recent_stolen_forts, recent_transfers,
                             truce_forts, truce_rim_pulse)
+from reel_hit_spray import HitSpray
 from reel_timing import FPS
 from reel_palette import PALETTES
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
@@ -174,13 +178,13 @@ def heal_spark(surface, ant, heal_age):
     pg.draw.line(surface, mint, (cx, cy-2), (cx, cy+2), 2)
 
 
-def fort_mark(surface, fort, teams, tick, *, capture_style=False, lock_age=None, carved_palette=None):
+def fort_mark(surface, fort, teams, tick, *, lock_age=None, carved_palette=None):
     cx, cy = (int(n*CELL) for n in fort.center)
     radius = round(fort.radius*CELL)
     circle = pg.Rect(cx-radius, cy-radius, radius*2, radius*2)
     neutral = (158, 174, 192)
     color = teams[fort.owner].color if fort.owner is not None else neutral
-    live_sweep = (capture_style and fort.owner is not None and not fort.siege.contested
+    live_sweep = (carved_palette is not None and fort.owner is not None and not fort.siege.contested
                   and fort.siege.owner is not None and fort.siege.ticks > 0)
     floor_weight = handoff_floor(lock_age) if lock_age is not None else .21
     pg.draw.circle(surface, mix(INK, color, floor_weight), (cx, cy), radius-2)
@@ -331,11 +335,136 @@ def rock_chunk(surface, x, y, r, light, dark):
     pg.draw.lines(surface, light, False, corners[:4], max(1, r//4))
 
 
+def _boulder(surface, box, palette, lift=0, squash=0):
+    """Draw one faceted stone, its resting silhouette inside the collision tiles."""
+    def xy(x,y):
+        return (round(box.left + x*box.w),
+                round(box.top + (y+(1.-y)*squash)*box.h - lift))
+
+    def facet(color, points):
+        pg.draw.polygon(surface,color,[xy(x,y) for x,y in points])
+
+    silhouette = ((.03,.23),(.21,.035),(.62,.045),(.78,.11),(.97,.29),
+                  (.98,.74),(.76,.98),(.26,.98),(.045,.77))
+    outline = mix(palette.shadow,INK,.56)
+    stone = mix(palette.rock,palette.edge,.28)
+    facet(outline,silhouette)
+    facet(stone,((.075,.25),(.23,.088),(.64,.094),(.80,.155),(.92,.31),
+                 (.935,.69),(.735,.93),(.28,.92),(.095,.73)))
+    facet(mix(stone,palette.edge,.74),((.075,.25),(.23,.088),(.64,.094),
+                  (.80,.155),(.53,.25),(.29,.23),(.16,.40)))
+    facet(mix(stone,palette.shadow,.60),((.80,.155),(.92,.31),(.935,.69),(.735,.93),
+                  (.28,.92),(.095,.73),(.34,.78),(.63,.59),(.69,.37)))
+    facet(mix(stone,palette.edge,.26),((.16,.40),(.29,.23),(.53,.25),(.69,.37),
+                  (.63,.59),(.34,.78),(.24,.61)))
+    pg.draw.lines(surface,mix(stone,palette.shadow,.45),False,
+                  [xy(a,b) for a,b in ((.53,.26),(.44,.39),(.49,.48),(.35,.58))],2)
+    pg.draw.line(surface,mix(stone,palette.edge,.51),xy(.12,.44),xy(.23,.63),2)
+
+
+def _landed_boulder(surface, box, palette, age, visible):
+    hop = round(max(0.,4.-abs(age-3.)*2))
+    squash = max(0.,.09*(1.-age/3.))
+    if visible is None:
+        _boulder(surface,box,palette,hop,squash)
+        return
+    # The rock now draws after floor stains, which are already fog-clipped.
+    # Clip the sprite to revealed tiles too, rather than revealing its edges.
+    bounds = box.move(0,-hop).clip(surface.get_clip())
+    if not bounds:
+        return
+    sprite = pg.Surface(box.size,pg.SRCALPHA)
+    _boulder(sprite,sprite.get_rect(),palette,squash=squash)
+    for ty in range(bounds.top//CELL,(bounds.bottom-1)//CELL+1):
+        for tx in range(bounds.left//CELL,(bounds.right-1)//CELL+1):
+            if visible(tx,ty):
+                dest = bounds.clip((tx*CELL,ty*CELL,CELL,CELL))
+                surface.blit(sprite,dest,dest.move(-box.left,hop-box.top))
+
+
+def _boulder_warning(surface, box, palette, age):
+    amber = (255,199,101)
+    progress = max(0.,min(1.,age/CAVE_WARNING))
+    shadow = pg.Surface(box.size,pg.SRCALPHA)
+    pg.draw.ellipse(shadow,(*INK,round(35+160*progress**2)),shadow.get_rect().inflate(-4,-7))
+    surface.blit(shadow,box)
+    pg.draw.rect(surface,INK,box.inflate(10,10),3)
+    pg.draw.rect(surface,amber,box.inflate(6,6),2)
+    if age >= 6:
+        falling = min(1.,(age-6)/(CAVE_WARNING-6))
+        _boulder(surface,box,palette,round(box.h*1.65*(1.-falling**2)))
+
+
+def _boulder_dust(surface, box, palette, age, visible):
+    if not 0 <= age < 37:
+        return
+    cx,cy = box.center
+    travel = 1.-max(0.,1.-age/32.)**2
+    for j in range(43):
+        # A golden-angle scatter avoids rows and repeating dust streaks.
+        angle = j*2.39996323
+        radius = .26 + ((j*19)%43)/43 * (.15+.86*travel)
+        x = round(cx+cos(angle)*box.w*radius)
+        y = round(cy+sin(angle)*box.h*radius*.86)
+        if visible is not None and not visible(x//CELL,y//CELL):
+            continue
+        fade = (1.-age/37.) * (.55+(j%7)/15)
+        color = mix(palette.rock,(247,216,177),fade)
+        size = max(1,round((2+j%4)*(1.-age/43.)))
+        pg.draw.rect(surface,color,(x,y,size,size if j%5 else size+1))
+
+
+def _boulder_splash(surface, box, event, age, teams, visible):
+    """Short, low sprays in the colors of the ants actually hit."""
+    if not 0 <= age < 21 or not event.losses:
+        return
+    counts = {}
+    for _, _, team, _ in event.losses:
+        counts[team] = counts.get(team, 0) + 1
+    clip = surface.get_clip()
+    for team,count in sorted(counts.items()):
+        pigment = teams[team].color
+        for i in range(min(16, 9+count*2)):
+            t = (age - (i % 4)*.55)/21.
+            if not 0 <= t < 1:
+                continue
+            angle = i*2.39996323 + team*.79 + event.fell_at*.04
+            dx,dy = cos(angle),sin(angle)
+            side = max(abs(dx), abs(dy))
+            travel = 1.-(1.-t)**2
+            reach = .40 + .87*travel + (i%5)*(.033+.11*travel)
+            x = round(box.centerx + dx/side*box.w*reach)
+            y = round(box.centery + dy/side*box.h*reach)
+            size = max(1, round((3+i%4)*(1.-.73*t)))
+            if not clip.collidepoint(x,y):
+                continue
+            if visible is not None and not visible(x//CELL,y//CELL):
+                continue
+            fade = (1.-t)**.8
+            color = mix(surface.get_at((x,y))[:3],pigment,.95*fade)
+            tail = round(size*(.8+1.3*(1.-t)))
+            pg.draw.line(surface,color,(x-round(dx*tail),y-round(dy*tail)),
+                         (x,y),max(1,size//2))
+            pg.draw.rect(surface,color,(x-size//2,y-size//2,size,max(1,size-1)))
+            if size >= 4:
+                pg.draw.rect(surface,mix(color,WHITE,.24*fade),(x,y-1,2,1))
+
+
 def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_visible=None, settling_rubble=False):
     box = cave_in_bounds(event)
     cx, cy = box.center
     amber = (255, 199, 101)
     chalk = (255, 231, 186)
+    boulder = getattr(event,"boulder",False)
+    if boulder:
+        if dust_visible is not None and not dust_visible(cx//CELL,cy//CELL):
+            return
+        if event.fell_at is None:
+            _boulder_warning(surface,box,palette,tick-event.warned_at)
+            return
+        impact_age = max(0,tick-event.fell_at)
+        _boulder_dust(surface,box,palette,impact_age,dust_visible)
+        return
     if event.fell_at is None:
         age = tick-event.warned_at
         progress = min(1, age/CAVE_WARNING)
@@ -346,16 +475,6 @@ def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_vi
         outline = box.inflate(8, 8)
         pg.draw.rect(surface, INK, outline.inflate(4, 4), 3)
         pg.draw.rect(surface, glow, outline, 2)
-        # Arrowheads mark the tunnel, not the nearest fort or clash.
-        for sign in (-1, 1):
-            x = cx + sign*(box.w//2+10)
-            points = ((x, cy), (x+sign*6, cy-4), (x+sign*6, cy+4))
-            pg.draw.polygon(surface, INK, points)
-            pg.draw.lines(surface, glow, False, (points[1], points[0], points[2]), 2)
-        crack = [(box.left+box.w*i/6, box.top+box.h*(.22+.21*(i % 2)))
-                 for i in range(7)]
-        pg.draw.lines(surface, INK, False, crack, 4)
-        pg.draw.lines(surface, chalk, False, crack, 2)
         # A few angular chips break off the ceiling and accelerate downward.
         # Each has one staggered fall, rather than looping sparkle streaks.
         for i in range(min(6, len(event.cells)+2)):
@@ -440,14 +559,33 @@ def hero_impact(surface, position, age, team_color):
                      (x+dx*(span+5), y+dy*(span+5)), 3)
 
 class Art:
-    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False, fort_handoff=False, carved_forts=False):
+    def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False, shaft_count=None, shaft_temperature=None):
+        self.ant_looks = (tuple(ant_look(team.name) for team in race.teams)
+                          if getattr(race,"ore_siege",False) else ())
+
         self.palette = palette
+        self.hero_strike_ticks = hero_strike_ticks if animate_hero_strikes else None
+        self.pond_ant_reflections = pond_ant_reflections
+        self.hero_foot_dust = None
+        if hero_foot_dust and hero_strike_ticks is not None:
+            from reel_hero_dust import HeroFootDust
+            self.hero_foot_dust = HeroFootDust(hero_strike_ticks)
         self.truce_presentation = truce_presentation
-        self.flood_painter = FloodPainter()
+        self.flood_painter = FloodPainter(spray=flood_spray)
+        self.flood_wet_floor = None
+        if flood_wet_floor:
+            from reel_flood_wet_floor import WetFloor
+            self.flood_wet_floor = WetFloor()
         self.defeat_history = DefeatHistory()
+        self.hit_spray = HitSpray(seed, CELL) if getattr(race,"ore_siege",False) else None
         self.terrain = pg.Surface(FIELD.size).convert()
         rng = random.Random(seed)
         self.ore_styles = site_styles(seed, race.food)
+        self.ore_pickups = None
+        if ore_pickup_art and getattr(race, "ore_siege", False):
+            from reel_ore_pickup import OrePickups
+            self.ore_pickups = OrePickups(race, self.ore_styles, CELL)
         self.seed = seed
         self.camera_shot = None
         self.camera_center = None
@@ -458,12 +596,19 @@ class Art:
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
         self.rubble = ()
         self.atmosphere = getattr(race, "ore_siege", False)
-        self.carved_forts = self.atmosphere and carved_forts
-        self.fort_handoff = self.atmosphere and (fort_handoff or carved_forts)
         self.cave_depth = self.atmosphere and cave_depth
-        self.contact_mask = pg.Surface(FIELD.size).convert() if self.cave_depth else None
+        self.ant_cave_lighting = self.atmosphere and ant_cave_lighting
+        self.contact_mask = (pg.Surface(FIELD.size).convert()
+                             if self.cave_depth or self.ant_cave_lighting else None)
         self.event_light = EventLight(CELL) if self.atmosphere and event_lighting else None
         self.wall_tint = WALL_LIGHT.get(palette.name, palette.edge)
+        self.light_shafts = None
+        if self.atmosphere and (light_shafts or large_light_shafts or cave_skylight or ceiling_skylight or shaft_count):
+            from reel_light_shafts import LightShafts
+            homes = tuple(fort.center for fort in race.forts if fort.home)
+            self.light_shafts = LightShafts(race.cave, seed, CELL, self.wall_tint, homes,
+                                            broad=large_light_shafts, skylight=cave_skylight, ceiling=ceiling_skylight, count=shaft_count,
+                                            temperature=shaft_temperature)
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
@@ -474,7 +619,8 @@ class Art:
         for y, row in enumerate(race.cave):
             for x in range(len(row)):
                 self._paint_tile(race.cave, x, y, rng, war)
-        self.pools = tuple(MineralPool(site, palette, CELL, terrain=self.terrain, cave=race.cave)
+        self.pools = tuple(MineralPool(site, palette, CELL, terrain=self.terrain, cave=race.cave,
+                                      directional_wakes=directional_wakes)
                            for site in pool_sites)
         feature = getattr(race,"shelf_chamber",None)
         if feature is not None:
@@ -528,6 +674,8 @@ class Art:
             self._paint_tile(race.cave, x, y, rng, True)
 
     def _closeup_center(self, race, shot, motion_tick=None):
+        if shot.kind == "ore-follow":
+            return shot.center_at(race.tick if motion_tick is None else motion_tick)
         if self.camera_shot != shot:
             self.camera_shot = shot
             self.camera_center = shot.center
@@ -598,7 +746,7 @@ class Art:
                 ore_flash(s, position, fort.center, race.tick-when, race.teams[team].color, CELL)
 
     def cave(self, s, race, *, show_deliveries=True, lead_focus=None, closeup=None,
-             terrain_visible=None, ant_poses=None, motion_tick=None):
+             terrain_visible=None, ant_poses=None, motion_tick=None, ant_facings=None):
         tunnel = race.tunnel if race.layout == "war" else None
         if tunnel and tunnel.opened_at is not None and not self.tunnel_painted:
             self._repaint_terrain(race, tunnel.rock)
@@ -609,15 +757,18 @@ class Art:
         siege = getattr(race, "ore_siege", False)
         segmented = (siege and view is not None
                      and FIELD.width >= SEGMENTED_MIN_ZOOM * view.width)
+        facings = (ant_facings or {}) if segmented else {}
+        ore_follow = closeup if view is not None and closeup.kind=="ore-follow" else None
+        subject = ore_follow.subject_at(race.tick) if ore_follow is not None else None
         if collapse and collapse.fell_at is not None and not self.cave_in_painted:
             self._repaint_terrain(race, collapse.cells)
-            for i, (x, y) in enumerate(collapse.cells):
+            for i, (x, y) in enumerate(() if collapse.boulder else collapse.cells):
                 px, py = x*CELL+CELL//2, y*CELL+CELL//2
                 rock_chunk(self.terrain, px, py, 4, mix(self.palette.edge, (225, 184, 133), .4),
                            self.palette.shadow)
                 if i % 2 == 0:
                     pg.draw.rect(self.terrain, self.palette.edge, (px+2, py+3, 2, 1))
-            if self.settling_rubble:
+            if self.settling_rubble and not collapse.boulder:
                 self.rubble = make_rubble(race.cave, collapse.cells, self.seed, CELL)
             self.cave_in_painted = True
         fog = self.discovery_fog if show_deliveries else None
@@ -626,10 +777,30 @@ class Art:
             supplied_mask = terrain_visible
             terrain_visible = (fog.tile_visible if supplied_mask is None else
                                lambda x, y: supplied_mask(x, y) and fog.tile_visible(x, y))
+        sky = self.light_shafts if self.light_shafts is not None and self.light_shafts.skylight else None
         s.blit(self.terrain, FIELD)
+        flood = getattr(race, "flash_flood", None)
+        if self.flood_wet_floor is not None and flood is not None and show_deliveries:
+            self.flood_wet_floor.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
+        reflections = []
+        if self.pond_ant_reflections and segmented and self.pools:
+            wet = {point for pool in self.pools for point in pool.cells}
+            for ant in race.ants:
+                x,y = (ant_poses.get(ant,(ant.x,ant.y)) if ant_poses is not None else (ant.x,ant.y))
+                if (int(x),int(y)) not in wet or not view.collidepoint(round(x*CELL),round(y*CELL)):
+                    continue
+                angle,moving=facings.get(id(ant),(ant.angle,False))
+                stride=(int(art_tick*.5)+(ant.ready & 3))%4 if moving else -1
+                role="hero" if ant.is_hero else "worker" if ant.worker else "warrior"
+                sprite=layered_sprite(ant.colony["color"],role,direction_frame(angle),stride,
+                                      look=self.ant_looks[ant.colony["id"]])
+                reflections.append((x*CELL,y*CELL,sprite))
         for pool in self.pools:
             pool.draw(s, race, art_tick, animate=show_deliveries,
-                      event_lighting=self.event_light is not None, visible=terrain_visible)
+                      event_lighting=self.event_light is not None, visible=terrain_visible,
+                      reflections=reflections)
+        if self.light_shafts is not None and sky is None:
+            self.light_shafts.draw(s, race.cave, terrain_visible)
         if self.event_light and show_deliveries:
             source = (None if collapse is None else
                       tuple(n/CELL for n in cave_in_bounds(collapse).center))
@@ -673,10 +844,12 @@ class Art:
             center = FIELD.x + x * CELL + half_size, FIELD.y + y * CELL + half_size
             draw_site(s, deposit, center, CELL, self.ore_styles[position],
                       glint_age=age if position == glint else None)
+        if segmented and self.ore_pickups is not None:
+            self.ore_pickups.draw(s, art_tick, view, terrain_visible)
 
         war = race.layout == "war"
         handoffs = (recent_stolen_forts(race.taken, race.tick)
-                    if self.fort_handoff and show_deliveries else {})
+                    if siege and show_deliveries else {})
         if war:
             for index, fort in enumerate(race.forts):
                 if fog is None or fog.fort_visible(fort, race.tick):
@@ -687,9 +860,7 @@ class Art:
                     lock_age = (max(0, art_tick-change[0])
                                 if change and change[1] == fort.owner else None)
                     fort_mark(s, fort, race.teams, race.tick,
-                              capture_style=self.fort_handoff and show_deliveries,
-                              lock_age=lock_age,
-                              carved_palette=self.palette if self.carved_forts else None)
+                              lock_age=lock_age, carved_palette=self.palette if siege else None)
             for tick, index, team, _, _ in getattr(race, "stand_waves", ()):
                 stand_ring(s, race.forts[index], race.cave, max(0, art_tick-tick),
                            race.teams[team].color, visible=terrain_visible)
@@ -736,26 +907,44 @@ class Art:
         if show_deliveries:
             if siege:
                 self._siege_effects(s, race, collapse, fog, handoffs, terrain_visible)
+                if self.hit_spray is not None:
+                    self.hit_spray.observe(race)
+                    self.hit_spray.draw(s, race.cave, art_tick, visible=terrain_visible, view=view)
             else:
                 for mark in race.capture_marks:
                     capture_flash(s, mark, race.tick - mark.tick, race.teams)
+        if collapse and collapse.boulder and collapse.fell_at is not None:
+            box = cave_in_bounds(collapse)
+            if terrain_visible is None or terrain_visible(box.centerx//CELL,box.centery//CELL):
+                age = max(0,art_tick-collapse.fell_at)
+                if show_deliveries:
+                    _boulder_splash(s,box,collapse,age,race.teams,terrain_visible)
+                # Ground stains and the new spray both sit behind the rock
+                # during the bounce and after it settles.
+                _landed_boulder(s,box,self.palette,age,terrain_visible)
         if getattr(race, "ore_siege", False):
             for tick, owner, position in reversed(race.hero_impacts):
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
                     break
                 hero_impact(s, position, max(0, art_tick-tick), race.teams[owner].color)
-        for event in getattr(race, "trapped_nests", ()):
-            fort = race.forts[event.site]
-            trap_blast(s, tuple(round(v*CELL) for v in fort.center), fort.radius*CELL,
-                       max(0, art_tick-event.tick), event.site, event.tick)
+        if show_deliveries:
+            for event in reversed(getattr(race, "trapped_nests", ())):
+                age = art_tick-event.tick
+                if age >= BLAST_FRAMES:
+                    break
+                fort = race.forts[event.site]
+                trap_blast(s, tuple(round(v*CELL) for v in fort.center), fort.radius*CELL,
+                           age, event.site, event.tick, cell=CELL, visible=terrain_visible,
+                           floor=lambda x,y: not race.cave[y][x])
         # The crest can visibly wash over a fort decal; ants still draw above it.
-        flood = getattr(race, "flash_flood", None)
         if flood is not None and show_deliveries:
             self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
         invader = getattr(race, "invader", None)
         show_invader = invader is not None and show_deliveries and invader.start <= art_tick < invader.end
         if show_invader and race.invader_kind == "acid":
             race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="floor")
+        if segmented and self.hero_foot_dust is not None:
+            self.hero_foot_dust.draw(s,race,art_tick,CELL,self.palette,terrain_visible)
         if segmented and self.contact_mask is not None:
             def contact_positions():
                 # The same interpolated poses as the ants, so the shadows don't skate.
@@ -763,10 +952,18 @@ class Art:
                     ax, ay = (ant_poses.get(ant, (ant.x, ant.y)) if ant_poses is not None
                               else (ant.x, ant.y))
                     if view.collidepoint(int(ax*CELL), int(ay*CELL)):
-                        yield int(ax*CELL), int(ay*CELL), bool(getattr(ant, "hero_until", 0))
+                        yield int(ax*CELL), int(ay*CELL), getattr(ant, "is_hero", False)
 
             paint_contacts(s, self.contact_mask, race.cave, contact_positions(), CELL,
-                           visible=terrain_visible)
+                           visible=terrain_visible, subtle=not self.cave_depth)
+        def ant_cave_light(x, y):
+            if (not self.ant_cave_lighting or
+                    (terrain_visible is not None and not terrain_visible(x//CELL, y//CELL))):
+                return None
+            # Follow the same broad seeded pockets that light the cave walls.
+            level = min(8, round(10*max(0., wall_light_strength(self.seed, x/CELL-.5, y/CELL-.5)-.10)))
+            return (self.wall_tint, level) if level else None
+
         # All units use simplified silhouettes in wide shots. Draw the Hero
         # above the crowd in both views so it stays recognizable.
         heroes = []
@@ -786,10 +983,10 @@ class Art:
                 if segmented:
                     # Laid crosswise with alternating heads, so the stationary
                     # linked workers read differently from moving traffic.
-                    facing = (round(4*bridge.gap.direction/pi)+2+4*(index%2)) % 8
-                    sprite = segmented_sprite(mix(pigment, (230,247,221), .28),
-                                              False, facing, 0)
-                    s.blit(sprite, (x-RADIUS,y-RADIUS))
+                    heading = bridge.gap.direction+pi/2+pi*(index%2)
+                    paint_layered(s,x,y,mix(pigment,(230,247,221),.28),"worker",
+                                  heading,art_tick,moving=False,cave_light=ant_cave_light(x,y),
+                                  look=self.ant_looks[ant.colony["id"]])
                 else:
                     pg.draw.circle(s, pigment, (x,y), 3)
         for ant in race.ants:
@@ -799,14 +996,16 @@ class Art:
                       else (ant.x, ant.y))
             x, y = FIELD.x + int(ax*CELL), FIELD.y + int(ay*CELL)
             color = ant.colony["color"]
-            if isinstance(ant, WarAnt) and ant.hero_until:
+            if isinstance(ant, WarAnt) and ant.is_hero:
                 heroes.append((x, y, ant))
                 continue
             if segmented:
-                draw_segmented_ant(s, x, y, ant, race.tick)
+                draw_segmented_ant(s, x, y, ant, art_tick,
+                                   motion=facings.get(id(ant), (ant.angle, False)),
+                                   cave_light=ant_cave_light(x,y), look=self.ant_looks[ant.colony["id"]])
                 if not ant.worker and 0 < ant.surge_until and race.tick <= ant.surge_until:
                     pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
-            elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not (ant.guard or ant.worker)):
+            elif isinstance(ant, SoldierAnt) or (isinstance(ant, WarAnt) and not ant.worker and (siege or not ant.guard)):
                 pg.draw.polygon(s, INK, ((x, y-7), (x+7, y), (x, y+7), (x-7, y)))
                 pg.draw.polygon(s, color, ((x, y-5), (x+5, y), (x, y+5), (x-5, y)))
                 if isinstance(ant, WarAnt) and 0 < ant.surge_until and race.tick <= ant.surge_until:
@@ -814,36 +1013,69 @@ class Art:
             else:
                 pg.draw.circle(s, INK, (x, y), 5)
                 pg.draw.circle(s, color, (x, y), 4)
+            followed = (subject is not None and ant.colony["id"]==ore_follow.team
+                        and ant.worker==(race.tick < ore_follow.payoff)
+                        and (ant.x,ant.y)==subject)
             if isinstance(ant, WarAnt) and ant.worker and ant.cargo:
-                pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+                custom_shard = (followed and self.ore_pickups is not None
+                                and self.ore_pickups.draw_carried(
+                                    s, ant, x, y, facings.get(id(ant),(ant.angle,False))[0],
+                                    art_tick, terrain_visible))
+                if followed and not custom_shard:
+                    # A bright piece of ore carried in the mandibles, not a HUD badge.
+                    angle = facings.get(id(ant),(ant.angle,False))[0]
+                    ox,oy = x+round(8*cos(angle)),y+round(8*sin(angle))-2
+                    pg.draw.polygon(s, INK,((ox-5,oy),(ox,oy-5),(ox+5,oy),(ox,oy+5)))
+                    pg.draw.polygon(s, ORE_LIGHT,((ox-3,oy),(ox,oy-4),(ox+3,oy),(ox,oy+3)))
+                    pg.draw.line(s, (255,255,233),(ox,oy-2),(ox+1,oy-1))
+                elif not custom_shard:
+                    pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
+            elif followed:
+                # Brief ground-level footfall dust singles out the actual newborn.
+                age = art_tick-ore_follow.payoff
+                if 0 <= age < 13:
+                    radius = 5+age*.48
+                    for i in range(5):
+                        a = i*2*pi/5+.30
+                        px,py = x+round(radius*cos(a)),y+round(radius*sin(a)*.64)
+                        pg.draw.rect(s, mix(color,ORE_LIGHT,.72*(1-age/13)),(px,py,2,2))
             if isinstance(ant, WorkerAnt) and ant.has_resource:
                 if lead_focus is not None and lead_focus[0] == ant.colony["id"]:
                     pg.draw.circle(s, mix(color, ORE_LIGHT, lead_focus[1]), (x, y), 7, 1)
                 pg.draw.circle(s, ORE_LIGHT, (x, y), 2)
         if show_invader:
             if race.invader_kind == "acid":
-                race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="actors")
+                race.invader_rules.draw(s, race, invader, CELL, art_tick, layer="actors", facings=facings if segmented else None)
             else:
-                race.invader_rules.draw(s, race, invader, CELL, art_tick)
+                race.invader_rules.draw(s, race, invader, CELL, art_tick, facings=facings if segmented else None)
+        def hero_health(x, y, hero):
+            bar_y = y - (19 if segmented else 16)
+            pg.draw.rect(s, INK, (x-11, bar_y, 22, 4))
+            pg.draw.rect(s, ORE_LIGHT, (x-10, bar_y+1, round(20*hero.hp/hero.max_hp), 2))
+
         for x, y, hero in heroes:
             if segmented:
                 impacts = getattr(race, "hero_impacts", ())
                 strike = impacts[-1][0] if impacts else None
-                draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike)
+                action = (None if self.hero_strike_ticks is None
+                          else hero_action(art_tick, self.hero_strike_ticks))
+                draw_hero_ant(s, x, y, hero, race.tick, pose_tick=art_tick, strike=strike,
+                              action=action,
+                              motion=facings.get(id(hero), (hero.angle, False)),
+                              cave_light=ant_cave_light(x,y), look=self.ant_looks[hero.colony["id"]])
             else:
                 for radius, color in ((12, INK), (10, ORE_LIGHT), (7, hero.colony["color"])):
                     pg.draw.polygon(s, color, ((x, y-radius), (x+radius, y),
                                                (x, y+radius), (x-radius, y)))
-            bar_y = y - (19 if segmented else 16)
-            pg.draw.rect(s, INK, (x-11, bar_y, 22, 4))
-            pg.draw.rect(s, ORE_LIGHT, (x-10, bar_y+1, round(20*hero.hp/hero.max_hp), 2))
+            if sky is None:
+                hero_health(x,y,hero)
         if getattr(race, "ore_siege", False):
             if race.hero_arrival:
                 tick, owner, site, _, _ = race.hero_arrival
                 hero_burst(s, race.forts[site].center, max(0, art_tick-tick),
                            race.teams[owner].color, arrival=True)
             if race.hero_exit:
-                tick, owner, position, _ = race.hero_exit
+                tick, owner, position = race.hero_exit
                 hero_burst(s, position, max(0, art_tick-tick), race.teams[owner].color)
         if show_deliveries:
             if war:
@@ -851,7 +1083,7 @@ class Art:
                     for mark in race.hit_marks:
                         strike_flash(s, mark, race.tick - mark.tick, race.teams)
                 for ant in race.ants:
-                    if ant.hero_until:
+                    if ant.is_hero:
                         continue
                     heal_age = race.tick - ant.healed_at
                     if heal_age < HEAL_FLASH:
@@ -870,6 +1102,12 @@ class Art:
             cave_in_mark(s, collapse, max(event_start, art_tick), self.palette,
                          event_lighting=self.event_light is not None and show_deliveries,
                          dust_visible=terrain_visible, settling_rubble=self.settling_rubble)
+        if sky is not None:
+            # Light all world layers once, in cave coordinates, before the zoom.
+            sky.draw(s, race.cave, terrain_visible, fog=fog,
+                     tick=art_tick if show_deliveries else None)
+            for x, y, hero in heroes:
+                hero_health(x,y,hero)
         s.set_clip(old_clip)
         if view is not None:
             enlarged = pg.transform.scale(s.subsurface(view), FIELD.size)

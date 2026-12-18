@@ -2,10 +2,10 @@ import unittest
 from math import floor
 from types import SimpleNamespace
 
-from reel_art import Art, FIELD, cave_in_bounds
+from reel_art import Art, CELL, FIELD, cave_in_bounds
 from reel_event_camera import event_closeups
-from reel_cave_in import (CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, MIN_TRAFFIC,
-                          OPENING, WARNING, busy_span, junctions, safe_to_close)
+from reel_cave_in import (BOULDER_MIN_TRAFFIC, CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, MIN_TRAFFIC,
+                          OPENING, WARNING, boulder_sites, busy_span, junctions, safe_to_close)
 from reel_timing import FPS
 from reel_hybrid import OreSiege
 
@@ -126,6 +126,35 @@ class CaveInTests(unittest.TestCase):
             self.assertGreater(crop(shot.tick+shot.duration-5).width, zoom.width)
             self.assertIsNone(crop(shot.tick+shot.duration))
             self.assertIsNone(art._camera_view(match, None, True))
+
+    def test_boulder_is_opt_in_and_only_blocks_safe_footprints(self):
+        match = OreSiege(47,cave_in_event=True,boulder_cave_in=True)
+        self.assertFalse(OreSiege(47,cave_in_event=True)._boulder_sites)
+        self.assertFalse(match._cave_in_spans)
+        cells = next(site for site in match._boulder_sites if safe_to_close(match.map,site))
+        self.assertEqual(len(cells),21)
+        self.assertEqual(cave_in_bounds(CaveIn(cells,0)).size,(5*CELL,5*CELL))
+        # Center of the chosen landing footprint excludes a protected resource site.
+        x,y = cells[len(cells)//2]
+        self.assertNotIn(cells,boulder_sites(match.map,match.forts,[{"position":(x,y),"size":1}]))
+        root = match.centers[0]
+        old_floor = set(match.map._routes_to(root))
+        match._boulder_sites = (cells,)
+        victims = match.ants[:BOULDER_MIN_TRAFFIC]
+        for ant,(x,y) in zip(victims,cells):
+            ant.x,ant.y = x+.5,y+.5
+        match.tick = OPENING
+        match._breach_step()
+        self.assertTrue(match.cave_in.boulder)
+        self.assertEqual(match.cave_in.cells,cells)
+        self.assertIsNone(match.cave_in.fell_at)
+        escaped = victims[-1]
+        escaped.x,escaped.y = root
+        match.tick += WARNING
+        match._breach_step()
+        self.assertEqual(len(match.cave_in.losses),BOULDER_MIN_TRAFFIC-1)
+        self.assertIn(escaped,match.ants)
+        self.assertEqual(set(match.map._routes_to(root)),old_floor-set(cells))
 
     def test_collapse_stays_off_unless_enabled(self):
         match = OreSiege(41)

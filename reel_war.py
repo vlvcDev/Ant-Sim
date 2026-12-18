@@ -79,7 +79,7 @@ class WarAnt(metaclass=ABCMeta):
     opening: OpeningOrder | None = None
     worker: bool = False
     surge_until: int = 0
-    hero_until: int = 0
+    is_hero: bool = False
     max_hp: int = MAX_HP
 
 
@@ -89,6 +89,9 @@ class Hit:
     contact: tuple[float, float]
     displaced: tuple[float, float]
     team: int
+    direction: tuple[float, float] | None = None
+    damage: int = 1
+    fatal: bool = False
 
 
 @dataclass(frozen=True)
@@ -150,7 +153,7 @@ class War:
 
     def __init__(self, seed, *, starting_ants=None, lifesteal=LIFESTEAL_CHANCE,
                  rally=True, strategies=True, adaptive_spawns=True, tunnels=True,
-                 fortress_layout="auto"):
+                 fortress_layout="auto", cave_layout="classic"):
         self.starting_ants = starting_ants = starting_count(seed, starting_ants)
         if not 0 <= lifesteal <= 1:
             raise ValueError("Lifesteal must be a probability from 0 to 1.")
@@ -175,7 +178,7 @@ class War:
         self.fallen = set()
         self.taken = []
         self.ants = []
-        self.map = WarMap(seed, fortress_layout=fortress_layout)
+        self.map = WarMap(seed, fortress_layout=fortress_layout, cave_layout=cave_layout)
         self.cave = self.map.tiles
         self.recruited = []
         self.tunnel_at = scheduled_breach(seed) if tunnels else None
@@ -346,13 +349,13 @@ class War:
     def _record_defeat(self, attacker, victim):
         pass
 
-    def _select_strikes(self):
+    def _select_strikes(self, *, excluded=()):
         strikes = {}
         for ant in self.ants:
-            if ant.worker or self.tick < ant.ready:
+            if ant.worker or self.tick < ant.ready or ant in excluded:
                 continue
             ally = self._ally(ant.colony["id"])
-            attack_radius = 1.4 if ant.hero_until else .9
+            attack_radius = 1.4 if ant.is_hero else .9
             visible = []
             for enemy in self.ants:
                 dx, dy = ant.x-enemy.x, ant.y-enemy.y
@@ -363,7 +366,7 @@ class War:
                 if dist <= attack_radius and self.map.clear(ant.x, ant.y, enemy.x, enemy.y):
                     visible.append((dist, enemy))
             if visible:
-                if ant.hero_until:
+                if ant.is_hero:
                     for _, rival in sorted(visible, key=lambda hit: hit[0])[:3]:
                         strikes.setdefault(rival, []).append(ant)
                     ant.ready = self.tick + self.rng.randrange(5, 8)
@@ -375,6 +378,9 @@ class War:
 
     def _fight(self):
         self._resolve_strikes(self._select_strikes())
+
+    def _lifesteal_excluded_ant(self):
+        return None
 
     def _resolve_strikes(self, strikes):
         if not strikes:
@@ -408,13 +414,17 @@ class War:
                 dx, dy = ((x-ax)/distance, (y-ay)/distance) if distance else (cos(victim.angle), sin(victim.angle))
                 victim.x, victim.y = self.map.shove(x, y, .83*dx, .83*dy)
                 victim.recoil_x, victim.recoil_y = .24*dx, .24*dy
-                self.hit_marks.append(Hit(self.tick, (x, y), (victim.x, victim.y), j))
+                self.hit_marks.append(Hit(self.tick, (x, y), (victim.x, victim.y), j,
+                                          (dx, dy), damage[victim]))
         # Resolve all damage before lifesteal. A surviving striker can heal
         # from a landed blow, including a killing blow; dead ants can't revive.
         if self.lifesteal and not self.overtime:
+            excluded = self._lifesteal_excluded_ant()
             for attackers in strikes.values():
                 for ant in attackers:
-                    if 0 < ant.hp < ant.max_hp and self.heal_rng.random() < self.lifesteal:
+                    # Keep the roll in order even if its healing is blocked.
+                    if (0 < ant.hp < ant.max_hp and self.heal_rng.random() < self.lifesteal
+                            and ant is not excluded):
                         ant.hp += 1
                         ant.healed_at = self.tick
         if dead:

@@ -1,10 +1,11 @@
 import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pygame as pg
 
-from reel_art import Art, CELL, SIZE
+from reel_art import Art, CELL, SIZE, _boulder_splash, _landed_boulder, cave_in_bounds
 from reel_cave_in import CaveIn
 from reel_hybrid import OreSiege
 from reel_race import Capture
@@ -71,6 +72,46 @@ class DefeatLayerTests(unittest.TestCase):
             self.assert_mark_under_survivor()
 
 
+    def test_boulder_covers_splat_on_impact_and_after_settling(self):
+        cells = tuple((x,y) for x in range(22,27) for y in range(48,53))
+        self.match.cave_in = CaveIn(cells,80,fell_at=100,boulder=True)
+        loss = (self.ant.x,self.ant.y,1,True)
+        with patch("reel_art._boulder_dust"):
+            for tick in (103,122):
+                with self.subTest(tick=tick):
+                    self.match.tick = tick
+                    self.match.cave_in.losses = ()
+                    bare_rock = self.render_pixel()
+                    self.match.cave_in.losses = (loss,)
+                    self.assertEqual(self.render_pixel(),bare_rock)
+
+    def test_landed_boulder_keeps_its_edges_inside_revealed_tiles(self):
+        box = pg.Rect(10*CELL,10*CELL,5*CELL,5*CELL)
+        s = pg.Surface(SIZE)
+        _landed_boulder(s,box,self.art.palette,12,lambda x,y: x >= 12)
+        self.assertEqual(s.get_at((11*CELL+CELL//2,box.centery))[:3],(0,0,0))
+        self.assertNotEqual(s.get_at(box.center)[:3],(0,0,0))
+
+    def test_boulder_spray_uses_victim_colors_and_expires(self):
+        cells = tuple((x,y) for x in range(22,27) for y in range(48,53))
+        event = CaveIn(cells,80,100,((24.5,50.5,0,True),(24.6,50.6,1,False)),True)
+        box = cave_in_bounds(event)
+        teams = (SimpleNamespace(color=(255,0,0)),SimpleNamespace(color=(0,0,255)),
+                 SimpleNamespace(color=(0,255,0)))
+        s = pg.Surface(SIZE)
+        region = box.inflate(2*box.width,2*box.height)
+        def spray(age, visible=None):
+            s.fill((0,0,0))
+            _boulder_splash(s,box,event,age,teams,visible)
+            return [s.get_at((x,y)) for x in range(region.left,region.right)
+                    for y in range(region.top,region.bottom) if not box.collidepoint(x,y)]
+        colors = spray(8)
+        self.assertGreater(sum(c.r > 140 and c.b < 100 for c in colors),20)
+        self.assertGreater(sum(c.b > 140 and c.r < 100 for c in colors),20)
+        self.assertFalse(any(c.g > 100 for c in colors))
+        self.assertFalse(any(c.r or c.b for c in spray(8,lambda x,y: False)))
+        self.assertFalse(any(c.r or c.b for c in spray(21)))
+
     def test_stain_outlives_the_simulation_marker_and_then_fades_out(self):
         at_rest = self.render_pixel()
         self.match.capture_marks.append(
@@ -79,7 +120,7 @@ class DefeatLayerTests(unittest.TestCase):
         self.match.capture_marks.clear()
         self.match.tick = 134
         self.assertNotEqual(self.render_pixel(), at_rest)
-        self.match.tick = 100+3*FPS
+        self.match.tick = 100+20*FPS
         self.assertNotEqual(self.render_pixel(), at_rest)
-        self.match.tick = 100+5*FPS
+        self.match.tick = 100+25*FPS
         self.assertEqual(self.render_pixel(), at_rest)

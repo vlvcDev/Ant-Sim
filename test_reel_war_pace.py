@@ -54,6 +54,34 @@ class WarPaceTests(unittest.TestCase):
         self.assertEqual(ticks[ticks.index(hit)], hit)
         self.assertEqual(ticks[-1], 450)
 
+    def test_ore_siege_overtime_speeds_up_without_dropping_pinned_ticks(self):
+        finish = OVERTIME_TICK + 20*FPS
+        protected = set(range(1,finish+1))
+        normal = playback_ticks(finish,finish,protected,pad_to_second=False)
+        rates = []
+        pins = {OVERTIME_TICK+1, OVERTIME_TICK+193, OVERTIME_TICK+271, finish}
+        faster = playback_ticks(finish,finish,protected,pad_to_second=False,
+                                overtime_speed=1.25,sync_ticks=pins,rates=rates)
+        self.assertEqual(faster[:OVERTIME_TICK],normal[:OVERTIME_TICK])
+        self.assertTrue(pins <= set(faster))
+        ot = len(faster)-OVERTIME_TICK
+        self.assertLessEqual(abs(ot-20*FPS/1.25),4)
+        self.assertEqual(rates[OVERTIME_TICK],1.)
+        self.assertEqual(rates[-1],1.25)
+
+    def test_overtime_keeps_authored_slow_motion_and_does_not_affect_short_matches(self):
+        stop = OVERTIME_TICK+4*FPS
+        window = (stop-2*FPS,stop-FPS)
+        protected = set(range(1,stop+1))
+        base = playback_ticks(stop,stop,protected,slow_windows=[window],pad_to_second=False)
+        fast = playback_ticks(stop,stop,protected,slow_windows=[window],pad_to_second=False,
+                              overtime_speed=1.25)
+        self.assertEqual([t for t in fast if window[0]<=t<window[1]],
+                         [t for t in base if window[0]<=t<window[1]])
+        short = OVERTIME_TICK-1
+        self.assertEqual(playback_ticks(short,short,(),overtime_speed=1.25),
+                         playback_ticks(short,short,()))
+
     def test_last_stand_slowmo_brackets_the_push_not_the_zoom_in(self):
         shot = Closeup("last-stand", 100, (1, 1), 155, 1.9, 2,
                        beat=122, payoff=122)

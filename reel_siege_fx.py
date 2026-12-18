@@ -1,4 +1,5 @@
 """Small, deterministic arena effects for Ore Siege."""
+from functools import cache
 from itertools import chain
 from math import pi
 
@@ -6,7 +7,8 @@ import pygame as pg
 
 from reel_timing import FPS
 
-SPLAT_FRAMES = 5*FPS
+SPLAT_FRAMES = 25*FPS
+SPLAT_OPACITY = .67
 SPLAT_HOLD = FPS//3
 DEFEAT_BURST_FRAMES = FPS//3
 ORE_STREAK_FRAMES = 7
@@ -20,6 +22,25 @@ _SPLAT = ((0, 0, 8, 5), (-4, 1, 5, 3), (3, -2, 4, 3),
           (-1, -3, 3, 2), (6, 2, 2, 2), (-7, -2, 2, 2))
 _DEBRIS = ((3, -1, 4), (-2, -3, 3), (-3, 2, 3), (2, 3, 2),
            (0, -4, 2), (4, 2, 2), (-4, 0, 1))
+
+
+def _splat_orientation(layout, dx, dy, w, h):
+    flip, turn = (-1 if layout & 1 else 1), (-1 if layout & 4 else 1)
+    if layout & 2:
+        return flip*dy, turn*dx, h, w
+    return flip*dx, turn*dy, w, h
+
+
+@cache
+def _stain_pixels(layout):
+    # Longer-lived stains can overlap for most of a battle. Resolve all
+    # self-overlap once for each of the eight unchanged floor silhouettes.
+    points = set()
+    for blob in _SPLAT:
+        bx, by, w, h = _splat_orientation(layout, *blob)
+        left, top = bx-w//2, by-h//2
+        points.update((x,y) for x in range(left,left+w) for y in range(top,top+h))
+    return tuple(sorted(points))
 
 
 class DefeatHistory:
@@ -59,27 +80,22 @@ def ground_splats(surface, deaths, tick, teams, cell, *, visible=None):
         color = teams[team].color
         cx, cy = round(x*cell), round(y*cell)
         layout = ((cx*73) ^ (cy*53) ^ (when*31) ^ team) % 8
-        flip, swap = (-1 if layout & 1 else 1), bool(layout & 2)
-        turn = -1 if layout & 4 else 1
-
-        def orient(dx, dy, w, h):
-            if swap:
-                return flip*dy, turn*dx, h, w
-            return flip*dx, turn*dy, w, h
-
         # Let the mark register for a beat before it dries into the cave floor.
         dry = max(0, (age-SPLAT_HOLD)/(SPLAT_FRAMES-SPLAT_HOLD))
-        body = .83 * (1-dry)**1.45
-        for dx, dy, w, h in _SPLAT:
-            dx,dy,w,h = orient(dx,dy,w,h)
-            dab(cx+dx,cy+dy,w,h,body,color)
+        body = SPLAT_OPACITY * (1-dry)**1.45
+        if body >= .5/255:  # Below half a channel step, every blend rounds to the floor.
+            stain = (body, color)
+            for dx, dy in _stain_pixels(layout):
+                point = cx+dx, cy+dy
+                if clip.collidepoint(point) and body > pixels.get(point, (0,))[0]:
+                    pixels[point] = stain
         if age < DEFEAT_BURST_FRAMES:
             p = age/DEFEAT_BURST_FRAMES
             spread = 1.2+2.2*(1-(1-p)**2)
             glint = blend(color, (244,248,237), .18)
             for dx, dy, size in _DEBRIS:
                 width = max(1, round(size*(1-p*.6)))
-                dx,dy,w,h = orient(dx,dy,width,max(1,width-1))
+                dx,dy,w,h = _splat_orientation(layout,dx,dy,width,max(1,width-1))
                 dab(cx+round(dx*spread),cy+round(dy*spread),w,h,.97*(1-p)**1.3,glint)
 
     for point, (strength, tint) in pixels.items():

@@ -1,4 +1,4 @@
-"""One short, nonlethal burst from a placed Ore Siege pond."""
+"""A fast spill from a placed Ore Siege pond, dangerous in the main current."""
 
 from collections import Counter
 from dataclasses import dataclass, field
@@ -18,7 +18,8 @@ WARNING = 26
 FRONT_TICKS = 4
 HOLD = 52
 DRAIN = 57
-PUSH_TICKS = 14
+PUSH_TICKS = 22
+SUBMERSION_DAMAGE = {1: 2, 5: 2, 11: 2}
 MIN_FOOTPRINT = 100
 MAX_FOOTPRINT = 240
 MAX_REACH = 24
@@ -56,6 +57,9 @@ class FlashFlood:
     arrivals: dict = field(init=False)
     current: dict = field(init=False)
     carried: dict = field(default_factory=dict)
+    submerged: dict = field(default_factory=dict)
+    drowned: list = field(default_factory=list)
+    deep: frozenset = field(init=False)
     displacement: dict = field(default_factory=dict)
     crossed: dict = field(default_factory=dict)
     burst_at: int | None = None
@@ -63,6 +67,8 @@ class FlashFlood:
     def __post_init__(self):
         self.arrivals = {p: d for d, row in enumerate(self.lane.layers) for p in row}
         self.current = {}
+        self.deep = frozenset((x,y) for x,y in self.arrivals
+                              if sum((x+dx,y+dy) in self.arrivals for dx,dy in CARDINAL) >= 3)
         dx,dy = self.lane.flow
         previous = {self.lane.source}
         for row in self.lane.layers:
@@ -162,6 +168,7 @@ def flood_step(match):
     if event.burst_at is None:
         event.burst_at = match.tick
     bx,by = event.lane.source
+    dead = set()
     for ant in match.ants:
         point = cell(ant.x,ant.y)
         front = event.arrivals.get(point)
@@ -177,15 +184,42 @@ def flood_step(match):
         if motion is None:
             continue
         left,turn,dx,dy = motion
+        if front is None or not match.map.open(ant.x, ant.y):
+            # Once washed onto a bank the ant can move under its own power.
+            event.carried.pop(ant, None)
+            event.submerged.pop(ant, None)
+            continue
+        if point in event.deep and age >= front*FRONT_TICKS:
+            exposure = event.submerged.get(ant, 0)+1
+            event.submerged[ant] = exposure
+            damage = SUBMERSION_DAMAGE.get(exposure, 0)
+            if damage:
+                ant.hp -= damage
+                ant.hit_at = match.tick
+                match.note_external_damage(ant, damage, event.current[point])
+                if ant.hp <= 0:
+                    team = ant.colony["id"]
+                    loss = (match.tick, ant.x, ant.y, team)
+                    event.drowned.append(loss)
+                    match.noncombat_defeats.append(loss)
+                    match.last_loss[team] = match.tick
+                    dead.add(ant)
+                    event.carried.pop(ant, None)
+                    event.submerged.pop(ant, None)
+                    continue
+        # Follow the current as it bends, including at the edges of the lane.
+        # slide() still prevents movement through rock.
+        dx,dy = event.current[point]
         sx,sy = -dy,dx
-        # Apply the current in small steps over several frames so it reads
-        # as a shove, and walls still stop it as with ordinary movement.
-        speed = .12 + .32*left/PUSH_TICKS
+        speed = .19 + .52*left/PUSH_TICKS
         x,y = ant.x,ant.y
-        xx,yy = match.map.slide(x,y,x+speed*(dx+.32*turn*sx),y+speed*(dy+.32*turn*sy))
+        xx,yy = match.map.slide(x,y,x+speed*(dx+.18*turn*sx),y+speed*(dy+.18*turn*sy))
         ant.x,ant.y = xx,yy
         event.displacement[ant] = event.displacement.get(ant,0.)+hypot(xx-x,yy-y)
         if left == 1:
             del event.carried[ant]
+            event.submerged.pop(ant, None)
         else:
             event.carried[ant] = (left-1,turn,dx,dy)
+    if dead:
+        match.ants[:] = [ant for ant in match.ants if ant not in dead]
