@@ -48,7 +48,8 @@ from reel_motion import FacingHistory, capture_positions, facing_actors, midpoin
 from reel_ore_follow import OreFollowProbe
 from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, CutawayEvents, StandBeat,
                            first_playback_frames, insert_soundtrack)
-from reel_war_pace import PaceProbe, closeup_slow_windows, full_match_frames, playback_ticks
+from reel_war_pace import (ORE_SIEGE_OT_SPEED, PaceProbe, closeup_slow_windows,
+                           full_match_frames, playback_ticks)
 
 RATE = 44_100
 ORE_SIEGE_CAPTURE_COOLDOWN = True
@@ -258,9 +259,16 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
             end = shot.tick+shot.duration
             probe.protected.update(range(end, end+CLOSEUP_GAP))
         slow = closeup_slow_windows(shots, collapse, trial.tick)
+        sync = {tick for tick, _ in (*(event_ticks or ()), *(tunnel_ticks or ()))}
+        sync.update(cue.tick for cue in siege_cues or ())
+        sync.update(tick for shot in shots for tick in (shot.tick,shot.beat,shot.payoff)
+                    if tick is not None)
+        if collapse is not None:
+            sync.add(collapse.warned_at)
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
                                        slow_windows=slow, rates=playback_rates,
-                                       pad_to_second=not exact_finish))
+                                       pad_to_second=not exact_finish, sync_ticks=sync,
+                                       overtime_speed=ORE_SIEGE_OT_SPEED if hybrid else 1.))
     if needs_pool_sites and not pools_placed:
         place_pools()
     return total_frames/FPS if exact_finish else total_frames//FPS
