@@ -2,10 +2,12 @@
 
 import unittest
 from math import sqrt
+from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 from reel_bullet_ant import (BEAM_FLASH_TICKS, EMERGE_TICKS, FIRST_TICK,
-                             LAST_TICK, BulletAntEvent, _in_beam, opening_tick)
+                             LAST_TICK, BulletAntEvent, _in_beam, _select_venue,
+                             opening_tick)
 from reel_hybrid import OreSiege, Truce
 
 
@@ -143,6 +145,35 @@ class BulletAntTests(unittest.TestCase):
         self.assertEqual(playback[-1],event.hidden_tick)
         self.assertIn(event.retreat_tick,playback)
         self.assertIn((event.retreat_tick,"bullet-ant-return"),cues)
+
+    def aim_fixture(self, *, tied=False, ally=None, blocked=False):
+        fort = NS(owner=0, home=True, ruined=False, center=(20.,40.))
+        # The smaller colony has a dense south lane of warriors. The larger
+        # colony has workers scattered around the map and two in the east lane.
+        ants = [NS(x=20.,y=48.+i,colony={"id":1},worker=False) for i in range(6)]
+        ants += [NS(x=x,y=y,colony={"id":2},worker=True) for x,y in
+                 [(30.,40.),(32.,41.),(7.,30.),(8.,31.),(9.,32.),(10.,33.)]]
+        if not tied:
+            ants.append(NS(x=11.,y=34.,colony={"id":2},worker=True))
+        return NS(tick=FIRST_TICK, forts=[fort],
+                  ants=ants, leaders=lambda: (0,1,2), _ally=lambda team: ally,
+                  map=NS(clear=lambda bx,by,ox,oy: not blocked or ox == bx))
+
+    @patch("reel_bullet_ant._AIM", ((1.,0.),(0.,1.)))
+    def test_population_beats_denser_lane_and_includes_workers(self):
+        event = _select_venue(self.aim_fixture(),2)
+        self.assertEqual(event.target_team,2)
+        self.assertEqual(event.origin[1],event.end[1])
+
+    @patch("reel_bullet_ant._AIM", ((1.,0.),(0.,1.)))
+    def test_does_not_fall_back_to_smaller_colony_if_largest_is_allied_or_blocked(self):
+        self.assertIsNone(_select_venue(self.aim_fixture(ally=2),2))
+        self.assertIsNone(_select_venue(self.aim_fixture(blocked=True),2))
+
+    @patch("reel_bullet_ant._AIM", ((1.,0.),(0.,1.)))
+    def test_tied_largest_colonies_can_both_be_targeted(self):
+        self.assertEqual(_select_venue(self.aim_fixture(tied=True),2).target_team,1)
+        self.assertEqual(_select_venue(self.aim_fixture(tied=True,ally=1),2).target_team,2)
 
     def test_diagonal_cross_section_and_origin_are_exact(self):
         d = sqrt(.5)

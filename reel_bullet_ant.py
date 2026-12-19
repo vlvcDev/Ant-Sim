@@ -52,6 +52,8 @@ class BulletAntEvent:
     cancelled_at: int | None = None
     losses: tuple[tuple[float, float, int, bool], ...] = ()
 
+    target_team: int | None = None
+
     @property
     def fire_tick(self):
         return self.tick+EMERGE_TICKS+CHARGE_TICKS
@@ -107,6 +109,9 @@ def _select_venue(match, minimum):
     if len(live) < 2:
         return None
     positions = tuple((a.x, a.y, a.colony["id"], a.worker) for a in match.ants)
+    population = Counter(team for _,_,team,_ in positions)
+    largest = max(population[team] for team in live)
+    leaders = {team for team in live if population[team] == largest}
     fort_counts = Counter(fort.owner for fort in match.forts)
     warriors = Counter(team for _,_,team,worker in positions if not worker)
     best, choice = None, None
@@ -115,7 +120,10 @@ def _select_venue(match, minimum):
         if not fort.home or team is None or fort.ruined:
             continue
         ally = match._ally(team)
-        targets = tuple((x,y,worker) for x,y,owner,worker in positions
+        eligible = leaders - {team, ally}
+        if not eligible:
+            continue
+        targets = tuple((x,y,owner,worker) for x,y,owner,worker in positions
                         if owner != team and owner != ally)
         if len(targets) < minimum:
             continue
@@ -128,19 +136,23 @@ def _select_venue(match, minimum):
             length = _length_to_edge(*origin, dx, dy)
             if length < 14:
                 continue
-            enemies = tuple(worker for x,y,worker in targets
+            enemies = tuple((owner,worker) for x,y,owner,worker in targets
                             if _in_beam(x,y,origin,dx,dy,length,HALF_WIDTH))
             if len(enemies) < minimum:
                 continue
-            # Only consider a meaningful line in the busy part of the cave.
-            # Among those, favour a team with fewer forts/warriors rather than
-            # automatically arming the side that's already winning.
-            rank = (-fort_counts[team], -warriors[team],
-                    sum(not worker for worker in enemies), len(enemies), length)
+            # The largest colony is the target, even when a smaller colony
+            # offers a denser group. Other hostile ants can still be hit.
+            leader_hits = Counter(owner for owner,_ in enemies if owner in eligible)
+            if not leader_hits:
+                continue
+            target = max(leader_hits, key=lambda owner: (leader_hits[owner], -owner))
+            # Keep the underdog preference for the firing colony.
+            rank = (-fort_counts[team], -warriors[team], leader_hits[target],
+                    sum(not worker for _,worker in enemies), len(enemies), length)
             if best is None or rank > best:
                 end = (origin[0]+dx*length, origin[1]+dy*length)
                 best, choice = rank, BulletAntEvent(match.tick,team,site,fort.center,
-                                                     perch,origin,end)
+                                                     perch,origin,end,target_team=target)
     return choice
 
 
