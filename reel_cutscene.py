@@ -10,6 +10,7 @@ from reel_timing import FPS, INTRO
 
 SECONDS = 4
 FRAMES = SECONDS * FPS
+BULLET_CUTAWAY_LEAD = 8
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,7 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
                 eligible.append(trapped)
     if bullet is not None and bullet.fired_at is not None:
         # Return to the full battlefield a breath before the beam.
-        tick = max(bullet.tick, bullet.fired_at - 8)
+        tick = max(bullet.tick, bullet.fired_at - BULLET_CUTAWAY_LEAD)
         reveal = schedule("bullet-ant", tick, None, bullet.team)
         if reveal is not None:
             eligible.append(reveal)

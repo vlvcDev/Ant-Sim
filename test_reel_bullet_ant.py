@@ -50,11 +50,13 @@ class BulletAntTests(unittest.TestCase):
         race,event = self.fixture()
         ox,oy = event.origin
         ex,_ = event.end
+        self.assertEqual(event.half_width * 2, 5.)
         # Current truce partner remains safe even if the lane crosses it.
         race.truce = Truce(race.tick,(0,1),2,(3,3,3))
         victim_hp = self.spawn(race,2,ox+2,oy,hp=24)
         worker = self.spawn(race,2,ox+3,oy+event.half_width,worker=True)
         end_victim = self.spawn(race,3,ex,oy)
+        widened_lane_victim = self.spawn(race,3,ox+6,oy-2.)
         friendly = self.spawn(race,0,ox+4,oy)
         ally = self.spawn(race,1,ox+5,oy)
         outside = self.spawn(race,2,ox+2,oy-event.half_width-.01)
@@ -67,12 +69,13 @@ class BulletAntTests(unittest.TestCase):
             race.step()
             self.assertEqual(race.ants,survivors)
             self.assertEqual([a.hp for a in survivors],[4]*5)
-            self.assertEqual([a.hp for a in (victim_hp,worker,end_victim)],[0]*3)
+            self.assertEqual([a.hp for a in (victim_hp,worker,end_victim,widened_lane_victim)],[0]*4)
             self.assertEqual(event.fired_at,event.fire_tick)
-            self.assertEqual(event.losses,((ox+2,oy,2,False),(ox+3,oy+1.5,2,True),(ex,oy,3,False)))
+            self.assertEqual(event.losses,((ox+2,oy,2,False),(ox+3,oy+2.5,2,True),
+                                           (ex,oy,3,False),(ox+6,oy-2.,3,False)))
             self.assertEqual(race.last_loss[2:], [event.fire_tick]*2)
-            self.assertEqual(len(race.noncombat_defeats),3)
-            self.assertEqual([hit.damage for hit in race.external_hits],[24,3,4])
+            self.assertEqual(len(race.noncombat_defeats),4)
+            self.assertEqual([hit.damage for hit in race.external_hits],[24,3,4,4])
             self.assertTrue(all(hit.fatal for hit in race.external_hits))
             later = self.spawn(race,3,ox+5,oy)
             for _ in range(event.hidden_tick-event.fire_tick+1):

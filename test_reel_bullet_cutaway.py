@@ -8,7 +8,7 @@ import pygame as pg
 
 from reel_ant_gen import ant_look
 from reel_bullet_audio import bullet_ant_build_up, bullet_ant_cue
-from reel_bullet_cutaway import BulletAntCutaway
+from reel_bullet_cutaway import BulletAntCutaway, VACUUM_AT
 from reel_cutscene import Cutscene, FRAMES, SECONDS, insert_soundtrack
 from reel_cutscene_art import H, W
 from reel_palette import PALETTES
@@ -16,7 +16,7 @@ from reel_timing import FPS
 
 
 class BulletCutawayTests(unittest.TestCase):
-    def test_scene_is_repeatable_and_all_four_shots_are_distinct(self):
+    def test_scene_is_repeatable_and_all_five_shots_are_distinct(self):
         if not pg.display.get_init():
             pg.display.init()
             self.addCleanup(pg.display.quit)
@@ -30,17 +30,23 @@ class BulletCutawayTests(unittest.TestCase):
             with self.subTest(direction=direction):
                 scene=BulletAntCutaway(palette,team,look=look,direction=direction)
                 stills=[]
-                for f in (15,36,64,FRAMES-1,36,FRAMES-1):
+                for f in (15,36,64,95,FRAMES-1,36,FRAMES-1):
                     scene.draw(target,f)
                     stills.append(pg.surfarray.array3d(target))
-                for a,b in zip(stills[:3],stills[1:4]):
+                for a,b in zip(stills[:4],stills[1:5]):
                     changed=np.any(a!=b,axis=2).sum()
                     self.assertGreater(changed,W*H*.2)
-                np.testing.assert_array_equal(stills[1],stills[4])
-                np.testing.assert_array_equal(stills[3],stills[5])
+                np.testing.assert_array_equal(stills[1],stills[5])
+                np.testing.assert_array_equal(stills[4],stills[6])
+                # The final close-up falls to a held ink image, not a screen
+                # flash. A small set of bright lines around the charge remains.
+                hold=stills[4][12:258,24:350]
+                before=stills[3][12:258,24:350]
+                self.assertLess(hold.mean(),before.mean()*.85)
+                self.assertGreater(np.all(hold>150,axis=2).sum(),30)
                 # Whichever way the actor is facing, the stencil has the
                 # same left-to-right upright screen-space geometry.
-                title=stills[3][50:229,377:413]
+                title=stills[4][50:229,377:413]
                 bright=(title[:,:,0]>110)&(title[:,:,1]>110)&(title[:,:,2]>110)
                 if direction[0]<0:
                     left_title=bright
@@ -52,6 +58,8 @@ class BulletCutawayTests(unittest.TestCase):
         build=bullet_ant_build_up(rate,SECONDS)
         self.assertEqual(build.shape,(rate*SECONDS,))
         np.testing.assert_array_equal(build,bullet_ant_build_up(rate,SECONDS))
+        self.assertGreater(np.max(np.abs(build[round(VACUUM_AT*rate):round((VACUUM_AT+.08)*rate)])),.1)
+        self.assertFalse(np.any(build[round((VACUUM_AT+.11)*rate):]))
         voices=[bullet_ant_cue(kind,rate) for kind in
                 ("bullet-ant-charge","bullet-ant-fire","bullet-ant-return")]
         for audio in [build,*voices]:

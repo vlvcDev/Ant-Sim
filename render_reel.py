@@ -46,7 +46,8 @@ from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_poo
 from reel_hero_pose import landed_strike
 from reel_motion import FacingHistory, capture_positions, facing_actors, midpoint_positions
 from reel_ore_follow import OreFollowProbe
-from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, CutawayEvents, StandBeat,
+from reel_cutscene import (BULLET_CUTAWAY_LEAD, FRAMES as CUTSCENE_FRAMES,
+                           CutawayEvents, StandBeat,
                            first_playback_frames, insert_soundtrack)
 from reel_bullet_audio import bullet_ant_cue
 from reel_war_pace import (ORE_SIEGE_OT_SPEED, PaceProbe, closeup_slow_windows,
@@ -112,10 +113,13 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         effects = np.zeros_like(mix)
         duck = np.ones_like(mix)
         rendered_cues = {}
+        beam_onsets = []
         for tick, kind in sorted(cues):
             if not 1 <= tick <= match_frames:
                 continue
             at = INTRO + (tick-1)/FPS
+            if kind == "bullet-ant-fire":
+                beam_onsets.append(round(at*RATE))
             if kind in PROCEDURAL_CUES:
                 if kind not in rendered_cues:
                     rendered_cues[kind] = PROCEDURAL_CUES[kind](kind,RATE)
@@ -135,6 +139,17 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
                 dip = .36*np.minimum(t/.015, 1)*np.maximum(0, 1-t/.48)
                 window = duck[start:start+size]
                 np.minimum(window, 1-dip, out=window)
+        # Keep the breath before the blast quiet even after the cut back
+        # to gameplay. Leave the impact transient itself at full strength.
+        for start in beam_onsets:
+            size = min(round(BULLET_CUTAWAY_LEAD*RATE/FPS), start)
+            pre = slice(start-size, start)
+            fade = .06 + .94 * np.maximum(0,1-np.arange(size)/(.29*size))**2
+            np.minimum(duck[pre],fade,out=duck[pre])
+            effects[pre] *= fade
+            tail = duck[start:start+round(.18*RATE)]
+            duck_recovery = .06 + .94*np.linspace(0.,1.,len(tail),endpoint=False)
+            np.minimum(tail,duck_recovery,out=tail)
         mix *= duck
         mix += .78*np.tanh(effects/.78)
     with wave.open(str(path), "wb") as wav:
@@ -286,7 +301,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         if collapse is not None:
             sync.add(collapse.warned_at)
         if bullet is not None and bullet.fired_at is not None:
-            sync.update((bullet.tick, max(bullet.tick, bullet.fired_at-8),
+            sync.update((bullet.tick, max(bullet.tick, bullet.fired_at-BULLET_CUTAWAY_LEAD),
                          bullet.fired_at, bullet.retreat_tick, end))
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
                                        slow_windows=slow, rates=playback_rates,

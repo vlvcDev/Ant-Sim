@@ -6,6 +6,7 @@ import wave
 
 import numpy as np
 
+from reel_cutscene import BULLET_CUTAWAY_LEAD
 from reel_cave_in_audio import cave_in_build_up, cave_in_cue
 from reel_flood_audio import flood_build_up, flood_cue
 from reel_hero_audio import hero_cue, hero_entrance_audio
@@ -78,6 +79,25 @@ class EventSoundTests(unittest.TestCase):
             self.assertEqual(len(signatures), len(kinds))
             _, crowded = samples(tuple((30, kind) for kind in CUE_VOICES.keys() | PROCEDURAL_CUES.keys()))
             self.assertLess(np.count_nonzero(np.abs(crowded.astype(np.int32)) >= 32766), rate//100)
+
+    def test_bullet_ant_sound_leaves_a_vacuum_before_live_impact(self):
+        with TemporaryDirectory() as d:
+            path = Path(d) / "test.wav"
+            fire = 61
+            def read(cues):
+                soundtrack(path,15,event_ticks=cues)
+                with wave.open(str(path), "rb") as wav:
+                    return wav.getframerate(), np.frombuffer(
+                        wav.readframes(wav.getnframes()), "<i2").astype(np.float32)
+            rate, baseline = read(())
+            _, discharge = read(((fire,"bullet-ant-fire"),))
+            impact = round((INTRO+(fire-1)/FPS)*rate)
+            lead = round(BULLET_CUTAWAY_LEAD*rate/FPS)
+            np.testing.assert_array_equal(discharge[:impact-lead],baseline[:impact-lead])
+            quiet = slice(impact-lead//2,impact)
+            rms = lambda a: np.sqrt(np.mean(a*a))
+            self.assertLess(rms(discharge[quiet]),.10*rms(baseline[quiet]))
+            self.assertGreater(rms(discharge[impact:impact+rate//12]),8*rms(discharge[quiet]))
 
     def test_cave_in_has_a_heavier_attack_and_a_lingering_debris_tail(self):
         rate = 44100

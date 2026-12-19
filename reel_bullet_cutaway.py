@@ -1,4 +1,4 @@
-"""Four illustrated shots of Ore Siege's fictional Bullet Ant winding up.
+"""A five-beat cutaway of Ore Siege's fictional Bullet Ant winding up.
 
 The last frame is a *held charge*. The simulation, not this cutaway, decides
 whether the beam fires, where it goes, and what gets hit.
@@ -21,9 +21,10 @@ from reel_timing import FPS
 INK = (9, 11, 20)
 WHITE = (255, 246, 217)
 HOT = (255, 184, 103)
-INSERT_AT = .83
-REVEAL_AT = 1.50
-HOLD_AT = 2.84
+INSERT_AT = 23/FPS
+REVEAL_AT = 41/FPS
+HOLD_AT = 76/FPS
+VACUUM_AT = 105/FPS
 
 
 def _ease(t, at, duration):
@@ -95,13 +96,12 @@ class BulletAntCutaway:
         self.floor = mix(palette.floor,self.stone,.30)
         self.edge = mix(palette.edge,WHITE,.12)
         self.canvas = pg.Surface((W,H)).convert()
-        self.flipped = pg.Surface((W,H)).convert() if self.sign<0 else None
-        # Strong edits at the airborne macro insert and brace; restrained lens
-        # movement after that so the charge reads rather than flashing.
+        self.staging = pg.Surface((W,H)).convert()
+        self.figure = pg.Surface((W,H),pg.SRCALPHA)
         self.lens = ShotLens("hero")
-        self.lens.spec = replace(self.lens.spec,push=3.,
-                                 moments=((.23,.22,1.,2.9),(INSERT_AT,.20,3.8,5.2),
-                                          (REVEAL_AT,.22,2.4,3.3),(HOLD_AT,.21,4.1,1.7)))
+        self.lens.spec = replace(self.lens.spec,push=1.,
+                                 moments=((.27,.24,2.4,4.2),(INSERT_AT,.17,3.8,3.2),
+                                          (REVEAL_AT,.20,3.2,5.5),(HOLD_AT,.23,6.1,3.1)))
         self.fort,self.facade = self._fort_set()
         self.reveal_bg,self.plinth = self._reveal_set()
         self.overlay = pg.Surface((W,H),pg.SRCALPHA)
@@ -111,6 +111,9 @@ class BulletAntCutaway:
                              for i in range(48))
         self.grit = tuple((seed.uniform(-1,1),seed.uniform(.05,1.),seed.uniform(.35,1.),
                             seed.choice((1,1,1,2,3))) for _ in range(38))
+        self.fragments=tuple((seed.uniform(24,238),seed.uniform(330,445),
+                               seed.uniform(.13,.91),seed.uniform(.1,1.),seed.randrange(2,8))
+                             for _ in range(31))
         self.title_cells = _title_cells()
 
     def _grain(self,s,seed,floor_y):
@@ -242,8 +245,8 @@ class BulletAntCutaway:
 
     def _establish(self,s,t):
         s.blit(self.fort,(0,0))
-        emerge = _ease(t,.07,.75)
-        at = (117+10*emerge,192+43*emerge)
+        emerge = _ease(t,.08,.66)
+        at = (117+10*emerge,182+57*emerge)
         contact_shadow(s,at,5.0,(9,11,19,219))
         _rig(s,self.look,mix(self.coat,INK,.56-.35*emerge),at,4.65,.88,
              pitch=.55,t=t,moving=True)
@@ -257,20 +260,20 @@ class BulletAntCutaway:
             walker(s,(x,y),1.29,pi-.27 if j==0 else .19,t*27+2*j,
                    mix(self.coat,INK,.15),look=self.look,role="worker")
         for drift,spread,phase,n in self.grit[:22]:
-            a=t-.12-phase*.36
+            a=t-.24-phase*.27
             if 0.<a<.63:
                 s.fill(mix(self.edge,self.floor,.22+.74*a/.63),
                        (round(132+drift*(17+a*56)),round(269-a*(24+32*spread)+7*a*a),n,1))
 
     def _macro(self,s,t):
         s.blit(self.reveal_bg,(0,0))
-        q = _ease(t,INSERT_AT,.60)
+        q = _ease(t,INSERT_AT,.31)
         # Handheld graphic insert: scale up the near-side eye and antenna.
         # The shallow pitch keeps the pinched waist and stacked face intact.
         poly(s,mix(self.dark,INK,.80),((0,0),(270,0),(270,142),(0,291)))
         poly(s,mix(self.dark,INK,.88),((0,357),(270,259),(270,480),(0,480)))
-        at=(12-25*q,268+6*q)
-        units=16+.95*q
+        at=(1-32*q,277+21*q)
+        units=16.0+6.5*q
         # Tiny color catch on the *existing* outline-black compound eye,
         # rather than changing the eye itself; a readable anime reaction cut.
         eye=(round(at[0]+6.14*1.31*units),
@@ -278,9 +281,9 @@ class BulletAntCutaway:
         self._focus_lines(s,t,eye,.26+.43*q)
         _rig(s,self.look,mix(self.coat,INK,.22),at,units,.04,
              pitch=.65,t=t,jaw=.13*q,light=1+round(3*q))
-        rim=_ease(t,.98,.13)*(1.-_ease(t,1.18,.21))
+        rim=_ease(t,.94,.11)*(1.-_ease(t,1.13,.18))
         if rim>0:
-            _star(s,eye,round(11*rim+2),round(5*rim+1),mix(self.aura,WHITE,rim),-.40)
+            _star(s,eye,round(22*rim+2),round(8*rim+1),mix(self.aura,WHITE,rim),-.49)
         # Graphic wedges stay on the edge of the scene, never draw over the
         # silhouette or turn into panels the viewer has to read.
         poly(s,mix(self.dark,INK,.80),((0,0),(270,0),(270,131),(0,187)))
@@ -292,55 +295,171 @@ class BulletAntCutaway:
             y=round(164+i*16+2*cos(2*t+i))
             pg.draw.line(s,mix(self.aura,WHITE,.36),(x,y),(x+6+i*2,y-3),1)
 
+    def _warped_camera(self, source, angle, zoom, *, pan=(0,0)):
+        """Dutch angle with conservative overscan, no uncovered corners."""
+        spun=pg.transform.rotate(source,angle)
+        co,si=abs(cos(angle*pi/180)),abs(sin(angle*pi/180))
+        minimum=max(co+H/W*si,co+W/H*si)
+        scale=zoom*minimum
+        pw,ph=round(W/scale),round(H/scale)
+        cx,cy=spun.get_rect().center
+        nx,ny=round(pan[0]*(1-1/zoom)),round(pan[1]*(1-1/zoom))
+        cut=pg.Rect(0,0,pw,ph)
+        cut.center=(cx+nx,cy+ny)
+        pg.transform.scale(spun.subsurface(cut), (W,H), self.staging)
+        return self.staging
+
+    def _ribbons(self,s,t,at,power,tilt):
+        """Converging curved ribbons, broken at the front so they never
+        read as the firing line. Ink backs give them a chunky hand-inked edge."""
+        if power <= 0:
+            return
+        co,si=cos(tilt),sin(tilt)
+        for i in range(6):
+            phase=(t*(.52+i*.077)+i*.319)%1
+            rx=(38+22*i)*(1.06-phase*.21)*(.70+.30*power)
+            ry=rx*(.26+i*.041)
+            root=t*(1.5+i*.25)*(1 if i%2 else -1)+i*1.39
+            strength=power*sin(pi*phase)
+            length=(.44+strength*1.81)*(1 if i%2 else -1)
+            # The inner and outer contours taper to a point at either end.
+            def arc(sign):
+                for j in range(15):
+                    f=j/14
+                    a=root+length*f
+                    thick=sign*sin(pi*f)*(1.2+i*.49)*strength
+                    x,y=cos(a)*(rx+thick),sin(a)*(ry+thick)
+                    yield (at[0]+co*x-si*y,at[1]+si*x+co*y)
+            outside,inside=tuple(arc(1)),tuple(arc(-1))
+            tone=mix(self.aura,WHITE,min(1.,strength*(1.05 if i>2 else .64)))
+            if strength>.08:
+                points=outside+inside[::-1]
+                poly(s,mix(INK,self.coat,.16),[(x+1,y+2) for x,y in points])
+                poly(s,tone,points)
+                if strength>.40:
+                    pg.draw.lines(s,mix(tone,WHITE,.55),False,[(round(x),round(y)) for x,y in outside[5:11]],1)
+
+    def _levitate(self,s,t,power,mouth,*,front=False):
+        """Cave pebbles briefly lift and tilt; none explode in the cutaway."""
+        for i,(x0,y0,wait,w,sz) in enumerate(self.fragments):
+            if front != (i%4==0):
+                continue
+            air=clamped((t-1.28-wait*.72)/(1.45+w*.62))
+            if not air:
+                continue
+            pull=.56*air*air
+            x=x0+(mouth[0]-x0)*pull+12*sin(wait*7+air*2)*air
+            y=y0-(y0-mouth[1])*(.42+power*.54)*air**.71
+            r=sz*(1.+.34*air)
+            a=i+air*2.19
+            pts=[_point((x,y),a+j*pi*.4,r*(.68+.28*((i+j)%3))) for j in range(5)]
+            poly(s,mix(INK,self.stone,.29),[(u+2,v+3) for u,v in pts])
+            poly(s,mix(self.stone,self.edge,(.14 if front else .03)+power*.14),pts)
+            pg.draw.lines(s,mix(self.edge,self.aura,.65),False,pts[:2],1)
+            if i%3==0 and front:
+                p=(round(x+(x0-x)*.08),round(y+22*air))
+                pg.draw.line(s,mix(self.stone,self.coat,.29),pts[-1],p,1)
+
     def _reveal(self,s,t):
         s.blit(self.reveal_bg,(0,0))
-        q = _ease(t,REVEAL_AT,.68)
-        charge = _ease(t,1.82,1.13)
-        angle = -.25
-        at = (97+27*q,283+8*q)
-        # Source-bloom is behind the sprite. Contrast stays high even as the
-        # jaws light up, so the viewer can still count the legs.
-        approximate = (201,239)
-        stamp = diffuse_stamp(219,191,(*self.aura,round(56+95*charge)))
-        s.blit(stamp,stamp.get_rect(center=approximate))
-        self._focus_lines(s,t,approximate,.47+.44*charge)
-        contact_shadow(s,(at[0],at[1]+15),6.4,(4,8,14,222))
-        mouth = _rig(s,self.look,self.coat,at,6.3+q*1.08,angle,pitch=.78,t=t,
-                     moving=t<1.91,jaw=.80*charge,light=round(5*charge))
+        q = _ease(t,REVEAL_AT,.49)
+        charge = _ease(t,1.62,.89)
+        recoil = _ease(t,1.57,.12)*(1.-_ease(t,1.76,.38))
+        # Looking up from the cave floor: front legs pretty much bracket the
+        # lens, while the head pitches up toward the future charge.
+        at = (103+18*q-5*recoil,327-28*q+11*recoil)
+        side = (191,235)
+        lamp = diffuse_stamp(270,300,(*self.aura,round(44+128*charge)))
+        s.blit(lamp,lamp.get_rect(center=side))
+        self._focus_lines(s,t,side,.52+.44*charge)
+        # A blade of contact shade under the raised ant fixes it to the set.
+        poly(s,mix(self.dark,INK,.72),((26,380),(71,338),(155,311),(197,338),(103,384),(45,406)))
+        contact_shadow(s,(at[0]-10,at[1]+20),7.5,(4,8,14,231))
+        self._levitate(s,t,charge,side)
+        mouth = _rig(s,self.look,mix(self.coat,INK,.22*(1-charge)),at,6.50+q*.64,-.53,
+                     pitch=.69,t=t,moving=t<1.68,jaw=.80*charge,light=round(6*charge))
+        self._ribbons(s,t,mouth,.57*charge,-.47)
         if charge>.04:
             self._spark(s,t,mouth,.76*charge)
+        self._levitate(s,t,charge,side,front=True)
 
     def _hold(self,s,t):
         s.blit(self.reveal_bg,(0,0))
-        q = _ease(t,HOLD_AT,.98)
-        power = .75+.25*_ease(t,HOLD_AT,.54)
-        approx=(177,202)
-        stamp=diffuse_stamp(247,292,(*self.aura,round(154*power)))
+        q = _ease(t,HOLD_AT,.22)
+        settle = _ease(t,HOLD_AT+.20,.57)
+        power=.86+.14*settle
+        approx=(165,211)
+        stamp=diffuse_stamp(330,367,(*self.aura,round(213*power)))
         s.blit(stamp,stamp.get_rect(center=approx))
-        self._focus_lines(s,t,approx,.80)
-        at = (52-22*q,273+q*8)
-        mouth=_rig(s,self.look,self.coat,at,10.7+1.35*q,-.20,pitch=.75,t=t,
-                   jaw=.75+.21*q,light=5+round(2*q))
+        self._focus_lines(s,t,approx,.88)
+        self._levitate(s,t,power,approx)
+        at = (47-21*q+5*settle,310-11*q)
+        mouth=_rig(s,self.look,self.coat,at,9.9+1.28*q,-.26,pitch=.85,t=t,
+                   jaw=.85+.15*q,light=7)
+        self._ribbons(s,t,mouth,power,-.49)
         self._spark(s,t,mouth,power)
-        # Last-second amber ticks stack inward, then stop. The audience gets
-        # the held breath before the next, live frame resumes the charge.
-        for i in range(6):
-            if q < (i+1)*.102:
-                break
-            a = [-2.38,-1.79,-1.09,-.39,.19,.79][i]
-            pg.draw.line(s,mix(self.aura,WHITE,.34),_point(mouth,a,44),_point(mouth,a,49),2)
+        # Air crawls onto the charge, then holds. No attack or light ray.
+        for i,a in enumerate((-2.48,-1.86,-1.03,-.33,.24,.85)):
+            f=_ease(t,HOLD_AT+.11*i,.17)
+            if f:
+                length=75.-22*f
+                pg.draw.line(s,mix(self.aura,WHITE,f*.7),_point(mouth,a,length),
+                             _point(mouth,a,length+7),1+int(i%3==1))
+        self._levitate(s,t,power,approx,front=True)
+
+    def _vacuum(self,s,t):
+        """One clearly separate graphic pose, not a recurring impact flash."""
+        s.fill(mix(INK,self.dark,.14))
+        at=(66,286)
+        self.figure.fill((0,0,0,0))
+        mouth=_rig(self.figure,self.look,self.coat,at,8.40,-.48,
+                   t=VACUUM_AT,pitch=.90,jaw=1.,light=7)
+        lamp=diffuse_stamp(285,296,(*self.aura,87))
+        s.blit(lamp,lamp.get_rect(center=mouth))
+        # Broken ink strokes spiral inward rather than depict a discharge.
+        # Each endpoint gaps out around the charge and away from the actor.
+        for i,(a,base,cycle,w) in enumerate(self.streaks):
+            if i%3==0:
+                continue
+            a+=.09*sin(i)
+            root=_point(mouth,a,166+base*.5)
+            root_side=_point(root,a+pi/2,w*1.5)
+            near=_point(mouth,a+.17,37+base*.25)
+            poly(s,mix(INK,self.aura,.32+cycle*.26 if i%5 else .77),(near,root_side,root))
+        self._ribbons(s,VACUUM_AT,mouth,.95,-.7)
+        mask=pg.mask.from_surface(self.figure)
+        rim=mask.to_surface(setcolor=(*mix(self.aura,WHITE,.74),255),unsetcolor=(0,0,0,0))
+        s.blit(rim,(2,-2))
+        s.blit(self.figure,(0,0))
+        silhouette=mask.to_surface(setcolor=(*INK,240),unsetcolor=(0,0,0,0))
+        s.blit(silhouette,(-1,1))
+        # Starburst ink portrait held around a tight aperture. The small white
+        # frame center is not a full-screen light flash.
+        pg.draw.circle(s,WHITE,(mouth[0],mouth[1]),13,2)
+        pg.draw.circle(s,mix(self.aura,INK,.35),mouth,10)
+        _star(s,mouth,31,20,mix(self.aura,WHITE,.56),-.55)
+        _star(s,mouth,24,12,WHITE,-.55)
+        for i in range(5):
+            a=(-1.88,-1.11,-.40,.24,1.19)[i]
+            pg.draw.line(s,mix(self.aura,WHITE,.52),_point(mouth,a,37),
+                         _point(mouth,a,48+i%3*7),2)
+        settle=_ease(t,VACUUM_AT,.20)
+        if settle>0:
+            # Ambient brightness shrinks while the sharp charge remains.
+            self.overlay.fill((*INK,round(29*settle)))
+            s.blit(self.overlay,(0,0))
 
     def _letter(self,s,t):
         # Separate from the mirrored stage: the physical basalt slab and
         # inscription have unchanged screen orientation whichever way he aims.
-        amount = _ease(t,2.99,.23)
+        amount = _ease(t,2.86,.21)
         if not amount:
             return
         self.plinth.set_alpha(round(amount*255))
         s.blit(self.plinth,(0,0))
         for dx,dy,i in self.title_cells:
             y,x = 379+dy,52+dx
-            power=amount*(.72+.28*_ease(t,3.11+i*.037,.27))
+            power=amount*(.72+.28*_ease(t,2.96+i*.031,.20))
             under=s.get_at((x,y))[:3]
             s.fill(mix(under,INK,power*.92),(x+1,y+2,4,3))
             s.fill(mix(under,mix(self.aura,WHITE,.69),power),(x,y,3,3))
@@ -351,18 +470,29 @@ class BulletAntCutaway:
         if t < INSERT_AT:
             self._establish(self.canvas,t)
             reset=0.
+            push=_ease(t,.16,.49)
+            camera=(-1.8*push,1.+.13*push,(6,-7))
         elif t < REVEAL_AT:
             self._macro(self.canvas,t)
             reset=INSERT_AT
+            push=_ease(t,INSERT_AT,.17)
+            camera=(9.-12*push,1.+.08*push,(-15,-23))
         elif t < HOLD_AT:
             self._reveal(self.canvas,t)
             reset=REVEAL_AT
-        else:
+            push=_ease(t,REVEAL_AT,.56)
+            camera=(-9.+4.5*push,1.+.10*push,(-28,26))
+        elif t < VACUUM_AT:
             self._hold(self.canvas,t)
             reset=HOLD_AT
-        stage=self.canvas
-        if self.flipped is not None:
-            self.flipped.blit(pg.transform.flip(stage,True,False),(0,0))
-            stage=self.flipped
+            push=_ease(t,HOLD_AT,.16)-.44*_ease(t,HOLD_AT+.20,.69)
+            camera=(7.-3.5*push,1.+.10*push,(-12,-30))
+        else:
+            self._vacuum(self.canvas,t)
+            reset=VACUUM_AT
+            camera=(0.,1.,(0,0))
+        stage=self._warped_camera(self.canvas,camera[0],camera[1],pan=camera[2])
+        if self.sign<0:
+            stage=pg.transform.flip(stage,True,False)
         self._letter(stage,t)
         self.lens.present(stage,target,t,push_t=reset)

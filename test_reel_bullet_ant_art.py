@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pygame as pg
 
 from reel_ant_gen import ant_look
-from reel_bullet_ant import BulletAntEvent
+from reel_bullet_ant import BEAM_FLASH_TICKS, BulletAntEvent
 from reel_bullet_ant_art import BulletAntPainter
 
 
@@ -61,6 +61,30 @@ class BulletAntArtTests(unittest.TestCase):
         self.assertEqual(surface.get_at((end_x+4,center))[:3],self.BG)
         none_visible = self.paint(t,ground=False,visible=lambda x,y: x>4)
         self.assertEqual(none_visible.get_at((150,center))[:3],self.BG)
+
+    def test_core_stays_broad_and_luminous_through_the_middle_of_the_discharge(self):
+        t = self.event.fired_at = self.event.fire_tick
+        x,y = 169,65
+        held = self.paint(t+BEAM_FLASH_TICKS//2,ground=False)
+        # Sample the center and both interior edges, away from muzzle flare.
+        for point in ((x,y),(x,y-10),(x,y+10),(109,y)):
+            r,g,b,_ = held.get_at(point)
+            self.assertGreaterEqual(r,220)
+            self.assertGreaterEqual(g,175)
+        resolved = self.paint(t+BEAM_FLASH_TICKS+7,ground=False)
+        self.assertEqual(resolved.get_at((x,y))[:3],self.BG)
+
+    def test_impact_crown_and_afterimage_obey_the_field_clip(self):
+        t = self.event.fired_at = self.event.fire_tick
+        surface = pg.Surface((240,140))
+        surface.fill(self.BG)
+        field = pg.Rect(16,50,200,30)
+        surface.set_clip(field)
+        for when in (t,t+10,t+20):
+            self.painter.air(surface,self.race,when,self.CELL)
+            self.assertEqual(surface.get_clip(),field)
+        for point in ((80,49),(80,80),(15,65),(216,65)):
+            self.assertEqual(surface.get_at(point)[:3],self.BG)
 
     def test_scar_stays_where_landed_but_not_over_walls_water_or_hidden_floor(self):
         self.event.fired_at=self.event.fire_tick

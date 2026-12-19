@@ -44,25 +44,30 @@ class _ChargeBus:
 
 
 def bullet_ant_build_up(rate,seconds):
-    """Three cuts and a held vacuum; the live firing transient comes later."""
+    """Long tension, brief body hit, then a hard vacuum before live fire."""
     s=_ChargeBus(rate,seconds,12034)
-    s.tone(.05,3.71,.104,41,71,attack=.29,fall=.25,harmonics=(1.,.52,.22))
-    s.step(.24,.34)
-    s.step(.62,.29)
-    # Near ear: a high dry scrape bridges into the first lens cut.
-    s.grit(.77,.23,.118,attack=.08,fall=.15,color=1630.)
-    s.tone(.83,.20,.155,303,129,attack=.006,fall=.159,harmonics=(1.,.52))
-    s.grit(1.35,.22,.105,attack=.16,fall=.06,color=1060.)
-    s.step(1.50,.55)
-    s.step(1.78,.39)
-    # Stacked voices ratchet up in pitch, in sync with the gathering sparks.
-    for at,weight,f1,f2 in ((1.63,.103,93,185),(2.04,.088,163,360),(2.42,.060,305,619)):
-        s.tone(at,3.77-at,weight,f1,f2,attack=.34,fall=.19,harmonics=(1.,.35,.13))
-    s.tone(2.84,.25,.195,450,211,attack=.004,fall=.212,harmonics=(1.,.34,.15))
-    s.grit(2.84,.19,.12,attack=.01,fall=.14,color=2512.)
-    for i in range(6):
-        at=3.15+i*.091
-        s.tone(at,.056,.08,755+i*102,1050+i*125,attack=.006,fall=.037,harmonics=(1.,.29))
+    s.tone(.03,3.48,.153,45,69,attack=.25,fall=.10,harmonics=(1.,.55,.26,.18))
+    s.step(.27,.50)
+    s.step(.63,.35)
+    # The close-up hits more like a lens snap than a separately scored beat.
+    s.grit(.61,.26,.145,attack=.14,fall=.10,color=1660.)
+    s.tone(.77,.19,.159,373,145,attack=.008,fall=.14,harmonics=(1.,.55,.24))
+    s.tone(1.26,.18,.06,374,520,attack=.09,fall=.024)
+    s.step(1.37,.75)
+    s.step(1.66,.48)
+    # Stacked dissonant layers, far stronger than the earlier gentle beep ramp.
+    for at,weight,f1,f2 in ((1.52,.135,97,229),(1.78,.083,108,249),(2.04,.077,171,361),
+                            (2.26,.069,284,645),(2.43,.065,399,773)):
+        s.tone(at,3.51-at,weight,f1,f2,attack=.24,fall=.07,harmonics=(1.,.31,.11))
+    s.grit(1.45,1.04,.074,attack=.59,fall=.16,color=892.)
+    s.grit(2.49,.16,.25,attack=.037,fall=.11,color=1867.)
+    s.tone(2.53,.27,.32,286,93,attack=.008,fall=.23,harmonics=(1.,.47,.21))
+    for i,at in enumerate((2.69,2.94,3.12,3.27,3.39)):
+        s.grit(at,.118,.080+i*.011,attack=.014,fall=.074,color=2340.+247*i)
+        s.tone(at,.086,.064+i*.015,520+i*132,710+i*210,attack=.011,fall=.041,harmonics=(1.,.23))
+    s.grit(3.14,.375,.19,attack=.27,fall=.044,color=3090.)
+    # One final thuck when the whole image goes to ink, then dead air.
+    s.tone(3.50,.079,.30,109,36,attack=.003,fall=.076,harmonics=(1.,.48))
     return s.out()
 
 

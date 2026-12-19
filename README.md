@@ -407,7 +407,7 @@ Change the species and output filename to preview Acid Spitters.
 
 Enable `--bullet-ant` to add a seeded chance of a Bullet Ant event.
 One giant, colony-colored ant emerges from a fort, charges an arena-wide
-three-tile beam, fires once, and retreats underground. The beam eliminates
+five-tile beam, fires once, and retreats underground. The beam eliminates
 enemies along its path, spares its own colony and active truce partners, and
 leaves a permanent scorch on the cave floor. The anime reveal uses the one
 mid-match cutaway slot; the actual shot plays on the battlefield.

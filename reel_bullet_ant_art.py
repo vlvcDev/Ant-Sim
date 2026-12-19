@@ -147,61 +147,123 @@ def _scar(line, cell, tick):
 
 @lru_cache(maxsize=12)
 def _spark_pattern(tick, site):
-    rng = Random(f"ore-siege/bullet-ant/sparks/v1/{site}/{tick}")
+    rng = Random(f"ore-siege/bullet-ant/impact-sparks/v2/{site}/{tick}")
     return tuple((rng.random(),rng.uniform(.45,1.0),rng.choice((-1,1)),
-                  rng.uniform(1.,18.),rng.randrange(9,27),rng.random())
-                 for _ in range(74))
+                  rng.uniform(4.,23.),rng.randrange(12,37),rng.random())
+                 for _ in range(108))
+
+
+def _pressure_crown(layer, line, age, sub, tint):
+    """An expanding, broken crescent originating at the muzzle, not terrain."""
+    if not 0. <= age < 13:
+        return
+    wave = 1-(1-age/13)**2
+    fade = (1-age/13)**1.42
+    width = line.radius
+    center = width*(.48+.74*wave)
+    along = width*(.31+.84*wave)
+    across = width*(.65+1.49*wave)
+    stroke = max(1,round(3-2*wave))
+    for side in (-1,1):
+        for first,last in ((1,5),(6,10),(11,15)):
+            arc = [(cos(a*pi/16),side*sin(a*pi/16)) for a in range(first,last+1)]
+            points = [line.coord(center+du*along,dv*across,sub) for du,dv in arc]
+            pg.draw.lines(layer,(*_palette(tint,AMBER,.44),round(190*fade)),
+                          False,points,stroke+2)
+            lit = [line.coord(center+du*along,dv*(across-2),sub) for du,dv in arc]
+            pg.draw.lines(layer,(*GOLD,round(229*fade)),False,lit,stroke)
+
+
+def _beam_core(layer, line, age, sub, tint, beam_ticks):
+    width, length = line.radius,line.length
+    # The discharge is instantaneous across the hit footprint. Hold a big,
+    # genuinely luminous core before collapsing it; opening ears/waves/cinders
+    # are painterly afterimages, not beams with a later gameplay hit.
+    collapse = _smooth((age-beam_ticks*.42)/(beam_ticks*.58))
+    power = 1.-collapse
+    # Outline against both a bright ore patch and dark discovery fog, while
+    # leaving the lighter interior as wide as the actual five-tile band.
+    for radius, shade, opacity in (
+        (width, _palette(tint,(35,16,37),.43), .92),
+        (width*(.97-.34*collapse), _palette(tint,AMBER,.42), .95),
+        (width*(.90-.54*collapse), _palette(tint,GOLD,.71), 1.),
+        (width*(.73-.49*collapse), GOLD, 1.),
+        (width*(.54-.48*collapse), HOT, 1.)):
+        pg.draw.polygon(layer,(*shade,round(253*power*opacity)),
+                        line.strip(0.,length,radius,sub))
+
+    # Run stretched, overlapping light along both edges so the beam reads
+    # as hard moving power even while its centerline and width are fixed.
+    teeth = max(5,round(length/27))
+    for side in (-1,1):
+        rim = width*(.86-.49*collapse)
+        wiggle = width*(.105-.04*collapse)
+        edge = [line.coord(i/teeth*length,side*(rim+wiggle*sin(i*2.3-age*.57)),sub)
+                for i in range(teeth+1)]
+        pg.draw.lines(layer,(*HOT,round(226*power)),False,edge,2 if power>.62 else 1)
+        if length > 1:
+            for i in range(6):
+                t = ((i+.33*side)/6 + .056*age) % 1.
+                tip = t*length
+                base = max(0.,tip-width*(1.6+i%3*.55))
+                depth = side*(rim-width*.15)
+                slash = (line.coord(base,depth+side*2,sub),line.coord(tip,depth,sub),
+                         line.coord(max(0.,tip-5),depth-side*3,sub))
+                pg.draw.polygon(layer,(*HOT,round((149+i%3*28)*power)),slash)
+
+    if age < 12:
+        p = _smooth(age/12)
+        along, across = width*(1.9-.65*p),width*(1.63-.80*p)
+        spokes = ((-1.,0.),(-.18,-.16),(0.,-1.),(.20,-.19),(1.,0.),
+                  (.22,.21),(0.,1.),(-.15,.20))
+        reach = ceil(max(along,across))
+        x,y = line.coord(width*.86,0,sub)
+        box = pg.Rect(x-reach,y-reach,2*reach+1,2*reach+1).clip(layer.get_rect())
+        if not box:
+            return
+        glint = pg.Surface(box.size,pg.SRCALPHA)
+        local = sub[0]+box.x,sub[1]+box.y
+        for shade, length_scale, span, alpha in ((GOLD,1.,1.,226),(HOT,.71,.77,253)):
+            star = [line.coord(width*.86+du*along*length_scale,dv*across*span,local)
+                    for du,dv in spokes]
+            pg.draw.polygon(glint,(*shade,round(alpha*(1-p))),star)
+        # Composite fading light rather than replacing the beam's alpha
+        # under the flare; a firework shouldn't cut a dark hole in the core.
+        layer.blit(glint,box)
+
 
 
 def _continuing_air(surface, event, line, age, tint, field, view, beam_ticks):
-    # Start nearly white once, then contract toward two hot rails and cinders.
-    # Only the event overlay crosses fog; it never exposes terrain under it.
-    if age >= max(31,beam_ticks) or age < 0:
+    # Never sample/reproject the cave: wave, sparks, and beam optics can pass
+    # in front of undiscovered ground while the fog stays completely intact.
+    if not 0 <= age < max(44,beam_ticks):
         return
-    box = line.box(25).clip(field if view is None else field.clip(view))
+    box = line.box(ceil(line.radius*1.4+21)).clip(field if view is None else field.clip(view))
     if not box:
         return
     layer = pg.Surface(box.size,pg.SRCALPHA)
     sub = box.topleft
     width, length = line.radius, line.length
+    _pressure_crown(layer,line,age,sub,tint)
     if age < beam_ticks:
-        t = age/beam_ticks
-        power = (1-t)**.63
-        # The first edge-to-edge frame is the gameplay footprint, not a
-        # projectile animation. Subsequent frames collapse into afterimage.
-        for radius, shade, opacity in (
-            (width, _palette(tint,AMBER,.57), .64),
-            (width*(.88-.30*t), _palette(tint,GOLD,.72), .98),
-            (width*(.63-.41*t), GOLD, 1.),
-            (width*(.38-.28*t), HOT, 1.)):
-            pg.draw.polygon(layer,(*shade,round(255*power*opacity)),
-                            line.strip(0.,length,radius,sub))
-        teeth = max(5,round(length/29))
-        for side in (-1,1):
-            zigzag = []
-            for i in range(teeth+1):
-                f = i/teeth
-                offset = side*width*(.8-.20*t+.19*sin(i*1.6+age*.6))
-                zigzag.append(line.coord(f*length,offset,sub))
-            pg.draw.lines(layer,(*HOT,round(204*power)),False,zigzag,1)
-        mx,my=line.coord(width*.78,0,sub)
-        spike=max(1.,width*(1.8-.80*t))
-        if age < beam_ticks*.55:
-            flash = [(mx+round(dx*spike),my+round(dy*spike))
-                     for dx,dy in ((-1,0),(-.23,-.18),(0,-1),(.23,-.18),
-                                   (1,0),(.23,.18),(0,1),(-.23,.18))]
-            pg.draw.polygon(layer,(*HOT,round(232*power)),flash)
+        _beam_core(layer,line,age,sub,tint,beam_ticks)
+
     for f,speed,side,offset,life,grain in _spark_pattern(event.tick,event.site):
-        t = (age-5*grain)/life
+        t = (age-7*grain)/life
         if t<0 or t>=1:
             continue
-        along = f*length+(offset-8)*t
-        across = side*(width*(.28+.85*speed*t)+offset*t)
+        drift = 1-(1-t)**2
+        along = min(length,max(0.,f*length+(offset-8)*drift))
+        across = side*(width*(.63+.75*speed*drift)+offset*drift)
         x,y = line.coord(along,across,sub)
-        y -= round(9*speed*sin(pi*t))
-        hot = HOT if t<.24 else GOLD if t<.57 else AMBER
-        tail = (x-int(1+grain*4),y+int(speed*2))
-        pg.draw.line(layer,(*hot,round(239*(1-t)**.58)),tail,(x,y),max(1,round(3-3*t)))
+        y -= round((8+9*grain)*speed*sin(pi*t))
+        if t>.35 and grain>.46:
+            r = round(1+grain+2*t)
+            pg.draw.rect(layer,(92,56,63,round(101*(1-t))),(x-r,y-r,2*r,2*r))
+        hot = HOT if t<.22 else GOLD if t<.51 else AMBER
+        # Cinders start streaked, then turn into falling rectangular coals.
+        tail = (x-int(1+grain*6*(1-t)),y+int(speed*4*(1-t)))
+        pg.draw.line(layer,(*hot,round(243*(1-t)**.72)),tail,(x,y),max(1,round(3-3*t)))
     surface.blit(layer,box)
 
 
@@ -274,9 +336,9 @@ class BulletAntPainter:
                 wet = {tile for pool in pools for tile in pool.cells}
                 _floor_blit(surface,solid,box,cell,race.cave,clip,visible,wet,tiles)
                 age = tick-event.fired_at
-                if age < 83:
+                if age < 102:
                     hot = embers.copy()
-                    hot.set_alpha(round(240*(1.-age/83)**1.5))
+                    hot.set_alpha(round(245*(1.-age/102)**1.38))
                     _floor_blit(surface,hot,box,cell,race.cave,clip,visible,wet,tiles)
         point = event.position(tick)
         if point is not None:
@@ -315,8 +377,8 @@ class BulletAntPainter:
         moving = tick < event.tick+EMERGE_TICKS or tick >= event.retreat_tick
         stride = int(tick*.44)%4 if moving else -1
         charge = event.charge(tick)
-        if 0 <= age < 7:
-            recoil = (1.-age/7)**2
+        if 0 <= age < 11:
+            recoil = (1.-age/11)**2
         else:
             recoil = 0.
         forward = 1.-(1.-charge)**2
@@ -333,7 +395,7 @@ class BulletAntPainter:
         else:
             sprite = sprite.copy()
         sprite.set_alpha(round(alpha*255))
-        center = (round(point[0]*cell-4*co*recoil),round(point[1]*cell-4*si*recoil))
+        center = (round(point[0]*cell-cell*.71*co*recoil),round(point[1]*cell-cell*.71*si*recoil))
         box = sprite.get_rect(center=center)
         clip = field if view is None else field.clip(view)
         if clip.colliderect(box):
