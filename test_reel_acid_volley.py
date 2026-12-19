@@ -1,0 +1,154 @@
+"""One-shot Acid Spitter formation and slow pool geometry."""
+
+from types import SimpleNamespace as NS
+import unittest
+from unittest.mock import patch
+
+from reel_acid_volley import (EMERGE_TICKS, FIRST_TICK, FLIGHT_TICKS, LAST_TICK,
+                              SLOW_TICKS, AcidVolleyEvent, advance_acid_volley,
+                              SLOW_FACTOR, opening_tick)
+
+
+class AcidVolleyTests(unittest.TestCase):
+    def fixture(self):
+        base = (20.,40.)
+        perches = tuple((22.,38.5+i) for i in range(5))
+        lanes = tuple(((22.5,y),(31.5,y)) for _,y in perches)
+        event = AcidVolleyEvent(FIRST_TICK,0,0,base,perches,lanes)
+        fort = NS(owner=0,ruined=False,home=True,center=base)
+        cave = NS(open=lambda x,y: True,clear=lambda sx,sy,x,y: True)
+        match = NS(tick=event.fire_tick,acid_volley=event,_acid_volley_opening=FIRST_TICK,
+                   _acid_volley_force=True,forts=[fort],ants=[],map=cave,
+                   _ally=lambda team: 1 if team == 0 else None,leaders=lambda: (0,1,2,3))
+        return match,event
+
+    def ant(self,match,x,y,team):
+        ant = NS(x=x,y=y,colony={"id":team},hp=4,worker=False,speed=.12)
+        match.ants.append(ant)
+        return ant
+
+    def test_five_ants_remain_in_formation_until_retreat(self):
+        _,e = self.fixture()
+        self.assertEqual(e.positions(e.tick-1),())
+        self.assertEqual(e.positions(e.tick),(e.base,)*5)
+        self.assertEqual(e.positions(e.tick+EMERGE_TICKS),e.perches)
+        self.assertEqual(e.positions(e.fire_tick),e.positions(e.impact_tick))
+        self.assertEqual(e.positions(e.fire_tick),e.positions(e.retreat_tick))
+        self.assertGreater(e.charge(e.fire_tick-1),.99)
+        self.assertEqual(e.charge(e.fire_tick),0.)
+        self.assertEqual(e.positions(e.hidden_tick),())
+
+    def test_airborne_volley_has_no_pool_or_damage_until_landing_and_never_refires(self):
+        m,e = self.fixture()
+        ants = [self.ant(m,31.5,40.5,i) for i in range(4)]
+        advance_acid_volley(m)
+        self.assertEqual(e.fired_at,e.fire_tick)
+        for m.tick in range(e.fire_tick+1,e.impact_tick):
+            advance_acid_volley(m)
+            self.assertFalse(e.slow_tiles)
+        self.assertEqual(e.impact_tick-e.fire_tick,FLIGHT_TICKS)
+        m.tick = e.impact_tick
+        advance_acid_volley(m)
+        mask = e.slow_tiles
+        self.assertIn((31,40),mask)
+        self.assertIn((33,40),mask)
+        self.assertNotIn((34,40),mask)
+        self.assertEqual(e.slow_until,e.impact_tick+SLOW_TICKS)
+        self.assertIsNone(m._acid_volley_opening)
+        m.tick = e.slow_until
+        advance_acid_volley(m)
+        self.assertIs(m.acid_volley,e)
+        self.assertIs(e.slow_tiles,mask)
+        self.assertEqual(e.fired_at,e.fire_tick)
+        self.assertEqual(m.ants,ants)
+        self.assertTrue(all(a.hp==4 and a.speed==.12 for a in ants))
+
+    def test_splash_does_not_cross_wall_or_reach_around_it(self):
+        m,e = self.fixture()
+        # One closed tile catches the direct splash ray to the next tile.
+        m.map.open = lambda x,y: (int(x),int(y)) != (32,40)
+        m.map.clear = lambda sx,sy,x,y: m.map.open(x,y) and int(x) <= 32
+        advance_acid_volley(m)
+        m.tick = e.impact_tick
+        advance_acid_volley(m)
+        self.assertIn((31,40),e.slow_tiles)
+        self.assertNotIn((32,40),e.slow_tiles)
+        self.assertNotIn((33,40),e.slow_tiles)
+
+    def test_new_wall_between_launch_and_landing_prevents_pool_on_far_side(self):
+        m,e = self.fixture()
+        advance_acid_volley(m)
+        m.map.clear = lambda sx,sy,x,y: not (sx < 29. < x)
+        m.tick = e.impact_tick
+        advance_acid_volley(m)
+        self.assertFalse(e.slow_tiles)
+
+    def test_fort_capture_cancels_if_unfired_but_not_midflight(self):
+        m,e = self.fixture()
+        m.forts[0].owner = 2
+        advance_acid_volley(m)
+        self.assertEqual(e.cancelled_at,e.fire_tick)
+        self.assertIsNone(e.fired_at)
+        self.assertEqual(e.positions(e.fire_tick),())
+        m,e = self.fixture()
+        advance_acid_volley(m)
+        m.forts[0].owner = 2
+        m.tick = e.impact_tick
+        advance_acid_volley(m)
+        self.assertIn((31,40),e.slow_tiles)
+        self.assertIsNone(e.cancelled_at)
+
+    def test_preview_requires_real_hostile_traffic_and_never_deploys_late(self):
+        m,_ = self.fixture()
+        m.acid_volley,m.tick = None,FIRST_TICK
+        self.ant(m,30.5,40.5,0)
+        self.ant(m,30.5,40.5,1)
+        self.ant(m,60.5,40.5,2)
+        advance_acid_volley(m)
+        self.assertIsNone(m.acid_volley)
+        self.ant(m,30.5,40.5,2)
+        self.ant(m,30.5,41.5,3)
+        advance_acid_volley(m)
+        self.assertEqual(len(m.acid_volley.lanes),5)
+        m.acid_volley,m.tick = None,LAST_TICK+1
+        advance_acid_volley(m)
+        self.assertIsNone(m._acid_volley_opening)
+
+    def test_movement_slows_only_hostiles_in_pool_then_restores_normal_speed(self):
+        from reel_hybrid import OreSiege
+        from reel_war import WarAnt
+
+        _,e = self.fixture()
+        match = OreSiege(10)
+        match.acid_volley = e
+        e.fired_at = e.fire_tick
+        e.slow_tiles = frozenset({(31,40)})
+        for i,(team,x) in enumerate(((0,31.5),(1,31.5),(2,31.5),(3,36.5))):
+            ant = WarAnt(x,40.5,{"id":team},False,0.,.12,0)
+            match.ants[i] = ant
+        match.ants[:] = match.ants[:4]
+        team,ally,enemy,outside = match.ants
+        observations = []
+        with patch.object(match,"_ally",return_value=1), \
+                patch.object(match,"_advance_siege_units",
+                             side_effect=lambda _: observations.append(tuple(a.speed for a in match.ants))):
+            for tick in (e.impact_tick-1,e.impact_tick,e.slow_until):
+                match.tick = tick
+                match._advance_units(False)
+                self.assertEqual(tuple(a.speed for a in match.ants),(.12,)*4)
+                self.assertEqual(tuple(a.hp for a in match.ants),(4,)*4)
+        self.assertEqual(observations,[(.12,)*4,(.12,.12,.12*SLOW_FACTOR,.12),(.12,)*4])
+        self.assertEqual(e.slowed_units,{enemy})
+        self.assertEqual(e.slowed_ticks,1)
+
+    def test_default_off_and_seeded_opt_in(self):
+        self.assertTrue(all(opening_tick(seed,False) is None for seed in range(100)))
+        seq = [opening_tick(seed,True) for seed in range(100)]
+        self.assertEqual(seq,[opening_tick(seed,True) for seed in range(100)])
+        self.assertTrue(any(t is None for t in seq))
+        self.assertTrue(any(t is not None for t in seq))
+        self.assertEqual(opening_tick(1,False,force=True),FIRST_TICK)
+
+
+if __name__ == "__main__":
+    unittest.main()

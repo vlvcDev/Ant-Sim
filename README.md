@@ -384,9 +384,6 @@ for a reel without music or event sounds.
 
 ## Experimental Ore Siege reinforcements
 
-Use `--invader acid` to showcase five mobile Acid Spitters. They slow
-enemies without dealing damage and spare allies and active truce partners.
-
 ### Fire Ant Trio: one burst
 
 Enable `--fire-ant` to give an Ore Siege match a seeded chance of a Fire Ant
@@ -405,6 +402,23 @@ python render_reel.py --mode ore-siege --seed 12180130 \
 
 Like the Bullet Ant, the Fire Ant Trio is off by default and is not used
 in scheduled reels.
+
+### Acid Spitters: one volley
+
+Enable `--acid-spitters` for a seeded chance of an Acid Spitter event. Five
+ants emerge at one fort, plant their feet, lob one coordinated volley, and
+retreat. Where it lands, the acid slows enemies for up to four seconds
+without damaging them. Cave walls contain the splash, and allies and active
+truce partners move normally. The cutaway ends before the real launch.
+
+Use `--acid-spitters-preview` (or `--invader acid`) to skip the seed roll.
+A suitable fort and nearby targets are still required. The event is off by
+default and not included in scheduled reels.
+
+```sh
+python render_reel.py --mode ore-siege --seed 12180146 \
+  --acid-spitters-preview --no-flash-flood --output acid-preview.mp4
+```
 
 ### Bullet Ant: one shot
 

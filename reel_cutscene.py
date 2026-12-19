@@ -12,6 +12,7 @@ SECONDS = 4
 FRAMES = SECONDS * FPS
 BULLET_CUTAWAY_LEAD = 8
 FIRE_CUTAWAY_LEAD = 12
+ACID_CUTAWAY_LEAD = 10
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,8 @@ def first_playback_frames(playback):
 
 
 def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None,
-                    flood=None, stands=(), bullet=None, fire_trio=None, preferred=None, seed=0):
+                    flood=None, stands=(), bullet=None, fire_trio=None, acid_volley=None,
+                    preferred=None, seed=0):
     """Choose one seeded cutaway among the event types with a camera close-up."""
     def schedule(kind, tick, team, home_team):
         frame = tick if retime is None else retime.get(tick)
@@ -106,6 +108,11 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
         reveal = schedule("fire-trio", tick, None, fire_trio.team)
         if reveal is not None:
             eligible.append(reveal)
+    if acid_volley is not None and acid_volley.fired_at is not None:
+        tick = max(acid_volley.tick, acid_volley.fired_at - ACID_CUTAWAY_LEAD)
+        reveal = schedule("acid-volley", tick, None, acid_volley.team)
+        if reveal is not None:
+            eligible.append(reveal)
     # One ticket per type: multiple Last Stands must not increase its odds.
     # Keep the first valid shot for that type and sort by type for stable draws.
     by_kind = {}
@@ -117,6 +124,8 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
         return by_kind["bullet-ant"]
     if "fire-trio" in by_kind:
         return by_kind["fire-trio"]
+    if "acid-volley" in by_kind:
+        return by_kind["acid-volley"]
     if not by_kind:
         return None
     rng = Random(f"ore-siege/cutaway-choice/v1/{seed}")
@@ -134,12 +143,13 @@ class CutawayEvents:
         self.stands = [] if enabled else None
         self.bullets = [] if enabled else None
         self.fires = [] if enabled else None
+        self.acids = [] if enabled else None
 
     def preplay(self):
         return dict(cutscene_events=self.traps, hero_cutscene_events=self.heroes,
                     cave_cutscene_events=self.caves, flood_cutscene_events=self.floods,
                     stand_cutscene_events=self.stands, bullet_cutscene_events=self.bullets,
-                    fire_cutscene_events=self.fires)
+                    fire_cutscene_events=self.fires, acid_cutscene_events=self.acids)
 
     def select(self, closeups, retime, *, preferred=None, seed=0):
         if self.traps is None:
@@ -150,6 +160,7 @@ class CutawayEvents:
                                flood=next(iter(self.floods),None),
                                stands=self.stands, bullet=next(iter(self.bullets),None),
                                fire_trio=next(iter(self.fires),None),
+                               acid_volley=next(iter(self.acids),None),
                                preferred=preferred,seed=seed)
 
 
@@ -167,6 +178,9 @@ def insert_soundtrack(path, cutscene):
     elif cutscene.kind == "fire-trio":
         from reel_fire_audio import fire_trio_build_up
         mix = fire_trio_build_up(rate,SECONDS)
+    elif cutscene.kind == "acid-volley":
+        from reel_acid_audio import acid_build_up
+        mix = acid_build_up(rate,SECONDS)
     elif cutscene.kind == "hero-rises":
         from reel_hero_audio import hero_entrance_audio
         mix = hero_entrance_audio(rate,SECONDS)

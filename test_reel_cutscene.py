@@ -25,7 +25,7 @@ class CutsceneTests(unittest.TestCase):
         self.assertEqual(set(catalog.preplay()),{"cutscene_events","hero_cutscene_events",
                                                  "cave_cutscene_events","flood_cutscene_events",
                                                  "stand_cutscene_events","bullet_cutscene_events",
-                                                 "fire_cutscene_events"})
+                                                 "fire_cutscene_events","acid_cutscene_events"})
         self.assertTrue(all(isinstance(events,list) for events in catalog.preplay().values()))
         self.assertTrue(all(value is None for value in CutawayEvents(False).preplay().values()))
         catalog.traps.append(self.event)

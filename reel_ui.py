@@ -266,6 +266,11 @@ class ReelUI:
             # as a Hero entrance or Last Stand that happens at the same fort.
             owner = war.teams[fire_trio.team]
             title, color = f"{owner.callsign}: FIRE ANTS", owner.color
+        acid = getattr(war, "acid_volley", None)
+        if acid is not None and (acid.positions(war.tick) or
+                                 (acid.fired_at is not None and war.tick < acid.slow_until)):
+            owner = war.teams[acid.team]
+            title, color = f"{owner.callsign}: ACID SPITTERS", owner.color
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64-offset, 30, color, style="Black", max_width=353)
         txt(s, clock, 472, 67-offset, 27, ORE if war.overtime else PAPER, align="right")

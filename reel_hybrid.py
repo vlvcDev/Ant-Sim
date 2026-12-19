@@ -10,6 +10,7 @@ from sys import implementation, platform, version_info
 
 import numpy as np
 
+from reel_acid_volley import SLOW_FACTOR as ACID_VOLLEY_SLOW, advance_acid_volley, opening_tick as acid_volley_opening
 from reel_fire_trio import advance_fire_trio, opening_tick as fire_trio_opening
 from reel_bullet_ant import advance_bullet_ant, opening_tick as bullet_ant_opening
 from reel_cave_shelves import add_shelf_chamber
@@ -140,7 +141,10 @@ class OreSiege(War):
                  shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
                  cave_layout="classic", boulder_cave_in=False, home_muster=False, capture_ore_cooldown=False,
                  capture_garrison=False, bullet_ant=False, bullet_ant_force=False,
-                 fire_trio=False, fire_trio_force=False):
+                 fire_trio=False, fire_trio_force=False, acid_volley=False, acid_volley_force=False):
+        self.acid_volley = None
+        self._acid_volley_force = acid_volley_force
+        self._acid_volley_opening = acid_volley_opening(seed,acid_volley,acid_volley_force)
         self.fire_trio = None
         self._fire_trio_force = fire_trio_force
         self._fire_trio_opening = fire_trio_opening(seed,fire_trio,fire_trio_force)
@@ -835,6 +839,8 @@ class OreSiege(War):
             advance_bullet_ant(self)
         if self._fire_trio_opening is not None:
             advance_fire_trio(self)
+        if self._acid_volley_opening is not None:
+            advance_acid_volley(self)
         if self.invader_rules is not None:
             from reel_invaders import advance
             advance(self)
@@ -931,6 +937,12 @@ class OreSiege(War):
             self._end_truce()
         hero = self.hero_unit
         super().step()
+        acid = self.acid_volley
+        if (acid is not None and self._acid_volley_opening is not None
+                and acid.fired_at is not None and self.tick == acid.impact_tick and self.finished):
+            # The reel may keep showing an in-flight volley after the last
+            # capture. Land it for art without updating units or combat.
+            advance_acid_volley(self)
         # The final posted movement tick is inclusive. Release survivors
         # before the next step, and never retain dead or displaced posts.
         self._release_capture_guards()
@@ -951,7 +963,25 @@ class OreSiege(War):
             self._maybe_start_truce()
             self._maybe_spawn_hero()
 
+    def _with_slowed_units(self, duel, speed, factor):
+        try:
+            for ant, value in speed:
+                ant.speed = value * factor
+            return self._advance_siege_units(duel)
+        finally:
+            for ant, value in speed:
+                ant.speed = value
+
     def _advance_units(self, duel):
+        volley = self.acid_volley
+        if (volley is not None and volley.fired_at is not None and
+                volley.impact_tick <= self.tick < volley.slow_until and volley.slow_tiles):
+            ally = self._ally(volley.team)
+            speed = [(a, a.speed) for a in self.ants if a.colony["id"] not in (volley.team,ally)
+                     and (int(a.x), int(a.y)) in volley.slow_tiles]
+            volley.slowed_ticks += len(speed)
+            volley.slowed_units.update(a for a,_ in speed)
+            return self._with_slowed_units(duel,speed,ACID_VOLLEY_SLOW)
         event = self.invader
         if (self.invader_kind == "acid" and event is not None
                 and event.impact <= self.tick < event.end and event.slow_tiles):
@@ -960,13 +990,7 @@ class OreSiege(War):
             speed = [(a, a.speed) for a in self.ants
                      if (int(a.x), int(a.y)) in event.slow_tiles and hostile(self, event.team, a.colony["id"])]
             self.invader_slowed_ticks += len(speed)
-            try:
-                for ant, value in speed:
-                    ant.speed = value * factor
-                return self._advance_siege_units(duel)
-            finally:
-                for ant, value in speed:
-                    ant.speed = value
+            return self._with_slowed_units(duel,speed,factor)
         return self._advance_siege_units(duel)
 
     def _advance_siege_units(self, duel):
