@@ -407,7 +407,7 @@ in scheduled reels.
 
 Enable `--acid-spitters` for a seeded chance of an Acid Spitter event. Five
 ants emerge at one fort, plant their feet, and lob five shots across a
-100-degree fan before retreating. The wide pools slow enemies for four seconds
+100-degree fan before retreating. The wide pools slow enemies for 30 in-game seconds
 without damaging them. Cave walls contain the splash, and allies and active
 truce partners move normally. The cutaway ends before the real launch.
 

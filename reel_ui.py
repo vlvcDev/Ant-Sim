@@ -267,8 +267,9 @@ class ReelUI:
             owner = war.teams[fire_trio.team]
             title, color = f"{owner.callsign}: FIRE ANTS", owner.color
         acid = getattr(war, "acid_volley", None)
+        # Reserve the headline for the volley, not the entire lingering hazard.
         if acid is not None and (acid.positions(war.tick) or
-                                 (acid.fired_at is not None and war.tick < acid.slow_until)):
+                                 (acid.fired_at is not None and war.tick < acid.impact_tick+4*FPS)):
             owner = war.teams[acid.team]
             title, color = f"{owner.callsign}: ACID SPITTERS", owner.color
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"

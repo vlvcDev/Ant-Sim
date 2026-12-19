@@ -5,8 +5,9 @@ from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
 
+from reel_timing import FPS
 from reel_acid_volley import (EMERGE_TICKS, FIRST_TICK, FLIGHT_TICKS, LAST_TICK,
-                              SLOW_TICKS, AcidVolleyEvent, advance_acid_volley,
+                              AcidVolleyEvent, advance_acid_volley,
                               SLOW_FACTOR, opening_tick, _perches, _landing, _pool_tiles)
 
 
@@ -55,7 +56,7 @@ class AcidVolleyTests(unittest.TestCase):
         self.assertIn((33,40),mask)
         self.assertIn((34,40),mask)
         self.assertNotIn((35,40),mask)
-        self.assertEqual(e.slow_until,e.impact_tick+SLOW_TICKS)
+        self.assertEqual(e.slow_until-e.impact_tick,30*FPS)
         self.assertIsNone(m._acid_volley_opening)
         m.tick = e.slow_until
         advance_acid_volley(m)
@@ -146,14 +147,30 @@ class AcidVolleyTests(unittest.TestCase):
         with patch.object(match,"_ally",return_value=1), \
                 patch.object(match,"_advance_siege_units",
                              side_effect=lambda _: observations.append(tuple(a.speed for a in match.ants))):
-            for tick in (e.impact_tick-1,e.impact_tick,e.slow_until):
+            for tick in (e.impact_tick-1,e.impact_tick,e.impact_tick+29*FPS,e.slow_until-1,e.slow_until):
                 match.tick = tick
                 match._advance_units(False)
                 self.assertEqual(tuple(a.speed for a in match.ants),(.12,)*4)
                 self.assertEqual(tuple(a.hp for a in match.ants),(4,)*4)
-        self.assertEqual(observations,[(.12,)*4,(.12,.12,.12*SLOW_FACTOR,.12),(.12,)*4])
+        self.assertEqual(observations,[(.12,)*4]+[(.12,.12,.12*SLOW_FACTOR,.12)]*3+[(.12,)*4])
         self.assertEqual(e.slowed_units,{enemy})
-        self.assertEqual(e.slowed_ticks,1)
+        self.assertEqual(e.slowed_ticks,3)
+
+    def test_pool_is_visible_late_and_clears_on_the_expiry_tick(self):
+        import pygame as pg
+        from reel_acid_volley_art import AcidVolleyPainter
+
+        race,e = self.fixture()
+        e.fired_at = e.fire_tick
+        e.slow_tiles = frozenset({(31,40)})
+        ground = (18,19,23)
+        painter = AcidVolleyPainter()
+        surface = pg.Surface((400,500))
+        for tick, visible in ((e.impact_tick-1,False),(e.impact_tick,True),
+                              (e.impact_tick+29*FPS,True),(e.slow_until,False)):
+            surface.fill(ground)
+            painter.ground(surface,race,tick,10)
+            self.assertEqual(surface.get_at((315,405))[:3] != ground,visible)
 
     def test_default_off_and_seeded_opt_in(self):
         self.assertTrue(all(opening_tick(seed,False) is None for seed in range(100)))
