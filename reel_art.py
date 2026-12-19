@@ -22,6 +22,7 @@ from reel_fort_art import draw_carved_site
 from reel_trapped_nest_art import BLAST_FRAMES, blast as trap_blast, ruin as trap_ruin
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
+from reel_bullet_ant_art import BulletAntPainter
 from reel_rubble import draw_rubble, make_rubble
 from reel_stone_veins import stone_layers, mineral_tint, stone_look
 from reel_pool import MineralPool
@@ -609,6 +610,7 @@ class Art:
             self.light_shafts = LightShafts(race.cave, seed, CELL, self.wall_tint, homes,
                                             broad=large_light_shafts, skylight=cave_skylight, ceiling=ceiling_skylight, count=shaft_count,
                                             temperature=shaft_temperature)
+        self.bullet_ant_painter = BulletAntPainter()
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
@@ -834,6 +836,9 @@ class Art:
             draw_dust(s, race, trails, self.motes, CELL, self.wall_tint)
         if fog is not None:
             fog.draw(s, FIELD.topleft, race)
+        if show_deliveries and getattr(race, "bullet_ant", None) is not None:
+            self.bullet_ant_painter.ground(s, race, art_tick, CELL, visible=terrain_visible,
+                                          view=view, pools=self.pools)
         glint, age = active_glint(self.glints, race.tick) if show_deliveries else (None, 0)
         for index, deposit in enumerate(race.food):
             if fog is not None and index not in fog.discovered_ore:
@@ -1102,6 +1107,9 @@ class Art:
             cave_in_mark(s, collapse, max(event_start, art_tick), self.palette,
                          event_lighting=self.event_light is not None and show_deliveries,
                          dust_visible=terrain_visible, settling_rubble=self.settling_rubble)
+        if show_deliveries and getattr(race, "bullet_ant", None) is not None:
+            self.bullet_ant_painter.air(s, race, art_tick, CELL, visible=terrain_visible,
+                                        view=view, looks=self.ant_looks)
         if sky is not None:
             # Light all world layers once, in cave coordinates, before the zoom.
             sky.draw(s, race.cave, terrain_visible, fog=fog,

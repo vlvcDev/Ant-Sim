@@ -41,7 +41,7 @@ def first_playback_frames(playback):
 
 
 def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None,
-                    flood=None, stands=(), preferred=None, seed=0):
+                    flood=None, stands=(), bullet=None, preferred=None, seed=0):
     """Choose one seeded cutaway among the event types with a camera close-up."""
     def schedule(kind, tick, team, home_team):
         frame = tick if retime is None else retime.get(tick)
@@ -93,6 +93,12 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
             trapped = schedule("trapped-nest", event.tick, event.attacker, event.defender)
             if trapped is not None:
                 eligible.append(trapped)
+    if bullet is not None and bullet.fired_at is not None:
+        # Return to the full battlefield a breath before the beam.
+        tick = max(bullet.tick, bullet.fired_at - 8)
+        reveal = schedule("bullet-ant", tick, None, bullet.team)
+        if reveal is not None:
+            eligible.append(reveal)
     # One ticket per type: multiple Last Stands must not increase its odds.
     # Keep the first valid shot for that type and sort by type for stable draws.
     by_kind = {}
@@ -100,6 +106,8 @@ def choose_cutscene(traps, closeups, retime, *, hero_arrival=None, collapse=None
         by_kind.setdefault(cut.kind, cut)
     if preferred in by_kind:
         return by_kind[preferred]
+    if "bullet-ant" in by_kind:
+        return by_kind["bullet-ant"]
     if not by_kind:
         return None
     rng = Random(f"ore-siege/cutaway-choice/v1/{seed}")
@@ -115,11 +123,12 @@ class CutawayEvents:
         self.caves = [] if enabled else None
         self.floods = [] if enabled else None
         self.stands = [] if enabled else None
+        self.bullets = [] if enabled else None
 
     def preplay(self):
         return dict(cutscene_events=self.traps, hero_cutscene_events=self.heroes,
                     cave_cutscene_events=self.caves, flood_cutscene_events=self.floods,
-                    stand_cutscene_events=self.stands)
+                    stand_cutscene_events=self.stands, bullet_cutscene_events=self.bullets)
 
     def select(self, closeups, retime, *, preferred=None, seed=0):
         if self.traps is None:
@@ -128,7 +137,8 @@ class CutawayEvents:
                                hero_arrival=next(iter(self.heroes),None),
                                collapse=next(iter(self.caves),None),
                                flood=next(iter(self.floods),None),
-                               stands=self.stands,preferred=preferred,seed=seed)
+                               stands=self.stands, bullet=next(iter(self.bullets),None),
+                               preferred=preferred,seed=seed)
 
 
 def insert_soundtrack(path, cutscene):
@@ -139,7 +149,10 @@ def insert_soundtrack(path, cutscene):
     assert params.nchannels == 1 and params.sampwidth == 2
     rate = params.framerate
     at = cutscene.frame * rate // FPS * 2
-    if cutscene.kind == "hero-rises":
+    if cutscene.kind == "bullet-ant":
+        from reel_bullet_audio import bullet_ant_build_up
+        mix = bullet_ant_build_up(rate,SECONDS)
+    elif cutscene.kind == "hero-rises":
         from reel_hero_audio import hero_entrance_audio
         mix = hero_entrance_audio(rate,SECONDS)
     elif cutscene.kind == "flash-flood":

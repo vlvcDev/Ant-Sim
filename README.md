@@ -384,7 +384,7 @@ for a reel without music or event sounds.
 
 ## Experimental Ore Siege reinforcements
 
-`--invader fire|bullet|acid` showcases one species fighting for a colony.
+`--invader fire|acid` showcases one species fighting for a colony.
 The flag is off by default and is not used in scheduled reels. A squad
 can deploy for an outnumbered colony near a contested front. The HUD
 names its owner, and its abilities leave that colony and any active
@@ -392,7 +392,6 @@ truce partner untouched. These temporary reinforcements do not capture
 forts or deliver ore themselves.
 
 - `fire`: three Fire Ants sweep enemies with short jets of cartoon flame.
-- `bullet`: one big, slow Bullet Ant lobs a heavy arcade shot.
 - `acid`: five Acid Spitters spray a temporary slow without damage.
 
 To review one event without other headline event rolls, use:
@@ -402,7 +401,21 @@ python render_reel.py --mode ore-siege --seed 12121765 --theme moss \
   --no-flash-flood --no-truce --invader fire --output fire-preview.mp4
 ```
 
-Change the species and output filename for the other two previews.
+Change the species and output filename to preview Acid Spitters.
+
+### Bullet Ant: one shot
+
+Enable `--bullet-ant` to add a seeded chance of a Bullet Ant event.
+One giant, colony-colored ant emerges from a fort, charges an arena-wide
+three-tile beam, fires once, and retreats underground. The beam eliminates
+enemies along its path, spares its own colony and active truce partners, and
+leaves a permanent scorch on the cave floor. The anime reveal uses the one
+mid-match cutaway slot; the actual shot plays on the battlefield.
+
+Use `--bullet-ant-preview` (or the former `--invader bullet` option) to
+bypass the seed roll for a preview. The match must still reach a viable
+deployment. Use `--no-event-cutscene` to show only the battlefield action.
+The event is not used by default or in scheduled reels.
 
 ## Optional Buffer publishing
 

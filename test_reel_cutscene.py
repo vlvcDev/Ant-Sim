@@ -1,6 +1,7 @@
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 import wave
 
@@ -23,7 +24,7 @@ class CutsceneTests(unittest.TestCase):
         catalog = CutawayEvents()
         self.assertEqual(set(catalog.preplay()),{"cutscene_events","hero_cutscene_events",
                                                  "cave_cutscene_events","flood_cutscene_events",
-                                                 "stand_cutscene_events"})
+                                                 "stand_cutscene_events","bullet_cutscene_events"})
         self.assertTrue(all(isinstance(events,list) for events in catalog.preplay().values()))
         self.assertTrue(all(value is None for value in CutawayEvents(False).preplay().values()))
         catalog.traps.append(self.event)
@@ -37,6 +38,19 @@ class CutsceneTests(unittest.TestCase):
         self.assertEqual(catalog.select([self.shot],frames,preferred="hero-rises").kind,
                          "trapped-nest")
         self.assertIsNone(CutawayEvents(False).select([self.shot],frames))
+
+    def test_bullet_reveal_returns_to_battle_before_the_shot(self):
+        bullet = SimpleNamespace(tick=75, fired_at=120, team=3)
+        catalog = CutawayEvents()
+        catalog.bullets.append(bullet)
+        catalog.traps.append(self.event)
+        frames = {96: 100, 112: 116, 120: 124}
+        self.assertEqual(catalog.select([self.shot], frames),
+                         Cutscene("bullet-ant", INTRO*FPS+115, None, 3))
+        self.assertEqual(catalog.select([self.shot], frames, preferred="trapped-nest").kind,
+                         "trapped-nest")
+        bullet.fired_at = None
+        self.assertEqual(catalog.select([self.shot], frames).kind, "trapped-nest")
 
     def test_seeded_rotation_uses_each_eligible_type_once(self):
         first = StandBeat(120,2,0,10,True,(16.,20.))
@@ -272,7 +286,7 @@ class CutsceneTests(unittest.TestCase):
             path = Path(work) / "audio.wav"
             rate = 44100
             pcm = np.arange(rate * 4, dtype="<i2").tobytes()
-            for kind in ("trapped-nest", "hero-rises", "cave-in", "flash-flood"):
+            for kind in ("trapped-nest", "hero-rises", "cave-in", "flash-flood", "bullet-ant"):
                 with self.subTest(kind=kind):
                     with wave.open(str(path), "wb") as handle:
                         handle.setparams((1, 2, rate, 0, "NONE", "not compressed"))

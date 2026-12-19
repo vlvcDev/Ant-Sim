@@ -48,6 +48,7 @@ from reel_motion import FacingHistory, capture_positions, facing_actors, midpoin
 from reel_ore_follow import OreFollowProbe
 from reel_cutscene import (FRAMES as CUTSCENE_FRAMES, CutawayEvents, StandBeat,
                            first_playback_frames, insert_soundtrack)
+from reel_bullet_audio import bullet_ant_cue
 from reel_war_pace import (ORE_SIEGE_OT_SPEED, PaceProbe, closeup_slow_windows,
                            full_match_frames, playback_ticks)
 
@@ -56,6 +57,7 @@ ORE_SIEGE_CAPTURE_COOLDOWN = True
 ORE_SIEGE_CAPTURE_GARRISON = True
 
 PROCEDURAL_CUES = {
+    **dict.fromkeys(("bullet-ant-charge", "bullet-ant-fire", "bullet-ant-return"), bullet_ant_cue),
     **dict.fromkeys(CAVE_IN_CUES,cave_in_cue),
     **dict.fromkeys(FLOOD_CUES,flood_cue),
     **dict.fromkeys(TRAP_CUES,trapped_nest_cue),
@@ -151,14 +153,16 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      shelf_chambers=False, living_bridge=False, flash_flood=False, invader_kind=None, trapped_nest=True, cutscene_events=None, hero_cutscene_events=None,
                      cave_cutscene_events=None, flood_cutscene_events=None, stand_cutscene_events=None,
                      ore_follow_shots=None, exact_finish=False, cave_layout="classic", hero_strike_ticks=None,
-                     home_muster=False, capture_ore_cooldown=False, capture_garrison=False):
+                     home_muster=False, capture_ore_cooldown=False, capture_garrison=False,
+                     bullet_ant=False, bullet_ant_force=False, bullet_cutscene_events=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
                       territory_damage=territory_damage, starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event, boulder_cave_in=boulder_cave_in,
                       shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
                       trapped_nest=trapped_nest, cave_layout=cave_layout, home_muster=home_muster,
-                      capture_ore_cooldown=capture_ore_cooldown, capture_garrison=capture_garrison) if hybrid else
+                      capture_ore_cooldown=capture_ore_cooldown, capture_garrison=capture_garrison,
+                      bullet_ant=bullet_ant, bullet_ant_force=bullet_ant_force) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     ore_follow = OreFollowProbe(trial) if hybrid and ore_follow_shots is not None else None
@@ -230,12 +234,28 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         flood_cutscene_events.append(flood)
     if cutscene_events is not None:
         cutscene_events.extend(getattr(trial, "trapped_nests", ()))
-    total_frames = trial.tick if exact_finish else full_match_frames(trial.tick)
+    bullet = getattr(trial, "bullet_ant", None)
+    # If the final capture lands during a fired shot, finish the exit on
+    # the already-settled match state before playing the victory cutaway.
+    # This does not extend a charge that never fired.
+    finish_edit = (max(trial.tick, bullet.hidden_tick)
+                   if bullet is not None and bullet.fired_at is not None else trial.tick)
+    total_frames = finish_edit if exact_finish else full_match_frames(finish_edit)
     shots = event_closeups(trial) if closeups is not None or truce_cues is not None or ore_follow else ()
+    if bullet is not None:
+        end = min(finish_edit, bullet.hidden_tick)
+        # Keep the full line and its return visible, even during an event close-up.
+        shots = tuple(shot for shot in shots
+                      if shot.tick+shot.duration <= bullet.tick or shot.tick > end)
+        if bullet_cutscene_events is not None:
+            bullet_cutscene_events.append(bullet)
+        if probe is not None:
+            probe.protected.update(range(bullet.tick, end+1))
     if ore_follow is not None:
         ore_follow.close()
         followed = ore_follow.choose(shots,trial.tick)
-        if followed is not None:
+        if followed is not None and (
+                bullet is None or followed.end < bullet.tick or followed.tick > end):
             ore_follow_shots.append(followed)
             if probe is not None:
                 probe.protected.update(range(max(1,followed.tick-FPS),followed.end+FPS))
@@ -265,6 +285,9 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                     if tick is not None)
         if collapse is not None:
             sync.add(collapse.warned_at)
+        if bullet is not None and bullet.fired_at is not None:
+            sync.update((bullet.tick, max(bullet.tick, bullet.fired_at-8),
+                         bullet.fired_at, bullet.retreat_tick, end))
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
                                        slow_windows=slow, rates=playback_rates,
                                        pad_to_second=not exact_finish, sync_ticks=sync,
@@ -284,7 +307,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            flood_cutscene=False, stand_cutscene=False, ore_follow=None, cave_layout="auto",
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
-           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None):
+           two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None,
+           bullet_ant=False, bullet_ant_force=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -342,6 +366,15 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         raise ValueError("--truce-event and --no-truce only apply to Ore Siege.")
     if invader_kind is not None and (not hybrid or invader_kind not in INVADER_KINDS):
         raise ValueError("--invader selects one Ore Siege species: fire, bullet, or acid.")
+    if invader_kind == "bullet":
+        # The old showcase name now plays the redesigned one-shot event.
+        invader_kind = None
+        bullet_ant_force = True
+    bullet_ant = bullet_ant or bullet_ant_force
+    if bullet_ant and not hybrid:
+        raise ValueError("Bullet Ant only applies to Ore Siege.")
+    if bullet_ant and invader_kind is not None:
+        raise ValueError("Choose either the Bullet Ant or another species showcase.")
     if trapped_nest is None:
         trapped_nest = hybrid
     if event_cutscene is None:
@@ -470,6 +503,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  ore_follow_shots=ore_follow_shots, exact_finish=hybrid, cave_layout=cave_layout,
                                  hero_strike_ticks=hero_strike_ticks, home_muster=home_muster,
                                  capture_ore_cooldown=capture_ore_cooldown, capture_garrison=capture_garrison,
+                                 bullet_ant=bullet_ant, bullet_ant_force=bullet_ant_force,
                                  **cutaways.preplay())
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
@@ -502,7 +536,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             starting_workers=starting_workers, hero_event=hero_event, truce_event=truce_event, cave_in_event=cave_in_event, boulder_cave_in=boulder_cave_in,
                             shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
                             trapped_nest=trapped_nest, cave_layout=cave_layout, home_muster=home_muster,
-                            capture_ore_cooldown=capture_ore_cooldown, capture_garrison=capture_garrison)
+                            capture_ore_cooldown=capture_ore_cooldown, capture_garrison=capture_garrison,
+                            bullet_ant=bullet_ant, bullet_ant_force=bullet_ant_force)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -525,7 +560,14 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         ui = ReelUI()
         if cutscene is not None:
             looks = art.ant_looks
-            if cutscene.kind == "last-stand":
+            if cutscene.kind == "bullet-ant":
+                from reel_bullet_cutaway import BulletAntCutaway
+                bullet = cutaways.bullets[0]
+                team = bullet.team
+                direction = tuple(a-b for a,b in zip(bullet.end, bullet.origin))
+                cutaway = BulletAntCutaway(cave, race.teams[team].color,
+                                          look=looks[team], direction=direction)
+            elif cutscene.kind == "last-stand":
                 from reel_stand_cutaway import LastStandCutaway
                 stand = next(s for s in cutaways.stands if s.defender == cutscene.home_team
                              and (s.tick if retime is None else retime.get(s.tick)) ==
@@ -586,9 +628,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 "cave-in": ("The Ceiling Gives", "Cave-in impact"),
                                 "flash-flood": ("The Spillway", "Flood breakthrough"),
                                 "last-stand": ("Hold the Line", "Last Stand shockwave"),
+                                "bullet-ant": ("Bullet Ant cutaway", "Beam fires"),
                                 "trapped-nest": ("Trapped Nest cutaway", "impact"),
                             }[cutscene.kind]
                             impact_frame = frame
+                            if cutscene.kind == "bullet-ant":
+                                hit_tick = cutaways.bullets[0].fired_at
+                                impact_frame = INTRO*FPS + (hit_tick if retime is None else retime[hit_tick])-1
                             if cutscene.kind == "cave-in" and boulder_cave_in:
                                 hit_tick = cutaways.caves[0].fell_at
                                 impact_frame = INTRO*FPS + (hit_tick if retime is None else retime[hit_tick])-1
@@ -820,6 +866,11 @@ def main():
                         help="Ore Siege preview: give the one cutaway slot to a selected Last Stand")
     parser.add_argument("--hero-cutscene", action="store_true",
                         help="Ore Siege preview: give the one cutaway slot to a selected Hero arrival close-up")
+    bullet = parser.add_mutually_exclusive_group()
+    bullet.add_argument("--bullet-ant", action="store_true",
+                        help="Ore Siege: enable the seeded one-shot Bullet Ant event")
+    bullet.add_argument("--bullet-ant-preview", action="store_true",
+                        help="Ore Siege: bypass the Bullet Ant seed roll for a showcase")
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege reinforcement squad")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
@@ -889,6 +940,7 @@ def main():
                         shelf_chambers=options.shelf_chambers, stone_veins=options.stone_veins,
                         living_bridge=options.living_bridge, flash_flood=options.flash_flood,
                         cave_depth=options.cave_depth, invader_kind=options.invader,
+                        bullet_ant=options.bullet_ant, bullet_ant_force=options.bullet_ant_preview,
                         trapped_nest=options.trapped_nest, event_cutscene=options.event_cutscene,
                         hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene,
                         flood_cutscene=options.flood_cutscene, stand_cutscene=options.last_stand_cutscene,

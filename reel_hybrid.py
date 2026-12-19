@@ -10,6 +10,7 @@ from sys import implementation, platform, version_info
 
 import numpy as np
 
+from reel_bullet_ant import advance_bullet_ant, opening_tick as bullet_ant_opening
 from reel_cave_shelves import add_shelf_chamber
 from reel_war_map import BOTTOM, CAMP_CLEAR, FORTRESS_CLEAR, LEFT, RIGHT, TOP, _disk
 from reel_cave_in import (BOULDER_MIN_TRAFFIC, CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, OPENING, POLL,
@@ -137,7 +138,10 @@ class OreSiege(War):
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                  shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
                  cave_layout="classic", boulder_cave_in=False, home_muster=False, capture_ore_cooldown=False,
-                 capture_garrison=False):
+                 capture_garrison=False, bullet_ant=False, bullet_ant_force=False):
+        self.bullet_ant = None
+        self._bullet_ant_force = bullet_ant_force
+        self._bullet_ant_opening = bullet_ant_opening(seed,bullet_ant,bullet_ant_force)
         self.capture_garrison = capture_garrison
         self.capture_guards = {}  # warrior -> (fort index, final posted movement tick)
         self.garrison_assignments = []
@@ -822,6 +826,8 @@ class OreSiege(War):
         self._spillways = tuple(spillways(self.map,ponds))
 
     def _breach_step(self):
+        if self._bullet_ant_opening is not None:
+            advance_bullet_ant(self)
         if self.invader_rules is not None:
             from reel_invaders import advance
             advance(self)
