@@ -23,6 +23,7 @@ from reel_trapped_nest_art import BLAST_FRAMES, blast as trap_blast, ruin as tra
 from reel_event_light import EventLight, fall_light
 from reel_discovery_fog import DiscoveryFog
 from reel_bullet_ant_art import BulletAntPainter
+from reel_fire_trio_art import FireTrioPainter
 from reel_rubble import draw_rubble, make_rubble
 from reel_stone_veins import stone_layers, mineral_tint, stone_look
 from reel_pool import MineralPool
@@ -611,6 +612,7 @@ class Art:
                                             broad=large_light_shafts, skylight=cave_skylight, ceiling=ceiling_skylight, count=shaft_count,
                                             temperature=shaft_temperature)
         self.bullet_ant_painter = BulletAntPainter()
+        self.fire_trio_painter = FireTrioPainter()
         self.discovery_fog = (DiscoveryFog(race.cave, palette.shadow, FIELD.size)
                               if self.atmosphere and discovery_fog else None)
         self.motes = dust_sites(race, seed) if self.atmosphere else ()
@@ -838,6 +840,9 @@ class Art:
             fog.draw(s, FIELD.topleft, race)
         if show_deliveries and getattr(race, "bullet_ant", None) is not None:
             self.bullet_ant_painter.ground(s, race, art_tick, CELL, visible=terrain_visible,
+                                          view=view, pools=self.pools)
+        if show_deliveries and getattr(race, "fire_trio", None) is not None:
+            self.fire_trio_painter.ground(s, race, art_tick, CELL, visible=terrain_visible,
                                           view=view, pools=self.pools)
         glint, age = active_glint(self.glints, race.tick) if show_deliveries else (None, 0)
         for index, deposit in enumerate(race.food):
@@ -1110,6 +1115,9 @@ class Art:
         if show_deliveries and getattr(race, "bullet_ant", None) is not None:
             self.bullet_ant_painter.air(s, race, art_tick, CELL, visible=terrain_visible,
                                         view=view, looks=self.ant_looks)
+        if show_deliveries and getattr(race, "fire_trio", None) is not None:
+            self.fire_trio_painter.air(s, race, art_tick, CELL, visible=terrain_visible,
+                                      view=view, looks=self.ant_looks)
         if sky is not None:
             # Light all world layers once, in cave coordinates, before the zoom.
             sky.draw(s, race.cave, terrain_visible, fog=fog,

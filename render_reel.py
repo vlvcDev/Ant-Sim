@@ -20,7 +20,7 @@ import numpy as np
 import pygame as pg
 
 from reel_art import Art, MIDDLE, ORE, SIZE, font, panel, text
-from reel_event_camera import GAP as CLOSEUP_GAP, active_closeup, event_closeups
+from reel_event_camera import GAP as CLOSEUP_GAP, Closeup, active_closeup, event_closeups
 from reel_event_cues import TRUCE_LABEL_FRAMES, schedule_truce
 from reel_layout import LAYOUTS
 from reel_invaders import KINDS as INVADER_KINDS
@@ -46,10 +46,11 @@ from reel_pool import MAX_POOL_TILES, choose_pool, choose_random_pools, roll_poo
 from reel_hero_pose import landed_strike
 from reel_motion import FacingHistory, capture_positions, facing_actors, midpoint_positions
 from reel_ore_follow import OreFollowProbe
-from reel_cutscene import (BULLET_CUTAWAY_LEAD, FRAMES as CUTSCENE_FRAMES,
+from reel_cutscene import (BULLET_CUTAWAY_LEAD, FIRE_CUTAWAY_LEAD, FRAMES as CUTSCENE_FRAMES,
                            CutawayEvents, StandBeat,
                            first_playback_frames, insert_soundtrack)
 from reel_bullet_audio import bullet_ant_cue
+from reel_fire_audio import FIRE_TRIO_CUES, fire_trio_cue
 from reel_war_pace import (ORE_SIEGE_OT_SPEED, PaceProbe, closeup_slow_windows,
                            full_match_frames, playback_ticks)
 
@@ -58,6 +59,7 @@ ORE_SIEGE_CAPTURE_COOLDOWN = True
 ORE_SIEGE_CAPTURE_GARRISON = True
 
 PROCEDURAL_CUES = {
+    **dict.fromkeys(FIRE_TRIO_CUES,fire_trio_cue),
     **dict.fromkeys(("bullet-ant-charge", "bullet-ant-fire", "bullet-ant-return"), bullet_ant_cue),
     **dict.fromkeys(CAVE_IN_CUES,cave_in_cue),
     **dict.fromkeys(FLOOD_CUES,flood_cue),
@@ -113,13 +115,14 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         effects = np.zeros_like(mix)
         duck = np.ones_like(mix)
         rendered_cues = {}
-        beam_onsets = []
+        species_onsets = []
         for tick, kind in sorted(cues):
             if not 1 <= tick <= match_frames:
                 continue
             at = INTRO + (tick-1)/FPS
-            if kind == "bullet-ant-fire":
-                beam_onsets.append(round(at*RATE))
+            if kind in ("bullet-ant-fire", "fire-trio-fire"):
+                lead = BULLET_CUTAWAY_LEAD if kind == "bullet-ant-fire" else FIRE_CUTAWAY_LEAD
+                species_onsets.append((round(at*RATE), lead))
             if kind in PROCEDURAL_CUES:
                 if kind not in rendered_cues:
                     rendered_cues[kind] = PROCEDURAL_CUES[kind](kind,RATE)
@@ -141,8 +144,8 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
                 np.minimum(window, 1-dip, out=window)
         # Keep the breath before the blast quiet even after the cut back
         # to gameplay. Leave the impact transient itself at full strength.
-        for start in beam_onsets:
-            size = min(round(BULLET_CUTAWAY_LEAD*RATE/FPS), start)
+        for start, lead in species_onsets:
+            size = min(round(lead*RATE/FPS), start)
             pre = slice(start-size, start)
             fade = .06 + .94 * np.maximum(0,1-np.arange(size)/(.29*size))**2
             np.minimum(duck[pre],fade,out=duck[pre])
@@ -169,7 +172,8 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      cave_cutscene_events=None, flood_cutscene_events=None, stand_cutscene_events=None,
                      ore_follow_shots=None, exact_finish=False, cave_layout="classic", hero_strike_ticks=None,
                      home_muster=False, capture_ore_cooldown=False, capture_garrison=False,
-                     bullet_ant=False, bullet_ant_force=False, bullet_cutscene_events=None):
+                     bullet_ant=False, bullet_ant_force=False, bullet_cutscene_events=None,
+                     fire_trio=False, fire_trio_force=False, fire_cutscene_events=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
                       convert_survivors=convert_survivors, last_stand=last_stand,
@@ -177,7 +181,8 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                       shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
                       trapped_nest=trapped_nest, cave_layout=cave_layout, home_muster=home_muster,
                       capture_ore_cooldown=capture_ore_cooldown, capture_garrison=capture_garrison,
-                      bullet_ant=bullet_ant, bullet_ant_force=bullet_ant_force) if hybrid else
+                      bullet_ant=bullet_ant, bullet_ant_force=bullet_ant_force,
+                      fire_trio=fire_trio, fire_trio_force=fire_trio_force) if hybrid else
              War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout))
     probe = PaceProbe() if playback is not None else None
     ore_follow = OreFollowProbe(trial) if hybrid and ore_follow_shots is not None else None
@@ -250,11 +255,12 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
     if cutscene_events is not None:
         cutscene_events.extend(getattr(trial, "trapped_nests", ()))
     bullet = getattr(trial, "bullet_ant", None)
+    fire = getattr(trial, "fire_trio", None)
     # If the final capture lands during a fired shot, finish the exit on
     # the already-settled match state before playing the victory cutaway.
     # This does not extend a charge that never fired.
-    finish_edit = (max(trial.tick, bullet.hidden_tick)
-                   if bullet is not None and bullet.fired_at is not None else trial.tick)
+    fired_species = tuple(e for e in (bullet, fire) if e is not None and e.fired_at is not None)
+    finish_edit = max((trial.tick, *(e.hidden_tick for e in fired_species)))
     total_frames = finish_edit if exact_finish else full_match_frames(finish_edit)
     shots = event_closeups(trial) if closeups is not None or truce_cues is not None or ore_follow else ()
     if bullet is not None:
@@ -266,6 +272,23 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
             bullet_cutscene_events.append(bullet)
         if probe is not None:
             probe.protected.update(range(bullet.tick, end+1))
+    if fire is not None:
+        if fire_cutscene_events is not None:
+            fire_cutscene_events.append(fire)
+        if fire.fired_at is not None:
+            # This attack is local: frame the fort and all three fans together.
+            start = max(1, fire.tick-FPS//2)
+            stop = min(finish_edit+1, fire.hidden_tick+FPS//2)
+            points = (fire.base, *(point for lane in fire.lanes for point in lane))
+            xs, ys = zip(*points)
+            center = ((min(xs)+max(xs))/2, (min(ys)+max(ys))/2)
+            shot = Closeup("fire-trio", start, center, stop-start, 2.15, 5,
+                           beat=fire.tick, payoff=fire.fired_at)
+            nonoverlapping = tuple(s for s in shots
+                                   if s.tick+s.duration <= start or s.tick >= stop)
+            shots = tuple(sorted((*nonoverlapping,shot), key=lambda s:s.tick))
+            if probe is not None:
+                probe.protected.update(range(start, stop))
     if ore_follow is not None:
         ore_follow.close()
         followed = ore_follow.choose(shots,trial.tick)
@@ -303,6 +326,9 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         if bullet is not None and bullet.fired_at is not None:
             sync.update((bullet.tick, max(bullet.tick, bullet.fired_at-BULLET_CUTAWAY_LEAD),
                          bullet.fired_at, bullet.retreat_tick, end))
+        if fire is not None and fire.fired_at is not None:
+            sync.update((fire.tick, max(fire.tick, fire.fired_at-FIRE_CUTAWAY_LEAD),
+                         fire.fired_at, fire.retreat_tick, fire.hidden_tick))
         playback.extend(playback_ticks(total_frames, trial.tick, probe.protected,
                                        slow_windows=slow, rates=playback_rates,
                                        pad_to_second=not exact_finish, sync_ticks=sync,
@@ -323,7 +349,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
            two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None,
-           bullet_ant=False, bullet_ant_force=False):
+           bullet_ant=False, bullet_ant_force=False, fire_trio=False, fire_trio_force=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -385,11 +411,15 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         # The old showcase name now plays the redesigned one-shot event.
         invader_kind = None
         bullet_ant_force = True
+    if invader_kind == "fire":
+        invader_kind = None
+        fire_trio_force = True
     bullet_ant = bullet_ant or bullet_ant_force
-    if bullet_ant and not hybrid:
-        raise ValueError("Bullet Ant only applies to Ore Siege.")
-    if bullet_ant and invader_kind is not None:
-        raise ValueError("Choose either the Bullet Ant or another species showcase.")
+    fire_trio = fire_trio or fire_trio_force
+    if (bullet_ant or fire_trio) and not hybrid:
+        raise ValueError("Bullet Ant and Fire Ant Trio only apply to Ore Siege.")
+    if sum((bullet_ant, fire_trio, invader_kind is not None)) > 1:
+        raise ValueError("Choose only one species showcase.")
     if trapped_nest is None:
         trapped_nest = hybrid
     if event_cutscene is None:
@@ -519,6 +549,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                  hero_strike_ticks=hero_strike_ticks, home_muster=home_muster,
                                  capture_ore_cooldown=capture_ore_cooldown, capture_garrison=capture_garrison,
                                  bullet_ant=bullet_ant, bullet_ant_force=bullet_ant_force,
+                                 fire_trio=fire_trio, fire_trio_force=fire_trio_force,
                                  **cutaways.preplay())
         if playback is not None:
             # Protected cues are present exactly once in the edit. Translate
@@ -552,7 +583,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             shelf_chambers=shelf_chambers, living_bridge=living_bridge, invader_kind=invader_kind,
                             trapped_nest=trapped_nest, cave_layout=cave_layout, home_muster=home_muster,
                             capture_ore_cooldown=capture_ore_cooldown, capture_garrison=capture_garrison,
-                            bullet_ant=bullet_ant, bullet_ant_force=bullet_ant_force)
+                            bullet_ant=bullet_ant, bullet_ant_force=bullet_ant_force,
+                            fire_trio=fire_trio, fire_trio_force=fire_trio_force)
         elif war:
             race = War(seed, starting_ants=starting_ants, fortress_layout=fortress_layout)
         else:
@@ -582,6 +614,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                 direction = tuple(a-b for a,b in zip(bullet.end, bullet.origin))
                 cutaway = BulletAntCutaway(cave, race.teams[team].color,
                                           look=looks[team], direction=direction)
+            elif cutscene.kind == "fire-trio":
+                from reel_fire_cutaway import FireTrioCutaway
+                fire = cutaways.fires[0]
+                origin, end = fire.lanes[1]
+                direction = tuple(a-b for a,b in zip(end,origin))
+                cutaway = FireTrioCutaway(cave, race.teams[fire.team].color,
+                                          look=looks[fire.team], direction=direction)
             elif cutscene.kind == "last-stand":
                 from reel_stand_cutaway import LastStandCutaway
                 stand = next(s for s in cutaways.stands if s.defender == cutscene.home_team
@@ -644,11 +683,15 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 "flash-flood": ("The Spillway", "Flood breakthrough"),
                                 "last-stand": ("Hold the Line", "Last Stand shockwave"),
                                 "bullet-ant": ("Bullet Ant cutaway", "Beam fires"),
+                                "fire-trio": ("Fire Ant Trio cutaway", "Flame burst"),
                                 "trapped-nest": ("Trapped Nest cutaway", "impact"),
                             }[cutscene.kind]
                             impact_frame = frame
                             if cutscene.kind == "bullet-ant":
                                 hit_tick = cutaways.bullets[0].fired_at
+                                impact_frame = INTRO*FPS + (hit_tick if retime is None else retime[hit_tick])-1
+                            if cutscene.kind == "fire-trio":
+                                hit_tick = cutaways.fires[0].fired_at
                                 impact_frame = INTRO*FPS + (hit_tick if retime is None else retime[hit_tick])-1
                             if cutscene.kind == "cave-in" and boulder_cave_in:
                                 hit_tick = cutaways.caves[0].fell_at
@@ -886,8 +929,13 @@ def main():
                         help="Ore Siege: enable the seeded one-shot Bullet Ant event")
     bullet.add_argument("--bullet-ant-preview", action="store_true",
                         help="Ore Siege: bypass the Bullet Ant seed roll for a showcase")
+    fire = parser.add_mutually_exclusive_group()
+    fire.add_argument("--fire-ant", action="store_true",
+                      help="Ore Siege: enable the seeded one-shot Fire Ant Trio event")
+    fire.add_argument("--fire-ant-preview", action="store_true",
+                      help="Ore Siege: bypass the Fire Ant Trio seed roll for a showcase")
     parser.add_argument("--invader", choices=INVADER_KINDS,
-                        help="showcase one experimental Ore Siege reinforcement squad")
+                        help="showcase one experimental Ore Siege species")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     parser.add_argument("--cave-layout", choices=("auto", *CAVE_LAYOUTS), default="auto",
                         help="Ore Siege cave geometry; auto rotates the approved layouts")
@@ -956,6 +1004,7 @@ def main():
                         living_bridge=options.living_bridge, flash_flood=options.flash_flood,
                         cave_depth=options.cave_depth, invader_kind=options.invader,
                         bullet_ant=options.bullet_ant, bullet_ant_force=options.bullet_ant_preview,
+                        fire_trio=options.fire_ant, fire_trio_force=options.fire_ant_preview,
                         trapped_nest=options.trapped_nest, event_cutscene=options.event_cutscene,
                         hero_cutscene=options.hero_cutscene, cave_in_cutscene=options.cave_in_cutscene,
                         flood_cutscene=options.flood_cutscene, stand_cutscene=options.last_stand_cutscene,

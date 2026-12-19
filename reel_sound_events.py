@@ -35,7 +35,7 @@ CUE_VOICES = {
     "race-raid": ((0, 1160, .10, .15, .31, -380), (.07, 697, .10, .13, .24, -420)),
 }
 FEATURED_CUES = frozenset((
-    "trapped-nest", "bullet-ant-charge", "bullet-ant-fire",
+    "trapped-nest", "bullet-ant-charge", "bullet-ant-fire", "fire-trio-charge", "fire-trio-fire",
     "invader-arrival", "invader-fire", "invader-bullet", "invader-acid",
     "hero-rises", "hero-falls", "last-stand", "truce-start", "truce-end",
     "collapse", "ceiling-crack", "colony-out", "duel", "overtime", "living-bridge", "flash-flood",
@@ -93,6 +93,12 @@ def battle_sound_cues(match, *, truce_presentation=None):
         if bullet.fired_at is not None:
             cues.add((bullet.fired_at, "bullet-ant-fire"))
             cues.add((bullet.retreat_tick, "bullet-ant-return"))
+    fire_trio = getattr(match, "fire_trio", None)
+    if fire_trio is not None:
+        cues.add((fire_trio.tick, "fire-trio-charge"))
+        if fire_trio.fired_at is not None:
+            cues.add((fire_trio.fired_at, "fire-trio-fire"))
+            cues.add((fire_trio.retreat_tick, "fire-trio-return"))
     arrival = getattr(match, "hero_arrival", None)
     if arrival:
         cues.add((arrival[0], "hero-rises"))

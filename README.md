@@ -384,24 +384,27 @@ for a reel without music or event sounds.
 
 ## Experimental Ore Siege reinforcements
 
-`--invader fire|acid` showcases one species fighting for a colony.
-The flag is off by default and is not used in scheduled reels. A squad
-can deploy for an outnumbered colony near a contested front. The HUD
-names its owner, and its abilities leave that colony and any active
-truce partner untouched. These temporary reinforcements do not capture
-forts or deliver ore themselves.
+Use `--invader acid` to showcase five mobile Acid Spitters. They slow
+enemies without dealing damage and spare allies and active truce partners.
 
-- `fire`: three Fire Ants sweep enemies with short jets of cartoon flame.
-- `acid`: five Acid Spitters spray a temporary slow without damage.
+### Fire Ant Trio: one burst
 
-To review one event without other headline event rolls, use:
+Enable `--fire-ant` to give an Ore Siege match a seeded chance of a Fire Ant
+Trio event. Three ants step out of one fort, plant themselves in a fan, then
+fire once and retreat. The overlapping flame fans deal one hit per enemy
+and stop at cave walls. Their own colony and active truce partners are safe.
+The cinematic reveal uses the mid-match cutaway; the burst plays live.
+
+To try it without the seed roll, use `--fire-ant-preview` (or `--invader fire`).
+The trio still needs a viable fort and nearby enemies to come out.
 
 ```sh
-python render_reel.py --mode ore-siege --seed 12121765 --theme moss \
-  --no-flash-flood --no-truce --invader fire --output fire-preview.mp4
+python render_reel.py --mode ore-siege --seed 12180130 \
+  --fire-ant-preview --no-flash-flood --output fire-preview.mp4
 ```
 
-Change the species and output filename to preview Acid Spitters.
+Like the Bullet Ant, the Fire Ant Trio is off by default and is not used
+in scheduled reels.
 
 ### Bullet Ant: one shot
 

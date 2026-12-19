@@ -10,6 +10,7 @@ from sys import implementation, platform, version_info
 
 import numpy as np
 
+from reel_fire_trio import advance_fire_trio, opening_tick as fire_trio_opening
 from reel_bullet_ant import advance_bullet_ant, opening_tick as bullet_ant_opening
 from reel_cave_shelves import add_shelf_chamber
 from reel_war_map import BOTTOM, CAMP_CLEAR, FORTRESS_CLEAR, LEFT, RIGHT, TOP, _disk
@@ -138,7 +139,11 @@ class OreSiege(War):
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
                  shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
                  cave_layout="classic", boulder_cave_in=False, home_muster=False, capture_ore_cooldown=False,
-                 capture_garrison=False, bullet_ant=False, bullet_ant_force=False):
+                 capture_garrison=False, bullet_ant=False, bullet_ant_force=False,
+                 fire_trio=False, fire_trio_force=False):
+        self.fire_trio = None
+        self._fire_trio_force = fire_trio_force
+        self._fire_trio_opening = fire_trio_opening(seed,fire_trio,fire_trio_force)
         self.bullet_ant = None
         self._bullet_ant_force = bullet_ant_force
         self._bullet_ant_opening = bullet_ant_opening(seed,bullet_ant,bullet_ant_force)
@@ -828,6 +833,8 @@ class OreSiege(War):
     def _breach_step(self):
         if self._bullet_ant_opening is not None:
             advance_bullet_ant(self)
+        if self._fire_trio_opening is not None:
+            advance_fire_trio(self)
         if self.invader_rules is not None:
             from reel_invaders import advance
             advance(self)

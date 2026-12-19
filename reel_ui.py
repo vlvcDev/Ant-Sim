@@ -260,6 +260,12 @@ class ReelUI:
         if traps and 0 <= war.tick-traps[-1].tick < 80:
             lost = traps[-1].losses
             title, color = f"TRAPPED NEST · {lost} LOST", (255, 181, 83)
+        fire_trio = getattr(war, "fire_trio", None)
+        if fire_trio is not None and fire_trio.positions(war.tick):
+            # The shot owns this headline. Don't label the visible flames
+            # as a Hero entrance or Last Stand that happens at the same fort.
+            owner = war.teams[fire_trio.team]
+            title, color = f"{owner.callsign}: FIRE ANTS", owner.color
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64-offset, 30, color, style="Black", max_width=353)
         txt(s, clock, 472, 67-offset, 27, ORE if war.overtime else PAPER, align="right")
