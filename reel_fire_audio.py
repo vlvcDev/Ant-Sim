@@ -9,12 +9,16 @@ def fire_trio_build_up(rate, seconds):
     s = _ChargeBus(rate, seconds, 73013)
     s.tone(.08, 3.48, .12, 49, 65, attack=.36, fall=.13, harmonics=(1., .63, .24))
     s.grit(.12, 2.82, .052, attack=.38, fall=.27, color=380.)
-    for i, at in enumerate((.34, .68, 1.03)):
+    for i, at in enumerate((.48, 1.06, 1.20)):
         s.step(at, .61 + .11*i)
         s.grit(at+.06, .29, .12, attack=.02, fall=.23, color=1000.+310*i)
         s.tone(at+.105, .26, .092, 178+i*26, 105+i*24, fall=.18, harmonics=(1., .45))
     s.grit(1.56, .14, .14, attack=.025, fall=.10, color=1760.)
-    s.step(2.12, .46)
+    # Gallery scrape, ledge landing, then one synchronized pivot.
+    s.grit(.25, .57, .073, attack=.10, fall=.34, color=1150.)
+    s.grit(.82, .37, .087, attack=.19, fall=.13, color=1440.)
+    s.step(2.61, .63)
+    s.grit(2.60, .12, .21, attack=.006, fall=.11, color=2150.)
     for i, at in enumerate((2.22, 2.51, 2.73)):
         s.grit(at, .10, .13+i*.03, attack=.008, fall=.073, color=2500.+380*i)
         s.tone(at, 3.58-at, .082, 91+i*26, 246+i*79, attack=.09, fall=.17,

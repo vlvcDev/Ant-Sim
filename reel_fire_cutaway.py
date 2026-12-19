@@ -1,7 +1,7 @@
 """The Fire Ant Trio's authored entrance; the arena owns the actual burst."""
 
 from dataclasses import replace
-from math import cos, pi, sin
+from math import atan2, cos, pi, sin
 from random import Random
 
 import pygame as pg
@@ -20,9 +20,18 @@ COAL = (49, 23, 27)
 EMBER = (255, 112, 47)
 GOLD = (255, 183, 90)
 WHITE = (255, 236, 189)
-ARRIVALS = (.23, .58, .92)
-# Left and right brace at their own firing angle, middle comes off the stairs.
-FORMATION = ((57, 282, .78), (211, 290, 2.31), (134, 347, pi/2))
+# Left gallery, descending stairs, right ledge. The final rank is staggered
+# in depth so all three profiles are legible even after the synchronized turn.
+FORMATION = ((58, 279), (117, 331), (189, 268))
+ENTRY = (
+    (.08, .96, (-58, 317), (12, 326), 2.40),
+    (.25, .88, (131, 176), (151, 258), 2.08),
+    (.37, .83, (334, 210), (273, 222), 2.62),
+)
+FACING = pi / 9
+TURN_AT = 2.34
+TURN_SPAN = .29
+FINAL_SCALE = (3.80, 4.18, 3.62)
 
 
 def _ease(t, start, duration):
@@ -34,8 +43,28 @@ def _point(center, theta, distance):
             round(center[1]+sin(theta)*distance))
 
 
+def _angle_between(a,b,q):
+    return a+((b-a+pi)%(2*pi)-pi)*q
+
+
+def _approach(index,t):
+    """Ground track and look direction for each entrance, without pose jumps."""
+    at,duration,source,control,_ = ENTRY[index]
+    q=_ease(t,at,duration)
+    target=FORMATION[index]
+    p=tuple((1-q)**2*a+2*(1-q)*q*b+q*q*c for a,b,c in zip(source,control,target))
+    dx,dy=tuple((1-q)*(b-a)+q*(c-b) for a,b,c in zip(source,control,target))
+    return p,atan2(dy,dx),q
+
+
+def formation_heading(index,t):
+    before=_approach(index,ENTRY[index][0]+ENTRY[index][1])[1]
+    turn=_ease(t,TURN_AT,TURN_SPAN)
+    return FACING if turn >= 1. else _angle_between(before,FACING,turn)
+
+
 class FireTrioCutaway:
-    """Three silhouettes emerge, a three-panel insert, then a full formation."""
+    """Three entrances meet at a fort, then pivot and ignite together."""
 
     def __init__(self, palette, coat, *, look=None, direction=(1.,0.)):
         self.coat = coat
@@ -49,8 +78,8 @@ class FireTrioCutaway:
         self.effects = pg.Surface((W,H), pg.SRCALPHA)
         self.lens = ShotLens("hero")
         self.lens.spec = replace(self.lens.spec, push=3., focus=(135, 267),
-                                 moments=((.34,.17,1.5,3.0),(.68,.16,1.9,3.3),
-                                          (1.03,.17,1.3,4.2),(2.12,.23,3.5,5.7),
+                                 moments=((.48,.13,1.1,2.3),(1.06,.16,1.7,3.2),
+                                          (1.20,.20,3.1,5.1),(2.61,.18,3.2,4.5),
                                           (2.91,.18,2.4,3.2)))
         self.fort, self.masonry = self._set()
         seed = Random(21998)
@@ -109,6 +138,12 @@ class FireTrioCutaway:
         ):
             poly(mask,mix(self.stone,INK,.26),face)
             pg.draw.lines(mask,mix(self.stone,self.grit,.29),False,crest,3)
+        # Upper gallery lip: the right ant briefly rides the shelf before
+        # dropping onto the same floor as the other two.
+        crest=((223,226),(236,220),(257,221),(W,217))
+        poly(mask,mix(self.stone,INK,.22),
+             (*crest,(W,234),(249,239),(231,238),(221,234)))
+        pg.draw.lines(mask,mix(self.stone,self.grit,.40),False,crest,2)
         return s,mask
 
     def _haze(self,s,t,*,front=False,power=1.):
@@ -143,18 +178,33 @@ class FireTrioCutaway:
     def _walk(self,s,t):
         s.blit(self.fort,(0,0))
         self._haze(s,t)
-        for i,(xx,yy,heading) in enumerate(FORMATION):
-            q=_ease(t,ARRIVALS[i],.70)
-            if q <= 0.:
-                continue
-            p=(135+(xx-135)*q,180+(yy-180)*q)
-            contact_shadow(s,(p[0],p[1]+7),2.4+q,(17,11,19,171))
-            _rig(s,self.look,mix(self.coat,INK,.56*(1-q)),p,2.+q*(1.28+.65*(i==2)),
-                 heading,t=t+.12*i,pitch=.58,moving=q<.98,jaw=.12,
-                 light=round(2*q))
         s.blit(self.masonry,(0,0))
+        poses = []
+        for i,(at,duration,_,_,size) in enumerate(ENTRY):
+            p,heading,q=_approach(i,t)
+            if t < at:
+                continue
+            landing=at+duration
+            hop = 31*sin(pi*_ease(t,at+.23,duration-.23)) if i==2 else 0.
+            units=size+(FINAL_SCALE[i]*.84-size)*q
+            fade=1.-_ease(t,at+.03,.42) if i==1 else 0.
+            poses.append((p[1],i,p,heading,hop,units,fade,q))
+            contact_shadow(s,(p[0],p[1]+7),units,(17,11,19,round(174-hop*2)))
+            age=t-landing
+            if 0.<age<.35:
+                rng=Random(674+i)
+                for _ in range(16):
+                    a=rng.uniform(-pi,pi)
+                    radius=rng.uniform(24,90)*age
+                    xx,yy=_point(p,a,radius)
+                    grit=mix(self.floor,GOLD,(1-age/.35)*rng.uniform(.26,.83))
+                    s.fill(grit,(xx,yy+7,rng.choice((1,2,3)),2))
+        for _,i,p,heading,hop,units,fade,q in sorted(poses):
+            _rig(s,self.look,mix(self.coat,INK,.72*fade),(p[0],p[1]-hop),
+                 units,heading,t=t+.09*i,pitch=.61,moving=q<.98,jaw=.12,
+                 light=round(2*q))
         self._haze(s,t,front=True,power=1.09)
-        self._embers(s,t,((106,250),(164,251)),.68)
+        self._embers(s,t,((55,292),(142,252),(210,277)),.68)
 
     def _triptych(self,s,t):
         s.fill(INK)
@@ -211,16 +261,21 @@ class FireTrioCutaway:
             p1=_point(focus,a,83.+34*sin(j*1.44)-13*q)
             p2=_point(p0,a+.5,7+j%8)
             poly(s,mix(self.dark,EMBER,.16+.22*(j%5==0)),(p0,p1,p2))
-        mouth_centers = []
-        for i,(xx,yy,heading) in enumerate(((54,271,.86),(216,270,2.24),(135,330,pi/2))):
+        poses = []
+        for i,(xx,yy) in enumerate(FORMATION):
             kick = _ease(t,2.92,.08)*(1.-_ease(t,3.02,.17))
-            p=(xx+(xx-135)*.045*q,yy+10*q-4*kick)
-            contact_shadow(s,(p[0],p[1]+14),3.7+(i==2)*.7,(17,11,19,212))
+            p=(xx+(xx-135)*.025*q-4*kick,yy+4*q-2*kick)
+            units=FINAL_SCALE[i]*(.84+.16*q)
+            poses.append((p[1],i,p,units))
+            contact_shadow(s,(p[0],p[1]+12),units,(17,11,19,212))
+        mouth_centers = []
+        for _,i,p,units in sorted(poses):
+            heading=formation_heading(i,t)
             coat=mix(self.coat,INK,.74 if locked else .09)
             if locked:
-                _rig(s,self.look,mix(EMBER,GOLD,.44),(p[0]-2,p[1]-2),4.3+(i==2)*.72,
+                _rig(s,self.look,mix(EMBER,GOLD,.44),(p[0]-2,p[1]-2),units,
                      heading,t=t,pitch=.72,jaw=.90,light=6)
-            mouth = _rig(s,self.look,coat,p,4.3+(i==2)*.72,heading,t=t,pitch=.72,
+            mouth = _rig(s,self.look,coat,p,units,heading,t=t,pitch=.72,
                          jaw=.12+pulse*.78,light=2 if locked else round(3+4*pulse))
             mouth_centers.append(mouth)
         for i,p in enumerate(mouth_centers):
