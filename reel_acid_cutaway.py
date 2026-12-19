@@ -26,14 +26,14 @@ PIVOT = 1.58
 MACRO = 2.73
 HOLD = 3.56
 FACING = .24
-# Rear left, rear middle, rear right, front left, front right. Movement
-# approaches from both frame edges and a short passage behind the ledge.
+# 2–1–2 stagger: five separate profiles, with room to lift each jaw and
+# glow independently. Anchors stay fixed once the feet plant.
 RANK = (
-    ((-40,267), (10,202), (53,234), .16, 1.12, 2.42),
-    ((126,164), (112,187), (123,205), .05, 1.23, 2.62),
-    ((318,212), (273,181), (194,221), .23, 1.07, 2.60),
-    ((-51,386), (24,325), (79,328), .25, 1.15, 3.28),
-    ((322,375), (234,331), (161,296), .08, 1.29, 3.19),
+    ((-40,253), (11,194), (65,211), .16, 1.12, 2.88),
+    ((126,164), (117,219), (133,266), .05, 1.23, 3.12),
+    ((318,196), (266,181), (188,207), .23, 1.07, 2.92),
+    ((-51,370), (20,324), (65,321), .25, 1.15, 3.35),
+    ((322,363), (249,306), (187,323), .08, 1.29, 3.35),
 )
 
 
@@ -176,9 +176,13 @@ class AcidVolleyCutaway:
         mouths = []
         for _,i,at,angle,size,gait,p in sorted(crowd):
             strength=_ease(t,1.73+i*.034,.68)
+            # A staggered load bends the body back around planted feet,
+            # while head pitch lifts the mandibles above the body line.
+            windup=_ease(t,1.70+i*.028,.75)
             tint = mix(self.coat,INK,(1.-p)*.52)
             jaw = _rig(s,self.look,tint,at,size,angle,t=t+i*.074,pitch=.69,moving=gait,
-                       jaw=.1+.72*strength,light=round(2+2*strength))
+                       jaw=.1+.72*strength,light=round(2+2*strength),
+                       action=-.72*windup,look_up=1.08*windup)
             if strength>.04:
                 mouths.append((jaw,strength,i))
         for jaw,amount,i in mouths:
@@ -203,9 +207,12 @@ class AcidVolleyCutaway:
             px,py = focus[0]+185*cos(a),focus[1]+211*sin(a)
             xx,yy = focus[0]+(42+24*sin(i*6+held))*cos(a), focus[1]+(47+21*cos(i*6))*sin(a)
             poly(s,mix(self.dark,VIOLET,.46+.30*(i%3==0)),((px,py),(xx,yy),(px+7,py-5)))
-        jaw = _rig(s,self.look,mix(self.coat,INK,.37),(12-18*q,265+3*q),
-                   11.2+.65*q,.03,t=held,pitch=.69,jaw=.78+.14*q,light=4)
-        center = (jaw[0]+21+13*q,jaw[1]+3+6*q)
+        # Keep the loaded posture through the insert. The bead is pinned
+        # to the lifted jaw; it does not travel until the live volley.
+        jaw = _rig(s,self.look,mix(self.coat,INK,.37),(49-13*q,291+5*q),
+                   11.2+.65*q,.03,t=held,pitch=.69,jaw=.78+.14*q,light=4,
+                   action=-.70-.08*q,look_up=1.03+.13*q)
+        center = (jaw[0]+21+13*q,jaw[1]-4-2*q)
         r = 13+17*q
         self._streaks(s,center,held,.69+.24*q)
         _bead(s,center,r,held)

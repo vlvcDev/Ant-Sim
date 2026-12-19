@@ -43,15 +43,17 @@ def _star(s, at, along, across, color, turn=0.):
     poly(s,color,points)
 
 
-def _rig(s, look, coat, at, units, angle, *, t, pitch=.64, moving=False, jaw=.0, light=0):
+def _rig(s, look, coat, at, units, angle, *, t, pitch=.64, moving=False, jaw=.0, light=0, action=0., look_up=0.):
     """Paint the shared 2.5D ant, returning a true projected jaw-center."""
     facing = direction_frame(angle)
     angle = facing*tau/DIRECTIONS
     density = 6
     jaw = round(jaw*12)/12
+    action,look_up = round(action*12)/12,round(look_up*12)/12
     tile = layered_sprite(
         coat,"hero",facing,0 if moving else -1,density=density,pitch=pitch,look=look,
         gait_phase=round(t*9*8)/8 if moving else None,jaw_open=jaw,den_light=True,
+        action=action,look_up=look_up,
         cave_light=(WHITE,light) if light else None,
     )
     span = round(tile.get_width()*units/density)
@@ -71,9 +73,18 @@ def _rig(s, look, coat, at, units, angle, *, t, pitch=.64, moving=False, jaw=.0,
         s.blit(pg.transform.scale(tile,(span,span)),(left,top))
     # Mandibles grow from u=7; use the selected colony's tips for this pose.
     tip = 7+(max(p[0] for p in JAW_PROFILES[look.jaw_style])-7)*look.mandible
+    # Use the same head-tilt and planted upper-body projection as the rig
+    # itself so a charge effect follows the mouth, not its neutral position.
+    u = tip + 1.35*action - (tip-4.8)*.13*look_up
+    z = 1.85 - action*.65 + (tip-4.8)*.56*look_up
+    if action:
+        load,reach = max(0.,-action),max(0.,action)
+        supported = min(1.,z/1.6)
+        u = u*(1.+supported*(.15*reach-.19*load))+3.1*action*supported
+        z *= 1.-.30*load
     projection = 1.31*span/tile.get_width()*density
-    return (round(at[0]+tip*cos(angle)*projection),
-            round(at[1]+(tip*sin(angle)*pitch-1.85)*projection))
+    return (round(at[0]+u*cos(angle)*projection),
+            round(at[1]+(u*sin(angle)*pitch-z)*projection))
 
 
 def _title_cells():
