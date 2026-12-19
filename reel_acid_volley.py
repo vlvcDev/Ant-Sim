@@ -2,7 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass, field
-from math import cos, floor, pi, sin
+from math import cos, floor, pi, radians, sin
 from random import Random
 
 from reel_timing import FPS
@@ -18,7 +18,12 @@ RETREAT_TICKS = 28
 SLOW_TICKS = 4 * FPS
 SLOW_FACTOR = .52
 EVENT_CHANCE = .25
-POOL_RADIUS = 2.35
+POOL_RADIUS = 3.65
+FAN_STEP_DEGREES = 25
+# Rotation from the center line, one per ant: -50° through +50°.
+_FAN = tuple((cos(radians(i*FAN_STEP_DEGREES)),sin(radians(i*FAN_STEP_DEGREES)))
+             for i in range(-2,3))
+_POOL_EXTENT = floor(POOL_RADIUS)
 RANGES = (6.5, 9.5, 12.5)
 _AIM = tuple((cos(i*pi/16),sin(i*pi/16)) for i in range(32))
 
@@ -96,28 +101,31 @@ def _perches(cave,base,ux,uy):
     bx,by = base
     result = []
     for side in range(-2,3):
-        # A staggered line fits within a carved home fort. All five fire
-        # outward in the same direction, with a little lateral spread.
+        # Keep the staggered five-ant lineup, but aim each mouth down its
+        # own spoke. This also keeps the animated droplet attached at launch.
         forward = 1.7 - .26*abs(side)
         px = bx+forward*ux-side*.92*uy
         py = by+forward*uy+side*.92*ux
-        mouth = (px+.57*ux,py+.57*uy)
+        co,si = _FAN[side+2]
+        dx,dy = ux*co-uy*si, uy*co+ux*si
+        mouth = (px+.57*dx,py+.57*dy)
         if not cave.clear(bx,by,*mouth):
             return ()
-        result.append(((px,py),mouth))
+        result.append(((px,py),mouth,dx,dy))
     return tuple(result)
 
 
-def _landing(cave,mouth,ux,uy,side,reach):
+def _landing(cave,mouth,dx,dy,reach):
     mx,my = mouth
-    # Shorten a lob along its own approach rather than throwing across a
-    # rock. Cell centers are shared by the projectile painter and slow mask.
-    for shortening in (0.,.85,1.7,2.55,3.4):
-        distance = reach-shortening-.36*abs(side)
-        x = floor(mx+distance*ux-side*.21*uy)+.5
-        y = floor(my+distance*uy+side*.21*ux)+.5
+    # Nearby rock truncates this spoke, never rotates it into another lane.
+    # Test points on the tile grid so play and render use the same endpoint.
+    distance = reach
+    while distance >= 1.5:
+        x = floor(mx+distance*dx)+.5
+        y = floor(my+distance*dy)+.5
         if cave.open(x,y) and cave.clear(mx,my,x,y):
             return x,y
+        distance -= .85
     return None
 
 
@@ -134,8 +142,8 @@ def _pool_tiles(cave,lanes):
         if not cave.clear(*mouth,*land):
             continue
         x,y = floor(land[0]),floor(land[1])
-        for a in range(x-2,x+3):
-            for b in range(y-2,y+3):
+        for a in range(x-_POOL_EXTENT,x+_POOL_EXTENT+1):
+            for b in range(y-_POOL_EXTENT,y+_POOL_EXTENT+1):
                 if _in_pool(cave,(a,b),land):
                     cells.add((a,b))
     return frozenset(cells)
@@ -156,22 +164,22 @@ def _select_venue(match, minimum):
         bx,by = fort.center
         nearby = Counter((floor(a.x),floor(a.y),not a.worker) for a in match.ants
                          if a.hp > 0 and a.colony["id"] not in (team,ally) and
-                         (a.x-bx)**2+(a.y-by)**2 < 18**2)
+                         (a.x-bx)**2+(a.y-by)**2 < (max(RANGES)+POOL_RADIUS+3)**2)
         if sum(nearby.values()) < minimum:
             continue
         for ux,uy in _AIM:
             # Geometry work is more expensive than spotting a live front.
             front = [(x,y,armed,count) for (x,y,armed),count in nearby.items()
-                     if 2. < (x+.5-bx)*ux+(y+.5-by)*uy < 17.
-                     and abs((y+.5-by)*ux-(x+.5-bx)*uy) < 5.5]
+                     if -POOL_RADIUS < (x+.5-bx)*ux+(y+.5-by)*uy < max(RANGES)+POOL_RADIUS+3
+                     and abs((y+.5-by)*ux-(x+.5-bx)*uy) < max(RANGES)*_FAN[-1][1]+POOL_RADIUS+3]
             if sum(row[3] for row in front) < minimum:
                 continue
             bases = _perches(cave,fort.center,ux,uy)
             if not bases:
                 continue
             for reach in RANGES:
-                lanes = tuple((mouth,_landing(cave,mouth,ux,uy,side,reach))
-                              for side,(_,mouth) in enumerate(bases,-2))
+                lanes = tuple((mouth,_landing(cave,mouth,dx,dy,reach))
+                              for _,mouth,dx,dy in bases)
                 if any(land is None for _,land in lanes):
                     continue
                 ends = set(land for _,land in lanes)
@@ -184,11 +192,15 @@ def _select_venue(match, minimum):
                         armed += count*is_warrior
                 if total < minimum:
                     continue
-                rank = (armed,total,-forts[team],-warriors[team],len(ends))
+                # When traffic is equivalent, prefer an opener that
+                # actually reaches across the cave rather than a clipped fan.
+                (lx,ly),(rx,ry) = lanes[0][1],lanes[-1][1]
+                spread = (rx-lx)**2+(ry-ly)**2
+                rank = (armed,total,-forts[team],-warriors[team],spread,len(ends))
                 if best is None or rank > best:
                     best = rank
                     result = AcidVolleyEvent(match.tick,team,site,fort.center,
-                                             tuple(p for p,_ in bases),lanes)
+                                             tuple(p for p,_,_,_ in bases),lanes)
     return result
 
 

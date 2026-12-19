@@ -1,12 +1,13 @@
 """One-shot Acid Spitter formation and slow pool geometry."""
 
+from math import atan2, degrees
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
 
 from reel_acid_volley import (EMERGE_TICKS, FIRST_TICK, FLIGHT_TICKS, LAST_TICK,
                               SLOW_TICKS, AcidVolleyEvent, advance_acid_volley,
-                              SLOW_FACTOR, opening_tick)
+                              SLOW_FACTOR, opening_tick, _perches, _landing, _pool_tiles)
 
 
 class AcidVolleyTests(unittest.TestCase):
@@ -52,7 +53,8 @@ class AcidVolleyTests(unittest.TestCase):
         mask = e.slow_tiles
         self.assertIn((31,40),mask)
         self.assertIn((33,40),mask)
-        self.assertNotIn((34,40),mask)
+        self.assertIn((34,40),mask)
+        self.assertNotIn((35,40),mask)
         self.assertEqual(e.slow_until,e.impact_tick+SLOW_TICKS)
         self.assertIsNone(m._acid_volley_opening)
         m.tick = e.slow_until
@@ -62,6 +64,18 @@ class AcidVolleyTests(unittest.TestCase):
         self.assertEqual(e.fired_at,e.fire_tick)
         self.assertEqual(m.ants,ants)
         self.assertTrue(all(a.hp==4 and a.speed==.12 for a in ants))
+
+    def test_open_ground_volley_uses_five_spokes_and_wider_pools(self):
+        m,e = self.fixture()
+        formation = _perches(m.map,e.base,1.,0.)
+        angles = [round(degrees(atan2(dy,dx))) for _,_,dx,dy in formation]
+        self.assertEqual(angles,[-50,-25,0,25,50])
+        lanes = tuple((mouth,_landing(m.map,mouth,dx,dy,9.5))
+                      for _,mouth,dx,dy in formation)
+        landings = [land for _,land in lanes]
+        self.assertEqual(len(set(landings)),5)
+        self.assertGreater(landings[-1][1]-landings[0][1],16.)
+        self.assertGreater(len(_pool_tiles(m.map,lanes)),120)
 
     def test_splash_does_not_cross_wall_or_reach_around_it(self):
         m,e = self.fixture()

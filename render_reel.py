@@ -19,7 +19,8 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import numpy as np
 import pygame as pg
 
-from reel_art import Art, MIDDLE, ORE, SIZE, font, panel, text
+from reel_art import Art, CELL, FIELD, MIDDLE, ORE, SIZE, font, panel, text
+from reel_acid_volley import POOL_RADIUS as ACID_POOL_RADIUS
 from reel_event_camera import GAP as CLOSEUP_GAP, Closeup, active_closeup, event_closeups
 from reel_event_cues import TRUCE_LABEL_FRAMES, schedule_truce
 from reel_layout import LAYOUTS
@@ -292,6 +293,12 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         points = (event.base, *(point for lane in event.lanes for point in lane))
         xs, ys = zip(*points)
         center = ((min(xs)+max(xs))/2, (min(ys)+max(ys))/2)
+        if kind == "acid-volley":
+            # The pool field is wider than the projectile endpoints. Leave
+            # room around it, including the camera's downward aim offset.
+            pad = 2*(ACID_POOL_RADIUS+1)
+            zoom = min(zoom, FIELD.width/CELL/(max(xs)-min(xs)+pad),
+                       .85*FIELD.height/CELL/(max(ys)-min(ys)+pad))
         payoff = event.impact_tick if kind == "acid-volley" else event.fired_at
         shot = Closeup(kind, start, center, stop-start, zoom, 5, beat=event.tick, payoff=payoff)
         nonoverlapping = tuple(s for s in shots if s.tick+s.duration <= start or s.tick >= stop)

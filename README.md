@@ -406,8 +406,8 @@ in scheduled reels.
 ### Acid Spitters: one volley
 
 Enable `--acid-spitters` for a seeded chance of an Acid Spitter event. Five
-ants emerge at one fort, plant their feet, lob one coordinated volley, and
-retreat. Where it lands, the acid slows enemies for up to four seconds
+ants emerge at one fort, plant their feet, and lob five shots across a
+100-degree fan before retreating. The wide pools slow enemies for four seconds
 without damaging them. Cave walls contain the splash, and allies and active
 truce partners move normally. The cutaway ends before the real launch.
 
