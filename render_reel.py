@@ -36,6 +36,7 @@ from reel_hero_audio import HERO_CUES, hero_cue
 from reel_stand_audio import STAND_CUES, last_stand_cue
 from reel_fort_audio import FORT_CUES, fort_cue
 from reel_ore_siege_score import ore_siege_score
+from reel_electro import MUSIC_CHOICES, choose_music
 from reel_sound_events import CUE_VOICES, FEATURED_CUES, battle_sound_cues, ore_sound_cues
 from reel_ui import ReelUI, display_font
 from reel_timing import DEFAULT_DURATION, FPS, INTRO, REVEAL, match_seconds
@@ -74,7 +75,7 @@ PROCEDURAL_CUES = {
 
 
 def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(),
-               event_ticks=(), match_frames=None, ore_siege=False):
+               event_ticks=(), match_frames=None, ore_siege=False, music="auto", seed=0):
     """Mix original music and event cues on separate buses."""
     if match_frames is None:
         match_frames = (duration - INTRO - REVEAL) * FPS
@@ -92,7 +93,7 @@ def soundtrack(path, duration=DEFAULT_DURATION, *, siege_cues=(), tunnel_ticks=(
         bus[start:start + count] += volume * amp * (np.sin(phase) + harmonic * np.sin(2 * phase))
 
     if ore_siege:
-        ore_siege_score(mix,RATE,INTRO,finish)
+        ore_siege_score(mix,RATE,INTRO,finish,track=choose_music(seed,music))
     else:
         for at, freq in [(0.12, 440), (1.04, 523.25), (2.04, 659.25)]:
             note(at, freq, .19, .13, .25)
@@ -369,11 +370,15 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
            two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None,
            bullet_ant=False, bullet_ant_force=False, fire_trio=False, fire_trio_force=False,
-           acid_volley=False, acid_volley_force=False):
+           acid_volley=False, acid_volley_force=False, music="auto"):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
+    if music != "auto" and not hybrid:
+        raise ValueError("--music only applies to Ore Siege.")
+    if hybrid:
+        music = choose_music(seed,music)
     if capture_ore_cooldown is None:
         capture_ore_cooldown = hybrid and ORE_SIEGE_CAPTURE_COOLDOWN
     if capture_garrison is None:
@@ -695,7 +700,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             if not silent:
                 audio = Path(scratch, "score.wav")
                 soundtrack(audio, duration, siege_cues=siege_cues, tunnel_ticks=tunnel_ticks,
-                           event_ticks=event_ticks, match_frames=match_frames, ore_siege=hybrid)
+                           event_ticks=event_ticks, match_frames=match_frames, ore_siege=hybrid,
+                           music=music, seed=seed)
                 if cutscene is not None:
                     insert_soundtrack(audio, cutscene)
                 cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "128k"]
@@ -978,6 +984,8 @@ def main():
                       help="Ore Siege: bypass the Acid Spitters seed roll for a showcase")
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege species")
+    parser.add_argument("--music", choices=MUSIC_CHOICES, default="auto",
+                        help="Ore Siege battle score; auto rotates the two electro tracks by seed")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     parser.add_argument("--cave-layout", choices=("auto", *CAVE_LAYOUTS), default="auto",
                         help="Ore Siege cave geometry; auto rotates the approved layouts")
@@ -1030,7 +1038,7 @@ def main():
                         help="override the seeded ceiling shaft color (forces a shaft if none was rolled)")
     options = parser.parse_args()
     try:
-        scores = render(options.output, options.seed, silent=options.silent, layout=options.layout,
+        scores = render(options.output, options.seed, silent=options.silent, music=options.music, layout=options.layout,
                         duration=options.duration, mode=options.mode, home_muster=options.home_muster,
                         capture_ore_cooldown=options.capture_ore_cooldown, capture_garrison=options.capture_garrison,
                         starting_ants=options.starting_ants,

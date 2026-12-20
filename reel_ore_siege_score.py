@@ -4,6 +4,8 @@ from math import ceil
 
 import numpy as np
 
+from reel_electro import electro_battle
+
 # Keep the approved battle phrase independent of the opening and finale.
 BATTLE_MOTIF = (62,65,64,69)
 MARCH_BEAT = .60
@@ -66,7 +68,7 @@ class _Score:
         target += gain*np.clip(t/.005,0.,1.)*tail*np.exp(-5*t/seconds)*strike
 
 
-def ore_siege_score(bus, rate, intro, finish):
+def ore_siege_score(bus, rate, intro, finish, *, track="march"):
     """Write the score only. Cue mixing and cutaway splices remain separate."""
     s = _Score(bus,rate)
     # Two short, syncopated calls. The first note and downbeat arrive
@@ -87,24 +89,27 @@ def ore_siege_score(bus, rate, intro, finish):
         s.drum(at,gain,until=intro,high=high)
     # Four minor-key harmonies, with some bars left deliberately unfilled.
     # The melody shows up briefly every eight bars rather than looping on top.
-    chords = ((38,50,57,65),(34,50,53,62),(43,50,58,65),(33,45,52,62))
-    bar = 4*MARCH_BEAT
-    for i in range(max(0,ceil((finish-intro)/bar))):
-        at = intro+i*bar
-        bass,low,fifth,color = chords[i%len(chords)]
-        s.bow(at+.06,low,1.98,.033 if i%4 in (0,2) else .022,until=finish)
-        s.bow(at+.41,fifth,1.62,.019,until=finish)
-        s.pluck(at,bass+12,.52,.070,until=finish,soft=True)
-        s.drum(at,.088,until=finish)
-        s.pluck(at+MARCH_BEAT*2.04,bass,.56,.060,until=finish,soft=True)
-        if i%4!=3:
-            s.drum(at+MARCH_BEAT*2.04,.057,until=finish)
-        if i%4 in (1,2):
-            s.drum(at+MARCH_BEAT*3.1,.035,until=finish,high=True)
-            s.pluck(at+MARCH_BEAT*1.55,color,.40,.045,until=finish,soft=True)
-        if i%8==4:
-            for beat,pitch in zip((.53,1.09,1.81,2.7),BATTLE_MOTIF):
-                s.pluck(at+MARCH_BEAT*beat,pitch,.46,.047,until=finish,soft=True)
+    if track != "march":
+        electro_battle(bus,rate,intro,finish,track)
+    else:
+        chords = ((38,50,57,65),(34,50,53,62),(43,50,58,65),(33,45,52,62))
+        bar = 4*MARCH_BEAT
+        for i in range(max(0,ceil((finish-intro)/bar))):
+            at = intro+i*bar
+            bass,low,fifth,color = chords[i%len(chords)]
+            s.bow(at+.06,low,1.98,.033 if i%4 in (0,2) else .022,until=finish)
+            s.bow(at+.41,fifth,1.62,.019,until=finish)
+            s.pluck(at,bass+12,.52,.070,until=finish,soft=True)
+            s.drum(at,.088,until=finish)
+            s.pluck(at+MARCH_BEAT*2.04,bass,.56,.060,until=finish,soft=True)
+            if i%4!=3:
+                s.drum(at+MARCH_BEAT*2.04,.057,until=finish)
+            if i%4 in (1,2):
+                s.drum(at+MARCH_BEAT*3.1,.035,until=finish,high=True)
+                s.pluck(at+MARCH_BEAT*1.55,color,.40,.045,until=finish,soft=True)
+            if i%8==4:
+                for beat,pitch in zip((.53,1.09,1.81,2.7),BATTLE_MOTIF):
+                    s.pluck(at+MARCH_BEAT*beat,pitch,.46,.047,until=finish,soft=True)
 
     # Separate victory fanfare. A climbing answer and drum pickup make
     # room for the held major chord on the flagpole's visible settle.

@@ -444,6 +444,15 @@ The [Buffer publisher setup](docs/buffer-publishing.md) explains how to scout
 and render Ore Siege clips, run an offline dry run, and opt in to automatic
 Instagram Reels and YouTube Shorts twice daily on an Ubuntu/Linux host.
 
+### Ore Siege battle music
+
+Ore Siege picks one of two original, sample-free electro tracks per match seed:
+**Overclock** (136 BPM, distorted bass and FM stabs) or **Neon Rush**
+(148 BPM, offbeat bass and a detuned trance hook). The opening motif, victory
+fanfare, and cutaway/event sounds stay the same. Choose explicitly for a same-seed
+comparison with `--music overclock` or `--music neon-rush`. Use `--music march`
+to bring back the earlier battle music.
+
 ### Ore Siege acceleration
 
 Ore Siege automatically uses the fast engine on Linux x86-64 with CPython

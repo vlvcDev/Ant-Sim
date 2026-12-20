@@ -1,0 +1,69 @@
+from tempfile import TemporaryDirectory
+from pathlib import Path
+import unittest
+import wave
+
+import numpy as np
+
+from reel_electro import ELECTRO_TRACKS, choose_music
+from reel_ore_siege_score import ore_siege_score
+from reel_timing import FPS, INTRO, REVEAL
+from render_reel import RATE, soundtrack
+
+
+class ElectroScoreTests(unittest.TestCase):
+    def test_seed_rotates_tracks_reproducibly(self):
+        picks = tuple(choose_music(i) for i in range(50))
+        self.assertEqual(set(picks),set(ELECTRO_TRACKS))
+        self.assertEqual(picks,tuple(choose_music(i) for i in range(50)))
+        for track in (*ELECTRO_TRACKS,"march"):
+            self.assertEqual(choose_music(711,track),track)
+        with self.assertRaises(ValueError):
+            choose_music(711,"not-a-track")
+
+    def test_electro_beds_are_distinct_evolving_and_preserve_bookends(self):
+        rate, length = 22050, 32
+        finish = INTRO+length
+        battle = slice(INTRO*rate,finish*rate)
+        mixes = {}
+        for track in (*ELECTRO_TRACKS,"march"):
+            a = np.zeros((finish+REVEAL)*rate,dtype=np.float32)
+            ore_siege_score(a,rate,INTRO,finish,track=track)
+            self.assertTrue(np.isfinite(a).all())
+            self.assertLess(np.max(np.abs(a)),.75)
+            mixes[track] = a
+        legacy = mixes["march"]
+        rms = lambda x: np.sqrt(np.mean(x*x))
+        for track in ELECTRO_TRACKS:
+            a = mixes[track]
+            repeat = np.zeros_like(a)
+            ore_siege_score(repeat,rate,INTRO,finish,track=track)
+            np.testing.assert_array_equal(a,repeat)
+            np.testing.assert_array_equal(a[:battle.start],legacy[:battle.start])
+            np.testing.assert_array_equal(a[battle.stop:],legacy[battle.stop:])
+            self.assertGreater(rms(a[battle.start:battle.start+rate//4]), .045)
+            self.assertGreater(rms(a[battle]),2*rms(legacy[battle]))
+        self.assertGreater(rms(mixes["overclock"][battle]-mixes["neon-rush"][battle]),.08)
+
+    def test_seed_auto_selects_pcm_and_species_prelaunch_stays_quiet(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"score.wav"
+            def pcm(track="auto", cues=()):
+                soundtrack(path,match_frames=12*FPS,ore_siege=True,music=track,seed=42,event_ticks=cues)
+                with wave.open(str(path),"rb") as f:
+                    self.assertEqual(f.getnframes(),(INTRO+12+REVEAL)*RATE)
+                    return np.frombuffer(f.readframes(f.getnframes()),"<i2").astype(float)
+            clean = pcm()
+            np.testing.assert_array_equal(clean,pcm(choose_music(42)))
+            for track in ELECTRO_TRACKS:
+                a = pcm(track)
+                mixed = pcm(track,((5*FPS+1,"bullet-ant-fire"),))
+                impact = (INTRO+5)*RATE
+                pre = slice(impact-RATE//10,impact)
+                np.testing.assert_allclose(mixed[pre],a[pre]*.06,atol=2)
+                self.assertGreater(np.max(np.abs(mixed[impact:impact+RATE//4])),8000)
+                self.assertLess(np.max(np.abs(mixed)),32767)
+
+
+if __name__ == "__main__":
+    unittest.main()
