@@ -45,6 +45,27 @@ class ElectroScoreTests(unittest.TestCase):
             self.assertGreater(rms(a[battle]),2*rms(legacy[battle]))
         self.assertGreater(rms(mixes["overclock"][battle]-mixes["neon-rush"][battle]),.08)
 
+    def test_drops_have_a_full_beat_of_space_and_read_on_small_speakers(self):
+        rate, finish = 22050, INTRO+16
+        for track,bpm in (("overclock",136),("neon-rush",148)):
+            with self.subTest(track=track):
+                mix = np.zeros((finish+REVEAL)*rate,dtype=np.float32)
+                ore_siege_score(mix,rate,INTRO,finish,track=track)
+                beat = 60/bpm
+                drop = INTRO+8*beat
+                def window(a,b):
+                    return mix[round(a*rate):round(b*rate)]
+                self.assertLess(np.max(np.abs(window(drop-.92*beat,drop-.02))),.003)
+                # Compare the midrange (roughly a phone's range), not just sub and loudness.
+                def rms_mid(x):
+                    w = np.hanning(len(x))
+                    f = np.fft.rfftfreq(len(x),1/rate)
+                    mag = np.abs(np.fft.rfft(x*w))
+                    return np.linalg.norm(mag[(f>=250)&(f<=4500)])/len(x)
+                tease = rms_mid(window(INTRO+.12,INTRO+1.12))
+                hit = rms_mid(window(drop+.015,drop+1.015))
+                self.assertGreater(hit,1.55*tease)
+
     def test_seed_auto_selects_pcm_and_species_prelaunch_stays_quiet(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp)/"score.wav"

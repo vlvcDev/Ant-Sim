@@ -447,9 +447,12 @@ Instagram Reels and YouTube Shorts twice daily on an Ubuntu/Linux host.
 ### Ore Siege battle music
 
 Ore Siege picks one of two original, sample-free electro tracks per match seed:
-**Overclock** (136 BPM, distorted bass and FM stabs) or **Neon Rush**
-(148 BPM, offbeat bass and a detuned trance hook). The opening motif, victory
-fanfare, and cutaway/event sounds stay the same. Choose explicitly for a same-seed
+**Overclock** (136 BPM, staggered half-time drums and snarling bass) or
+**Neon Rush** (148 BPM, four-on-the-floor trance with detuned chords). Both
+tease their own melody first, pull the sound out for a beat, then return with
+a heavier drop. The synth-vowel chops and percussion grains are made from
+scratch, with a little repitched stone and splash Foley from the game. The opening
+motif, victory fanfare, and cutaway/event sounds stay the same. Choose explicitly for a same-seed
 comparison with `--music overclock` or `--music neon-rush`. Use `--music march`
 to bring back the earlier battle music.
 
