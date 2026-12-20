@@ -57,6 +57,21 @@ class AcidVolleyEvent:
     slow_tiles: frozenset[tuple[int,int]] = frozenset()
     slowed_units: set = field(default_factory=set,repr=False,compare=False)
     slowed_ticks: int = 0
+    _attack_half_steps: set = field(default_factory=set,init=False,repr=False,compare=False)
+
+    def slow_attack_recovery(self, ant, tick):
+        """Lose one cooldown tick per two exposed ticks, without extra RNG."""
+        if ant.worker:
+            return
+        half_steps = self._attack_half_steps
+        if ant.ready < tick:
+            half_steps.discard(ant)
+        elif ant in half_steps:
+            half_steps.remove(ant)
+        else:
+            # Apply before strike selection, including a cooldown due now.
+            ant.ready += 1
+            half_steps.add(ant)
 
     @property
     def fire_tick(self):

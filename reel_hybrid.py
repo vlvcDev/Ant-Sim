@@ -979,6 +979,8 @@ class OreSiege(War):
             ally = self._ally(volley.team)
             speed = [(a, a.speed) for a in self.ants if a.colony["id"] not in (volley.team,ally)
                      and (int(a.x), int(a.y)) in volley.slow_tiles]
+            for ant,_ in speed:
+                volley.slow_attack_recovery(ant, self.tick)
             volley.slowed_ticks += len(speed)
             volley.slowed_units.update(a for a,_ in speed)
             return self._with_slowed_units(duel,speed,ACID_VOLLEY_SLOW)

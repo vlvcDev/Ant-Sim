@@ -407,9 +407,10 @@ in scheduled reels.
 
 Enable `--acid-spitters` for a seeded chance of an Acid Spitter event. Five
 ants emerge at one fort, plant their feet, and lob five shots across a
-100-degree fan before retreating. The wide pools slow enemies for 30 in-game seconds
-without damaging them. Cave walls contain the splash, and allies and active
-truce partners move normally. The cutaway ends before the real launch.
+100-degree fan before retreating. The pools last 30 in-game seconds. Enemies
+inside move at 52% speed and recover between attacks at 50% speed, without taking
+acid damage. Cave walls contain the splash. Allies and active truce partners
+are unaffected. The cutaway ends before the real launch.
 
 Use `--acid-spitters-preview` (or `--invader acid`) to skip the seed roll.
 A suitable fort and nearby targets are still required. The event is off by

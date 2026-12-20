@@ -156,6 +156,87 @@ class AcidVolleyTests(unittest.TestCase):
         self.assertEqual(e.slowed_units,{enemy})
         self.assertEqual(e.slowed_ticks,3)
 
+    def test_pool_halves_actual_warrior_and_hero_attack_frequency(self):
+        from reel_hybrid import OreSiege
+        from reel_war import WarAnt
+
+        def attack_gaps(hero, affected):
+            _,event = self.fixture()
+            match = OreSiege(10)
+            match.ants.clear()
+            x,y = map(int,match.forts[0].center)
+            if affected:
+                match.acid_volley = event
+                event.fired_at = event.fire_tick
+                event.slow_tiles = frozenset({(x,y)})
+            match.lifesteal = 0
+            match._spawn_worker(0,0,phase=0,radius=0)
+            match._keep_ant(WarAnt(x+.2,y+.5,match.nests[2],False,0.,0.,0,is_hero=hero))
+            victim,attacker = match.ants
+            victim.max_hp = victim.hp = 500
+            victim.speed = 0.
+            strikes = []
+            for offset in range(145):
+                match.tick = event.impact_tick + offset
+                victim.x,victim.y = x+.6,y+.5
+                attacker.x,attacker.y = x+.2,y+.5
+                victim.recoil_x = victim.recoil_y = 0.
+                match._advance_units(False)
+                if victim.hit_at == match.tick:
+                    strikes.append(offset)
+                    if len(strikes) == 5:
+                        break
+            self.assertEqual(len(strikes),5)
+            self.assertEqual(strikes[0],0)
+            return [b-a for a,b in zip(strikes,strikes[1:])]
+
+        for hero in (False,True):
+            with self.subTest(hero=hero):
+                normal = attack_gaps(hero,False)
+                self.assertEqual(attack_gaps(hero,True),[2*n for n in normal])
+
+    def test_cooldown_recovers_normally_outside_pool_and_at_expiry(self):
+        from reel_hybrid import OreSiege
+        from reel_war import WarAnt
+
+        _,event = self.fixture()
+        match = OreSiege(10)
+        match.acid_volley = event
+        event.fired_at = event.fire_tick
+        event.slow_tiles = frozenset({(31,40)})
+        t = event.impact_tick
+        match.ants[:] = [WarAnt(31.5,40.5,{"id":team},False,0.,.12,t+10)
+                         for team in range(4)]
+        owner,ally,enemy,outside = match.ants
+        outside.x = 30.5
+        with patch.object(match,"_ally",return_value=1), \
+                patch.object(match,"_advance_siege_units"):
+            match.tick = t-1
+            match._advance_units(False)
+            self.assertEqual(enemy.ready,t+10)
+            match.tick = t
+            match._advance_units(False)
+            self.assertEqual(enemy.ready,t+11)
+            match.tick += 1
+            match._advance_units(False)
+            self.assertEqual(enemy.ready,t+11)
+            match.tick += 1
+            enemy.x = 30.5
+            match._advance_units(False)
+            self.assertEqual(enemy.ready,t+11)
+            enemy.x = 31.5
+            match.tick = event.slow_until-2
+            enemy.ready = event.slow_until
+            match._advance_units(False)
+            self.assertEqual(enemy.ready,event.slow_until+1)
+            match.tick += 1
+            match._advance_units(False)
+            self.assertEqual(enemy.ready,event.slow_until+1)
+            match.tick = event.slow_until
+            match._advance_units(False)
+            self.assertEqual(enemy.ready,event.slow_until+1)
+        self.assertEqual([a.ready for a in (owner,ally,outside)],[t+10]*3)
+
     def test_pool_is_visible_late_and_clears_on_the_expiry_tick(self):
         import pygame as pg
         from reel_acid_volley_art import AcidVolleyPainter

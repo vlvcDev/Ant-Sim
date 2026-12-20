@@ -22,7 +22,8 @@ class AuditRace(OreSiege):
         super().__init__(seed,hero_event=True,cave_in_event=True,
                          cave_layout=select_cave_layout(seed,"auto",ore_siege=True,fortress_layout=None))
         self.count_births = [0]*4  # The base constructor's temporary units are replaced.
-        assert not any(self._warrior_population().values())
+        counts = self._warrior_population()
+        assert not any(counts[i] for i in range(4))
 
     def _keep_ant(self, ant):
         if not ant.worker:
