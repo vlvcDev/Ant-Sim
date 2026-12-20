@@ -5,7 +5,7 @@ import wave
 
 import numpy as np
 
-from reel_electro import ELECTRO_TRACKS, choose_music
+from reel_electro import ELECTRO_TRACKS, _CLOCK_CHORDS, _CLOCK_HOOK, choose_music
 from reel_ore_siege_score import ore_siege_score
 from reel_timing import FPS, INTRO, REVEAL
 from render_reel import RATE, soundtrack
@@ -44,6 +44,17 @@ class ElectroScoreTests(unittest.TestCase):
             self.assertGreater(rms(a[battle.start:battle.start+rate//4]), .045)
             self.assertGreater(rms(a[battle]),2*rms(legacy[battle]))
         self.assertGreater(rms(mixes["overclock"][battle]-mixes["neon-rush"][battle]),.08)
+
+    def test_overclock_hook_repeats_its_rhythm_and_lands_on_its_chords(self):
+        f_minor = {5,7,8,10,0,1,3}
+        self.assertEqual(tuple(chord[0]%12 for chord in _CLOCK_CHORDS),(5,1,8,3))
+        self.assertEqual(tuple(n for _,n in _CLOCK_HOOK[0]),(72,68,65))
+        self.assertEqual(_CLOCK_HOOK[0][1:],_CLOCK_HOOK[1][1:])
+        for voicing,phrase in zip(_CLOCK_CHORDS,_CLOCK_HOOK):
+            chord = {n%12 for n in voicing}
+            self.assertLessEqual(chord,f_minor)
+            self.assertEqual(tuple(step for step,_ in phrase),(0,6,8))
+            self.assertLessEqual({n%12 for _,n in phrase},chord)
 
     def test_drops_have_a_full_beat_of_space_and_read_on_small_speakers(self):
         rate, finish = 22050, INTRO+16

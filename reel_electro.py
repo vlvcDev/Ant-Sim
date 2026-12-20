@@ -94,6 +94,14 @@ def _stack(t, note, open_filter):
     return np.tanh(1.3*out)
 
 
+def _clock_lead(t,note):
+    # Body and a little late vibrato, without another pitch competing with the hook.
+    vibrato = .17*np.clip((t-.15)/.18,0.,1.)*np.sin(tau*5.4*t)
+    p = tau*_hz(note)*t+vibrato
+    return (.72*np.sin(p)+.24*np.sin(2*p)+.13*np.sin(3*p)*np.exp(-t/.23)
+            +.09*np.sin(4*p)*np.exp(-t/.11))
+
+
 def _glass(t,note):
     p = tau*_hz(note)*t
     return (.66*np.sin(p+.22*np.exp(-t/.075)*np.sin(2.03*p))
@@ -129,16 +137,20 @@ def _sweep(t,noise,up):
 # MIDI chord voicings and original motif, expressed in 16th-note slots.
 _NEON_CHORDS = ((42,54,57,61,64), (38,54,57,62,66),
                 (45,52,57,59,61), (40,52,56,59,66))
-_CLOCK_CHORDS = ((41,53,56,60,67), (37,53,56,60,65),
-                 (44,51,56,58,60), (39,51,55,58,65))
+# F natural minor: Fm–Db–Ab–Eb (i–bVI–bIII–bVII).
+# Inner voices stay close between chords; the bass alone spells the roots.
+_CLOCK_CHORDS = ((41,48,53,56), (37,49,53,56),
+                 (44,48,51,56), (39,46,51,55))
 _NEON_HOOK = (((0,78),(3,81),(6,85),(9,83),(13,80)),
               ((0,78),(4,76),(7,78),(10,81),(14,76)),
               ((0,81),(3,85),(6,88),(10,85),(13,83)),
               ((0,80),(4,83),(7,78),(10,76),(14,73)))
-_CLOCK_HOOK = (((0,72),(3,75),(6,77),(9,79),(13,75)),
-               ((0,72),(4,68),(7,72),(10,77),(14,75)),
-               ((0,72),(3,75),(6,80),(10,77),(13,75)),
-               ((0,70),(4,77),(7,74),(10,70),(14,72)))
+# A three-note call, then the same rhythm with a one-semitone answer.
+# C–Ab–F, Db–Ab–F, C–Eb–Ab, Bb–G–Eb. Every landing belongs to its chord.
+_CLOCK_HOOK = (((0,72),(6,68),(8,65)),
+               ((0,73),(6,68),(8,65)),
+               ((0,72),(6,75),(8,68)),
+               ((0,70),(6,67),(8,63)))
 
 
 def electro_battle(bus, rate, intro, finish, track):
@@ -223,12 +235,16 @@ def electro_battle(bus, rate, intro, finish, track):
                 place(air,at+.035,3.65*beat,.038,lambda t:_stack(t,n,.13),
                       a=.10,r=.17,gate=gate)
             for j,n in motif[:3]:
-                for delay,gain in ((0,.112),(.73,.047),(1.45,.024)):
+                echoes = ((0,.116),(.74,.034)) if bite else ((0,.112),(.73,.047),(1.45,.024))
+                for delay,gain in echoes:
                     place(air,at+(j/4+delay)*beat,.72*beat,gain,
                           lambda t:_glass(t,n+12),r=.12,gate=gate)
             if build:
-                chop(at+2.47*beat,.28*beat,motif[0][1]+12,.12,True,gate)
-                chop(at+2.74*beat,.24*beat,motif[0][1]+7,.13,False,gate)
+                if bite:
+                    chop(at+2.74*beat,.24*beat,motif[-1][1]+12,.08,False,gate)
+                else:
+                    chop(at+2.47*beat,.28*beat,motif[0][1]+12,.12,True,gate)
+                    chop(at+2.74*beat,.24*beat,motif[0][1]+7,.13,False,gate)
             continue
 
         if bite:
@@ -275,6 +291,21 @@ def electro_battle(bus, rate, intro, finish, track):
                 place(synths,at+q*beat+.004*i,beat*length,gain,
                       lambda t:_stack(t,n+12,.66 if bite else .90),
                       a=.021,r=.055)
+
+        if bite:
+            for k,(j,n) in enumerate(motif):
+                start = at+j*beat/4
+                length = beat*(1.18,.39,1.44 if switch else 1.68)[k]
+                place(synths,start,length,.191 if k==0 else .164,
+                      lambda t:_clock_lead(t,n),a=.013,r=.071)
+                if first_drop and k==0:
+                    place(synths,start,.58*beat,.041,
+                          lambda t:_stack(t,n-12,.55),a=.018,r=.07)
+            # An answer in the hook's own pitch, not a second competing melody.
+            chop(at+3.55*beat,.25*beat,motif[-1][1],.074,False)
+            if switch:
+                chop(at+3.80*beat,.16*beat,motif[-1][1],.059,True)
+            continue
 
         for k,(j,n) in enumerate(motif):
             if switch and k%2:

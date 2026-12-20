@@ -447,7 +447,7 @@ Instagram Reels and YouTube Shorts twice daily on an Ubuntu/Linux host.
 ### Ore Siege battle music
 
 Ore Siege picks one of two original, sample-free electro tracks per match seed:
-**Overclock** (136 BPM, staggered half-time drums and snarling bass) or
+**Overclock** (136 BPM, staggered half-time drums and a three-note F-minor hook) or
 **Neon Rush** (148 BPM, four-on-the-floor trance with detuned chords). Both
 tease their own melody first, pull the sound out for a beat, then return with
 a heavier drop. The synth-vowel chops and percussion grains are made from
