@@ -985,7 +985,7 @@ def main():
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege species")
     parser.add_argument("--music", choices=MUSIC_CHOICES, default="auto",
-                        help="Ore Siege battle score; auto rotates the two electro tracks by seed")
+                        help="Ore Siege battle score; auto rotates approved tracks, variety includes previews")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     parser.add_argument("--cave-layout", choices=("auto", *CAVE_LAYOUTS), default="auto",
                         help="Ore Siege cave geometry; auto rotates the approved layouts")

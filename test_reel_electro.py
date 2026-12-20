@@ -5,7 +5,7 @@ import wave
 
 import numpy as np
 
-from reel_electro import ELECTRO_TRACKS, _CLOCK_CHORDS, _CLOCK_HOOK, choose_music
+from reel_electro import BATTLE_ROTATION, GENRE_PREVIEWS, ELECTRO_TRACKS, _CLOCK_CHORDS, _CLOCK_HOOK, choose_music
 from reel_ore_siege_score import ore_siege_score
 from reel_timing import FPS, INTRO, REVEAL
 from render_reel import RATE, soundtrack
@@ -14,9 +14,12 @@ from render_reel import RATE, soundtrack
 class ElectroScoreTests(unittest.TestCase):
     def test_seed_rotates_tracks_reproducibly(self):
         picks = tuple(choose_music(i) for i in range(50))
-        self.assertEqual(set(picks),set(ELECTRO_TRACKS))
+        self.assertEqual(set(picks),set(BATTLE_ROTATION))
         self.assertEqual(picks,tuple(choose_music(i) for i in range(50)))
-        for track in (*ELECTRO_TRACKS,"march"):
+        expanded = tuple(choose_music(i,"variety") for i in range(80))
+        self.assertEqual(set(expanded),set((*BATTLE_ROTATION,*GENRE_PREVIEWS)))
+        self.assertEqual(expanded,tuple(choose_music(i,"variety") for i in range(80)))
+        for track in (*BATTLE_ROTATION,*GENRE_PREVIEWS):
             self.assertEqual(choose_music(711,track),track)
         with self.assertRaises(ValueError):
             choose_music(711,"not-a-track")

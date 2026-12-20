@@ -10,13 +10,17 @@ from reel_cave_in_audio import cave_in_cue
 
 
 ELECTRO_TRACKS = ("overclock", "neon-rush")
-MUSIC_CHOICES = ("auto", *ELECTRO_TRACKS, "march")
+BATTLE_ROTATION = (*ELECTRO_TRACKS, "march")
+GENRE_PREVIEWS = ("tech-death", "rock", "riddim", "trip-hop")
+MUSIC_CHOICES = ("auto", "variety", *BATTLE_ROTATION, *GENRE_PREVIEWS)
 _BPM = {"overclock": 136, "neon-rush": 148}
 
 
 def choose_music(seed, choice="auto"):
     if choice == "auto":
-        return Random(f"ore-siege/music/v1/{seed}").choice(ELECTRO_TRACKS)
+        return Random(f"ore-siege/music/v2/{seed}").choice(BATTLE_ROTATION)
+    if choice == "variety":
+        return Random(f"ore-siege/music/variety/v1/{seed}").choice((*BATTLE_ROTATION,*GENRE_PREVIEWS))
     if choice not in MUSIC_CHOICES:
         raise ValueError(f"Unknown Ore Siege soundtrack: {choice!r}")
     return choice

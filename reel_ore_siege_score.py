@@ -4,7 +4,7 @@ from math import ceil
 
 import numpy as np
 
-from reel_electro import electro_battle
+from reel_electro import ELECTRO_TRACKS, electro_battle
 
 # Keep the approved battle phrase independent of the opening and finale.
 BATTLE_MOTIF = (62,65,64,69)
@@ -89,9 +89,18 @@ def ore_siege_score(bus, rate, intro, finish, *, track="march"):
         s.drum(at,gain,until=intro,high=high)
     # Four minor-key harmonies, with some bars left deliberately unfilled.
     # The melody shows up briefly every eight bars rather than looping on top.
-    if track != "march":
+    if track in ELECTRO_TRACKS:
         electro_battle(bus,rate,intro,finish,track)
-    else:
+    elif track in ("tech-death","rock"):
+        from reel_guitar_beds import guitar_battle
+        guitar_battle(bus,rate,intro,finish,track)
+    elif track == "riddim":
+        from reel_riddim import riddim_battle
+        riddim_battle(bus,rate,intro,finish)
+    elif track == "trip-hop":
+        from reel_trip_hop import trip_hop_battle
+        trip_hop_battle(bus,rate,intro,finish)
+    elif track == "march":
         chords = ((38,50,57,65),(34,50,53,62),(43,50,58,65),(33,45,52,62))
         bar = 4*MARCH_BEAT
         for i in range(max(0,ceil((finish-intro)/bar))):
@@ -110,6 +119,9 @@ def ore_siege_score(bus, rate, intro, finish, *, track="march"):
             if i%8==4:
                 for beat,pitch in zip((.53,1.09,1.81,2.7),BATTLE_MOTIF):
                     s.pluck(at+MARCH_BEAT*beat,pitch,.46,.047,until=finish,soft=True)
+
+    else:
+        raise ValueError(f"Unknown Ore Siege battle bed: {track!r}")
 
     # Separate victory fanfare. A climbing answer and drum pickup make
     # room for the held major chord on the flagpole's visible settle.
