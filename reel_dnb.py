@@ -1,4 +1,4 @@
-"""Cave Pressure: an original, sample-free rolling drum-and-bass battle bed."""
+"""Cave Pressure: an original, sample-free minimal drum-and-bass-inspired battle bed."""
 from functools import lru_cache
 from math import ceil, tau
 import numpy as np
@@ -8,17 +8,13 @@ _STEP = 60 / _BPM / 4
 _BAR = 16 * _STEP
 _DROP_BAR = 2
 
-# C minor: i – bVI – iv – V7. Sustained chords behind the drums and bass.
+# C minor: i – bVI – iv – V7. Sustained chords behind the drums.
 _HARMONY = (
-    (36, (60, 63, 67)),
-    (32, (56, 60, 63)),
-    (29, (53, 56, 60)),
-    (31, (55, 59, 62, 65)),
+    (60, 63, 67),
+    (56, 60, 63),
+    (53, 56, 60),
+    (55, 59, 62, 65),
 )
-_ROLL = ((0, 0, 5.7, 1.), (6, 7, 1.8, .86),
-         (8, 0, 1.85, .84), (10, 0, 3.75, 1.), (14, 7, 1.8, .79))
-_LIFT = ((0, 0, 3.6, 1.), (4, 12, 3.6, .79),
-         (8, 7, 1.8, .86), (10, 0, 5.7, 1.))
 
 
 def _hz(n):
@@ -50,26 +46,6 @@ def _hat(t, highs, opened):
         -t / (.057 if opened else .012))
 
 
-def _reese(t, note, color, rate):
-    """Independently stable sine sub beneath two moving, detuned saws."""
-    f = _hz(note)
-    p = tau * f * t
-    lfo = tau * (5.8 if color else 2.9) * t
-    cutoff = 235 + (810 if color else 580) * (.53 + .47 * np.cos(lfo + .85 * color))
-    mid = np.zeros_like(t)
-    for h in range(2, min(24, int(.43 * rate / f)) + 1):
-        hz = h * f
-        highpass = hz / np.sqrt(hz * hz + 115 ** 2)
-        lowpass = 1 / (1 + (hz / cutoff) ** 3)
-        bump = .44 * np.exp(-.5 * ((hz - .78 * cutoff) / 175) ** 2)
-        wave = (.57 * np.sin(h * p * .992 + .2 * h)
-                + .43 * np.sin(h * p * 1.008 - .26 * h))
-        mid += (-1) ** (h + 1) * (lowpass + bump) * highpass * wave / h ** .82
-    return (.40 * np.sin(p) + .61 * np.tanh(2.7 * mid)
-            + .29 * np.tanh(1.5 * (np.sin(6*p + (.72 + .4*np.cos(lfo))*np.sin(3*p))
-                                   + .42*np.sin(9*p + .18))))
-
-
 def _chord(t, note):
     p = tau * _hz(note) * t
     return (.59 * np.sin(p) + .24 * np.sin(1.003 * p + .5)
@@ -83,7 +59,7 @@ def dnb_battle(bus, rate, intro, finish):
     count = stop - start
     if count < 2:
         return
-    kit, bass, music = (np.zeros(count, dtype=np.float32) for _ in range(3))
+    kit, music = (np.zeros(count, dtype=np.float32) for _ in range(2))
     duck = np.ones(count, dtype=np.float32)
 
     @lru_cache(maxsize=24)
@@ -115,15 +91,11 @@ def dnb_battle(bus, rate, intro, finish):
         return (y * _env(t, n / rate, .0016, .012)).astype(np.float32)
 
     @lru_cache(maxsize=96)
-    def voice(kind, note, steps, color):
+    def voice(note, steps):
         n = max(2, round(steps * _STEP * rate))
         t = np.arange(n, dtype=np.float32) / rate
-        if kind == "bass":
-            y = _reese(t, note, color, rate)
-            attack, release = .009, .023
-        else:
-            y = _chord(t, note)
-            attack, release = .060, .16
+        y = _chord(t, note)
+        attack, release = .060, .16
         return (y * _env(t, n / rate, attack, release)).astype(np.float32)
 
     def add(lane, at, sound, gain, gate=None):
@@ -151,16 +123,15 @@ def dnb_battle(bus, rate, intro, finish):
             curve = 1. - depth * np.exp(-t / (.026 if kind == "kick" else .016))
             duck[pos:pos+n] = np.minimum(duck[pos:pos+n], curve)
 
-    def note(lane, kind, at, pitch, steps, gain, color=0, gate=None):
-        add(lane, at, voice(kind, pitch, steps, color), gain, gate)
+    def note(at, pitch, steps, gain, gate=None):
+        add(music, at, voice(pitch, steps), gain, gate)
 
     for bar in range(ceil(count / rate / _BAR)):
         at = bar * _BAR
         tease = bar < _DROP_BAR
         phrase = bar if tease else (bar - _DROP_BAR) % 12
         h = bar % 4 if tease else phrase % 4
-        root, harmony = _HARMONY[h]
-        lift = not tease and 8 <= phrase < 12
+        harmony = _HARMONY[h]
         breakbar = not tease and phrase == 7
         gate = at + (12 * _STEP if bar == 1 else 14 * _STEP) if bar == 1 or breakbar else None
         kick_slots = (0,) if tease else (0, 10)
@@ -191,17 +162,10 @@ def dnb_battle(bus, rate, intro, finish):
             if phrase in (0, 8):
                 hit("crash", at, .18, gate)
 
-        if tease:
-            note(bass, "bass", at, root, 9., .15, 0, gate)
-        else:
-            for index, (slot, shift, span, weight) in enumerate(_LIFT if lift else _ROLL):
-                note(bass, "bass", at + slot * _STEP, root + shift, span,
-                     .49 * weight, (index + int(lift)) % 2, gate)
-
         for pitch in harmony:
-            note(music, "chord", at, pitch, 14.8, .071 if tease else .048, 0, gate)
+            note(at, pitch, 14.8, .071 if tease else .048, gate)
 
-    raw = kit + bass * duck + music * (.83 + .17 * duck)
+    raw = kit + music * (.83 + .17 * duck)
     out = .58 * np.tanh(raw / .66)
     tail = min(count, max(2, round(.065 * rate)))
     out[-tail:] *= np.linspace(1., 0., tail, dtype=np.float32)
