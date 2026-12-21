@@ -97,6 +97,12 @@ def ore_siege_score(bus, rate, intro, finish, *, track="march"):
     elif track == "neoclassical":
         from reel_neoclassical import neoclassical_battle
         neoclassical_battle(bus,rate,intro,finish)
+    elif track == "jungle":
+        from reel_jungle import jungle_battle
+        jungle_battle(bus,rate,intro,finish)
+    elif track == "dnb":
+        from reel_dnb import dnb_battle
+        dnb_battle(bus,rate,intro,finish)
     elif track == "trip-hop":
         from reel_trip_hop import trip_hop_battle
         trip_hop_battle(bus,rate,intro,finish)
