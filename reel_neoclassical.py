@@ -25,6 +25,7 @@ _PROGRESSION = (
     "Dm", "F", "Gm", "A7",
     "F", "C", "Gm", "A7",
     "Dm", "Gm", "Bb", "A7",
+    "Dm", "Gm", "Bb", "A7",
 )
 # Entries are (sixteenth position, pitch, sixteenths, weight).
 # Show the full question and answer in the first four bars (6.5 s). The repeated
@@ -54,6 +55,38 @@ _EPISODE = (
     ((0, 71, 3, .69), (4, 72, 7, .77)),
     ((0, 74, 6, .80), (8, 70, 4, .76)),
     ((0, 73, 5, .76), (8, 76, 3, .79), (12, 81, 3, .86)),
+)
+
+
+# Following three four-bar phrases, a four-bar solo takes the spotlight.
+# Written rather than randomly sampled: a D-minor broken-chord motif climbs,
+# is answered in G minor, accelerates through Bb, and cadences on C# over A7.
+# Half-sixteenth positions give one brief 32nd-note flourish per climax.
+_SOLO_START = 12
+_SOLO = (
+    ((0, 74, 2, 1.), (2, 77, 1, .83), (3, 81, 1, .9),
+     (4, 86, 3, 1.12), (7, 84, 1, .78), (8, 81, 1, .92),
+     (9, 77, 1, .80), (10, 79, 1, .88), (11, 81, 1, .91),
+     (12, 84, 1, 1.), (13, 86, 1, .86), (14, 88, 1, .86),
+     (15, 89, 1, 1.)),
+    ((0, 91, 3, 1.12), (3, 89, 1, .83), (4, 86, 2, 1.),
+     (6, 82, 1, .85), (7, 86, 1, .9), (8, 91, 2, 1.07),
+     (10, 89, 1, .83), (11, 86, 1, .84), (12, 85, 1, .77),
+     (13, 86, 1, .89), (14, 82, 1, .84), (15, 79, 1, .87)),
+    ((0, 82, 1, 1.), (1, 86, 1, .81), (2, 89, 1, .90),
+     (3, 94, 1, .92), (4, 93, 2, 1.09), (6, 89, 1, .82),
+     (7, 86, 1, .84), (8, 82, .5, .90), (8.5, 84, .5, .73),
+     (9, 86, .5, .84), (9.5, 88, .5, .76),
+     (10, 89, .5, .96), (10.5, 91, .5, .83),
+     (11, 93, .5, .90), (11.5, 94, .5, 1.),
+     (12, 89, 3.5, 1.15)),
+    ((0, 88, 1, 1.), (1, 85, 1, .86), (2, 81, 1, .86),
+     (3, 79, 1, .82), (4, 85, 1, 1.), (5, 88, 1, .88),
+     (6, 91, 1, 1.), (7, 93, 1, 1.04), (8, 91, .5, 1.),
+     (8.5, 89, .5, .78), (9, 88, .5, .89), (9.5, 86, .5, .78),
+     (10, 85, .5, .91), (10.5, 82, .5, .78), (11, 81, .5, .89),
+     (11.5, 79, .5, .78), (12, 76, 1, .95), (13, 74, 1, .83),
+     (14, 73, 2, 1.03)),
 )
 
 
@@ -93,6 +126,7 @@ def neoclassical_battle(bus, rate, intro, finish):
             release = .057
         else:
             cello = voice == "cello"
+            solo = voice == "solo"
             # Alternate bow direction via transients. Vibrato blooms after the
             # onset; quick détaché notes remain mostly centered on the pitch.
             bloom = _soft_ramp(t, .100 if cello else .137)
@@ -111,8 +145,9 @@ def neoclassical_battle(bus, rate, intro, finish):
             # Tiny bow-pressure swells, with soft releases rather than gates.
             y *= (.79 + .17 * np.sin(np.pi * t / length)
                   + .04 * np.sin(tau * 3.1 * t + .66 * bow))
-            y *= _soft_ramp(t, min(length * .30, .024 if cello else .031))
-            release = min(length * .32, .072 if cello else .081)
+            attack = .014 if solo else .024 if cello else .031
+            y *= _soft_ramp(t, min(length * .30, attack))
+            release = min(length * .32, .040 if solo else .072 if cello else .081)
         y *= _soft_ramp(length - t, release)
         return y
 
@@ -126,7 +161,8 @@ def neoclassical_battle(bus, rate, intro, finish):
         section_bar = bar % len(_PROGRESSION)
         phrase_bar = section_bar % 4
         episode = 8 <= section_bar < 12
-        returning = section_bar >= 12
+        solo = _SOLO_START <= section_bar < _SOLO_START + len(_SOLO)
+        returning = section_bar >= _SOLO_START + len(_SOLO)
         at = bar * _BAR
         bass, fifth, upper = _HARMONY[_PROGRESSION[section_bar]]
         # Ground rhythm breathes on beats two and four; at the dominant,
@@ -136,7 +172,7 @@ def neoclassical_battle(bus, rate, intro, finish):
         if phrase_bar == 3:
             low = ((0., 1.65, bass, .153), (2., 1.42, fifth, .112))
         for index, (beat, length, pitch, gain) in enumerate(low):
-            add(at + beat * _BEAT, length, pitch, gain, "cello",
+            add(at + beat * _BEAT, length, pitch, gain * (.88 if solo else 1.), "cello",
                 -1 if index % 2 else 1)
         if not episode and phrase_bar in (0, 2):
             add(at, 1.04, 38 if phrase_bar == 0 else 45, .13, "kettle")
@@ -149,9 +185,9 @@ def neoclassical_battle(bus, rate, intro, finish):
                 (0., 0), (1., 1), (2., 3), (2.5, 2))
         for index, (beat, degree) in enumerate(continuo):
             add(at + beat * _BEAT, .65 if episode else .54, upper[degree],
-                (.115 if episode else .091) * (1.0 if index % 2 == 0 else .78),
+                (.070 if solo else .115 if episode else .091) * (1.0 if index % 2 == 0 else .78),
                 "pluck")
-        line = (_EPISODE if episode else _ANSWER if 4 <= section_bar < 8
+        line = (_SOLO if solo else _EPISODE if episode else _ANSWER if 4 <= section_bar < 8
                 else _SUBJECT)[phrase_bar]
         if returning:
             add(at, 1.66, upper[1], .067, "cello")
@@ -160,8 +196,8 @@ def neoclassical_battle(bus, rate, intro, finish):
             offset = at + step * _BEAT / 4
             duration = (length / 4) * (.91 if length <= 2 else .96)
             direction = -1 if index % 2 else 1
-            add(offset, duration, pitch, accent * (.145 if episode else .221),
-                "violin", direction)
+            add(offset, duration, pitch, accent * (.285 if solo else .145 if episode else .221),
+                "solo" if solo else "violin", direction)
             if returning and length >= 3:
                 add(offset + .010, duration * .97, pitch - 12, accent * .060,
                     "cello", -direction)
