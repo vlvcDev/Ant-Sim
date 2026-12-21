@@ -8,14 +8,13 @@ _STEP = 60 / _BPM / 4
 _BAR = 16 * _STEP
 _DROP_BAR = 2
 
-# C minor: i – bVI – iv – V7. The B-natural at the end answers into C.
+# C minor: i – bVI – iv – V7. Sustained chords behind the drums and bass.
 _HARMONY = (
-    (36, (60, 63, 67), (79, 75, 72)),
-    (32, (56, 60, 63), (75, 72, 68)),
-    (29, (53, 56, 60), (77, 72, 68)),
-    (31, (55, 59, 62, 65), (74, 77, 71)),
+    (36, (60, 63, 67)),
+    (32, (56, 60, 63)),
+    (29, (53, 56, 60)),
+    (31, (55, 59, 62, 65)),
 )
-_HOOK = ((0, 4.65), (6, 2.70), (10, 4.90))
 _ROLL = ((0, 0, 5.7, 1.), (6, 7, 1.8, .86),
          (8, 0, 1.85, .84), (10, 0, 3.75, 1.), (14, 7, 1.8, .79))
 _LIFT = ((0, 0, 3.6, 1.), (4, 12, 3.6, .79),
@@ -71,15 +70,6 @@ def _reese(t, note, color, rate):
                                    + .42*np.sin(9*p + .18))))
 
 
-def _lead(t, note, bright):
-    p = tau * _hz(note) * t
-    shimmer = .10 * np.sin(tau * 5.6 * t) * np.clip(t / .12, 0., 1.)
-    fundamental = np.sin(p + shimmer + .42 * np.exp(-t / .18) * np.sin(p))
-    edge = .34 * np.sin(2.004 * p) + .22 * np.sin(2.992 * p + .33)
-    edge += .11 * np.sin(4.01 * p) * np.exp(-t / .11)
-    return np.tanh(.89 * (fundamental + (1. if bright else .26) * edge))
-
-
 def _chord(t, note):
     p = tau * _hz(note) * t
     return (.59 * np.sin(p) + .24 * np.sin(1.003 * p + .5)
@@ -131,9 +121,6 @@ def dnb_battle(bus, rate, intro, finish):
         if kind == "bass":
             y = _reese(t, note, color, rate)
             attack, release = .009, .023
-        elif kind == "lead":
-            y = _lead(t, note, color)
-            attack, release = .012, .045
         else:
             y = _chord(t, note)
             attack, release = .060, .16
@@ -172,7 +159,7 @@ def dnb_battle(bus, rate, intro, finish):
         tease = bar < _DROP_BAR
         phrase = bar if tease else (bar - _DROP_BAR) % 12
         h = bar % 4 if tease else phrase % 4
-        root, harmony, hook = _HARMONY[h]
+        root, harmony = _HARMONY[h]
         lift = not tease and 8 <= phrase < 12
         breakbar = not tease and phrase == 7
         gate = at + (12 * _STEP if bar == 1 else 14 * _STEP) if bar == 1 or breakbar else None
@@ -211,12 +198,6 @@ def dnb_battle(bus, rate, intro, finish):
                 note(bass, "bass", at + slot * _STEP, root + shift, span,
                      .49 * weight, (index + int(lift)) % 2, gate)
 
-        for (slot, span), pitch in zip(_HOOK, hook):
-            note(music, "lead", at + slot * _STEP, pitch, span,
-                 .13 if tease else .18 if lift else .15, int(not tease), gate)
-            if not tease and lift and slot != 10:
-                note(music, "lead", at + (slot + .75) * _STEP, pitch, span - .75,
-                     .026, 0, gate)
         for pitch in harmony:
             note(music, "chord", at, pitch, 14.8, .071 if tease else .048, 0, gate)
 
