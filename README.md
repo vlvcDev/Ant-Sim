@@ -452,9 +452,11 @@ and **Trip-Hop** (92 BPM, swung keys and bass) by match seed. Pin a track
 with `--music march`, `--music overclock`, `--music neon-rush`, or
 `--music trip-hop`.
 
-Four original genre previews are selectable with `--music rock`,
-`--music neoclassical`, `--music jungle`, and `--music dnb`. Try
-`--music variety` to rotate all eight by seed. The opening motif, victory
+Seven original genre previews are selectable with `--music rock`,
+`--music neoclassical`, `--music jungle`, `--music dnb`,
+`--music fault-step`, `--music glass-circuit`, and `--music redline`.
+The last three use drum grooves and quiet chords without a lead or bass.
+Try `--music variety` to rotate all eleven by seed. The opening motif, victory
 fanfare, and cutaway/event sounds are independent of the battle music.
 
 ### Ore Siege acceleration

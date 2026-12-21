@@ -15,7 +15,8 @@ class ElectroScoreTests(unittest.TestCase):
     def test_seed_rotates_tracks_reproducibly(self):
         picks = tuple(choose_music(i) for i in range(50))
         self.assertEqual(set(picks),{"overclock", "neon-rush", "march", "trip-hop"})
-        self.assertEqual(set(GENRE_PREVIEWS),{"rock", "neoclassical", "jungle", "dnb"})
+        self.assertEqual(set(GENRE_PREVIEWS),{"rock", "neoclassical", "jungle", "dnb",
+                                             "fault-step", "glass-circuit", "redline"})
         for removed in ("riddim", "tech-death"):
             with self.assertRaises(ValueError):
                 choose_music(711,removed)

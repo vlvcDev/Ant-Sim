@@ -103,6 +103,9 @@ def ore_siege_score(bus, rate, intro, finish, *, track="march"):
     elif track == "dnb":
         from reel_dnb import dnb_battle
         dnb_battle(bus,rate,intro,finish)
+    elif track in ("fault-step", "glass-circuit", "redline"):
+        from reel_minimal_breaks import minimal_break_battle
+        minimal_break_battle(bus,rate,intro,finish,track)
     elif track == "trip-hop":
         from reel_trip_hop import trip_hop_battle
         trip_hop_battle(bus,rate,intro,finish)

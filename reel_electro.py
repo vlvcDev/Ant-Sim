@@ -11,7 +11,8 @@ from reel_cave_in_audio import cave_in_cue
 
 ELECTRO_TRACKS = ("overclock", "neon-rush")
 BATTLE_ROTATION = (*ELECTRO_TRACKS, "march", "trip-hop")
-GENRE_PREVIEWS = ("rock", "neoclassical", "jungle", "dnb")
+GENRE_PREVIEWS = ("rock", "neoclassical", "jungle", "dnb",
+                  "fault-step", "glass-circuit", "redline")
 MUSIC_CHOICES = ("auto", "variety", *BATTLE_ROTATION, *GENRE_PREVIEWS)
 _BPM = {"overclock": 136, "neon-rush": 148}
 
