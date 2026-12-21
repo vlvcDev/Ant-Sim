@@ -15,7 +15,7 @@ class GenreBedsTests(unittest.TestCase):
         ore_siege_score(base,rate,INTRO,finish)
         start, stop = INTRO*rate, finish*rate
         distinct = set()
-        for track in GENRE_PREVIEWS:
+        for track in (*GENRE_PREVIEWS, "trip-hop"):
             with self.subTest(track=track):
                 a,b = np.zeros_like(base),np.zeros_like(base)
                 for score in (a,b):
@@ -29,14 +29,14 @@ class GenreBedsTests(unittest.TestCase):
                 self.assertLess(np.max(np.abs(cue)),.61)
                 self.assertLess(abs(cue[-1]),.004)
                 distinct.add(cue.tobytes())
-        self.assertEqual(len(distinct),len(GENRE_PREVIEWS))
+        self.assertEqual(len(distinct),len(GENRE_PREVIEWS)+1)
 
     def test_short_match_truncates_the_genre_bed_without_spill(self):
         rate, finish = 22050, INTRO+.037
         base = np.zeros(round((finish+REVEAL)*rate),np.float32)
         ore_siege_score(base,rate,INTRO,finish)
         end = round(finish*rate)
-        for track in GENRE_PREVIEWS:
+        for track in (*GENRE_PREVIEWS, "trip-hop"):
             with self.subTest(track=track):
                 mix = np.zeros_like(base)
                 ore_siege_score(mix,rate,INTRO,finish,track=track)

@@ -91,12 +91,12 @@ def ore_siege_score(bus, rate, intro, finish, *, track="march"):
     # The melody shows up briefly every eight bars rather than looping on top.
     if track in ELECTRO_TRACKS:
         electro_battle(bus,rate,intro,finish,track)
-    elif track in ("tech-death","rock"):
+    elif track == "rock":
         from reel_guitar_beds import guitar_battle
         guitar_battle(bus,rate,intro,finish,track)
-    elif track == "riddim":
-        from reel_riddim import riddim_battle
-        riddim_battle(bus,rate,intro,finish)
+    elif track == "neoclassical":
+        from reel_neoclassical import neoclassical_battle
+        neoclassical_battle(bus,rate,intro,finish)
     elif track == "trip-hop":
         from reel_trip_hop import trip_hop_battle
         trip_hop_battle(bus,rate,intro,finish)

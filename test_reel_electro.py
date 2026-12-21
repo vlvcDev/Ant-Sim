@@ -14,7 +14,11 @@ from render_reel import RATE, soundtrack
 class ElectroScoreTests(unittest.TestCase):
     def test_seed_rotates_tracks_reproducibly(self):
         picks = tuple(choose_music(i) for i in range(50))
-        self.assertEqual(set(picks),set(BATTLE_ROTATION))
+        self.assertEqual(set(picks),{"overclock", "neon-rush", "march", "trip-hop"})
+        self.assertEqual(set(GENRE_PREVIEWS),{"rock", "neoclassical"})
+        for removed in ("riddim", "tech-death"):
+            with self.assertRaises(ValueError):
+                choose_music(711,removed)
         self.assertEqual(picks,tuple(choose_music(i) for i in range(50)))
         expanded = tuple(choose_music(i,"variety") for i in range(80))
         self.assertEqual(set(expanded),set((*BATTLE_ROTATION,*GENRE_PREVIEWS)))

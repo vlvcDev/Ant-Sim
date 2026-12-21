@@ -447,13 +447,13 @@ Instagram Reels and YouTube Shorts twice daily on an Ubuntu/Linux host.
 ### Ore Siege battle music
 
 The default `--music auto` rotates **March** (the original cave score),
-**Overclock** (136 BPM, half-time electro), and **Neon Rush** (148 BPM, trance)
-by match seed. Pin a track with `--music march`, `--music overclock`, or
-`--music neon-rush`.
+**Overclock** (136 BPM, half-time electro), **Neon Rush** (148 BPM, trance),
+and **Trip-Hop** (92 BPM, swung keys and bass) by match seed. Pin a track
+with `--music march`, `--music overclock`, `--music neon-rush`, or
+`--music trip-hop`.
 
-Four original genre previews are selectable with `--music tech-death`,
-`--music rock`, `--music riddim`, and `--music trip-hop`. Try
-`--music variety` to rotate all seven by seed. The opening motif, victory
+Two original genre previews are selectable with `--music rock` and
+`--music neoclassical`. Try `--music variety` to rotate all six by seed. The opening motif, victory
 fanfare, and cutaway/event sounds are independent of the battle music.
 
 ### Ore Siege acceleration
