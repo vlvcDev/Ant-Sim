@@ -1,25 +1,27 @@
 # Ore Siege export quality
 
-Ore Siege now defaults to a lossless RGB H.264 master in MP4 with lossless
-ALAC audio. The renderer still draws at 540×960 and applies the existing
-exact 2× nearest-neighbor enlargement to 1080×1920. No color subsampling or
-lossy quantization is applied to the video. No lossy audio codec is used.
+Ore Siege defaults to a high-quality, phone-compatible H.264 High Profile
+MP4: 1080×1920, 30 FPS, CRF 8, capped variable bitrate (20 Mbps maximum
+VBV rate, 30 Mbps-sized buffer), BT.709 limited-range YUV 4:2:0, AAC
+at 48 kHz. The original 540×960 art is enlarged exactly 2× using nearest
+neighbor. The posting file is encoded once from the simulation's original
+RGB pixels rather than a compressed review clip.
 
 ```sh
-python render_reel.py --mode ore-siege --seed 12224669 --lossless --output master.mp4
+python render_reel.py --mode ore-siege --seed 12224669 --output master.mp4
 ```
 
-For a review-only H.264/AAC clip, explicitly select `--preview-encode`.
-The preview is not a lossless posting master.
+For a review-only lower-quality H.264/AAC clip, explicitly select
+`--preview-encode` (the previous CRF 19 settings). A size-limited chat
+preview is not a posting master.
 
-Platform compatibility is not guaranteed: Meta's
-[Reels publishing specifications](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api)
-list H.264 or HEVC video, AAC audio, and an upper video bitrate limit. The
-RGB lossless H.264 profile and ALAC audio may be rejected. Do not claim that
-a file is platform-compatible before testing; do not silently convert a
-lossless master to lossy media to get an upload through. Instagram or a
-scheduling service may independently re-encode uploaded material.
+`--lossless` remains available for archival RGB/ALAC exports, with exact
+round-trip pixel/audio tests. It is not a compatible posting master:
+the previous lossless H.264 RGB file appeared green on the owner's phone.
+Meta's [Reels publishing specifications](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api)
+also list AAC audio rather than ALAC. Instagram may independently re-encode
+uploaded material.
 
-`test_reel_export_quality` verifies that the production encoding path decodes
-back to the exact original RGB pixels (after reversing the exact 2× scale)
-and original 16-bit PCM soundtrack samples.
+`test_reel_export_quality` verifies the archival mode round-trips exactly
+and checks that the default file uses ordinary H.264 High Profile, correct
+BT.709 metadata and near-original sample colors.

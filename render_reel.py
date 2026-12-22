@@ -358,16 +358,31 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
     return total_frames/FPS if exact_finish else total_frames//FPS
 
 
-def reel_encoding_args(*, lossless):
-    """Preserve RGB pixels and PCM audio for masters; previews are explicit."""
+def reel_encoding_args(*, lossless=False, preview=False):
+    """Choose a phone-compatible HQ master, or an explicit archival/preview mode."""
     if lossless:
         return (["-c:a", "alac"],
                 ["-vf", "scale=1080:1920:flags=neighbor,format=rgb24",
                  "-c:v", "libx264rgb", "-threads", "3", "-preset", "fast",
                  "-crf", "0", "-pix_fmt", "rgb24"])
-    return (["-c:a", "aac", "-b:a", "128k"],
-            ["-vf", "scale=1080:1920:flags=neighbor", "-c:v", "libx264",
-             "-threads", "3", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p"])
+    if preview:
+        return (["-c:a", "aac", "-b:a", "128k"],
+                ["-vf", "scale=1080:1920:flags=neighbor", "-c:v", "libx264",
+                 "-threads", "3", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p"])
+    # RGB H.264 (including lossless) may decode as YUV on mobile hardware.
+    # Convert directly from the original pixels to ordinary limited-range
+    # BT.709 4:2:0 once, with explicit matching metadata and a high quality
+    # target. Capped VBR prevents excessive bitrates in very busy scenes.
+    return (["-c:a", "aac", "-ar", "48000", "-b:a", "128k"],
+            ["-vf", "scale=1080:1920:flags=neighbor+accurate_rnd+full_chroma_int:"
+             "in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p",
+             "-c:v", "libx264", "-threads", "3", "-preset", "medium",
+             "-crf", "8", "-maxrate", "20M", "-bufsize", "30M",
+             "-profile:v", "high", "-level:v", "4.1", "-pix_fmt", "yuv420p",
+             "-colorspace", "bt709", "-color_primaries", "bt709",
+             "-color_trc", "bt709", "-color_range", "tv",
+             "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:"
+             "matrix_coefficients=1:video_full_range_flag=0"])
 
 
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
@@ -382,13 +397,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
            two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None,
            bullet_ant=False, bullet_ant_force=False, fire_trio=False, fire_trio_force=False,
-           acid_volley=False, acid_volley_force=False, music="auto", ant_hats=None, lossless=None):
+           acid_volley=False, acid_volley_force=False, music="auto", ant_hats=None, lossless=False, preview_encode=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
-    if lossless is None:
-        lossless = hybrid
+    if lossless and preview_encode:
+        raise ValueError("Choose either lossless or preview encoding, not both.")
     if ant_hats and not hybrid:
         raise ValueError("--ant-hats only applies to Ore Siege.")
     if music != "auto" and not hybrid:
@@ -713,7 +728,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                    "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size",
                    f"{SIZE[0]}x{SIZE[1]}", "-framerate", str(FPS), "-i", "pipe:0"]
-            audio_args, video_args = reel_encoding_args(lossless=lossless)
+            audio_args, video_args = reel_encoding_args(lossless=lossless, preview=preview_encode or not hybrid)
             if not silent:
                 audio = Path(scratch, "score.wav")
                 soundtrack(audio, duration, siege_cues=siege_cues, tunnel_ticks=tunnel_ticks,
@@ -722,7 +737,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                 if cutscene is not None:
                     insert_soundtrack(audio, cutscene)
                 cmd += ["-i", str(audio), *audio_args]
-            cmd += [*video_args, "-movflags", "+faststart", str(temp_video)]
+            cmd += [*video_args, "-movflags", "+faststart+write_colr" if hybrid and not lossless and not preview_encode else "+faststart", str(temp_video)]
             with subprocess.Popen(cmd, stdin=subprocess.PIPE) as ffmpeg:
                 assert ffmpeg.stdin is not None
                 try:
@@ -1009,10 +1024,9 @@ def main():
                         help="Ore Siege battle score; auto rotates approved tracks, variety includes previews")
     encoding = parser.add_mutually_exclusive_group()
     encoding.add_argument("--lossless", action="store_true", dest="lossless",
-                          help="RGB lossless H.264 and ALAC master (Ore Siege default)")
-    encoding.add_argument("--preview-encode", action="store_false", dest="lossless",
+                          help="RGB/ALAC archival master (may not play on phones)")
+    encoding.add_argument("--preview-encode", action="store_true", dest="preview_encode",
                           help="explicit lossy H.264/AAC preview, not a posting master")
-    parser.set_defaults(lossless=None)
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     parser.add_argument("--cave-layout", choices=("auto", *CAVE_LAYOUTS), default="auto",
                         help="Ore Siege cave geometry; auto rotates the approved layouts")
@@ -1065,7 +1079,7 @@ def main():
                         help="override the seeded ceiling shaft color (forces a shaft if none was rolled)")
     options = parser.parse_args()
     try:
-        scores = render(options.output, options.seed, silent=options.silent, music=options.music, ant_hats=options.ant_hats, lossless=options.lossless, layout=options.layout,
+        scores = render(options.output, options.seed, silent=options.silent, music=options.music, ant_hats=options.ant_hats, lossless=options.lossless, preview_encode=options.preview_encode, layout=options.layout,
                         duration=options.duration, mode=options.mode, home_muster=options.home_muster,
                         capture_ore_cooldown=options.capture_ore_cooldown, capture_garrison=options.capture_garrison,
                         starting_ants=options.starting_ants,
