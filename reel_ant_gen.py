@@ -15,6 +15,7 @@ class AntLook:
     marking: int
     trim: int
     jaw_style: int
+    hat: str | None = None
 
 
 @lru_cache(maxsize=512)

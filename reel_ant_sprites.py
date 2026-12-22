@@ -5,6 +5,7 @@ from math import cos, pi, sin
 import pygame as pg
 
 from reel_ant_gen import JAW_PROFILES, SHELL_MARKS
+from reel_ant_hats import draw_hat
 
 INK = (11, 16, 31)
 WHITE = (243, 246, 255)
@@ -301,6 +302,8 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
         j = min(((light-1)%len(top),(light+1)%len(top)),
                 key=lambda i: top[i][1]+.30*top[i][0])
         pg.draw.line(tile, blend(color,WHITE,.45), top[light],top[j], density)
+        if is_head and look is not None and look.hat:
+            draw_hat(tile, head_point, look.hat, density)
 
     legs = []
     for side in (-1,1):
