@@ -14,6 +14,7 @@ from reel_roster import (
     CAVE_PREFIXES, CAVE_TAILS, DEADPAN_NAMES, MEME_ENDINGS, ODDBALL_NAMES, Team, _siege_name_cards, hue_distance, make_roster, siege_names,
 )
 from reel_ui import ATLAS
+from reel_ant_gen import ant_look
 
 
 class RosterTests(unittest.TestCase):
@@ -103,6 +104,17 @@ class RosterTests(unittest.TestCase):
         self.assertGreater(len(sampled), 200)
         self.assertTrue(.65 < mostly_new/seed_count < .75)
         self.assertTrue(.85 < short/(4*seed_count) < .90)
+
+    def test_efren_is_an_exact_name_with_a_jester_hat(self):
+        self.assertIn(("Efren","",""),DEADPAN_NAMES)
+        self.assertEqual(ant_look(" EFREN ").hat,"jester")
+        self.assertEqual(ant_look("Efren",hats=True).hat,"jester")
+        self.assertIsNone(ant_look("Efren",hats=False).hat)
+        teams=siege_names(12220418,make_roster(12220418))
+        self.assertEqual([t.name for t in teams if ant_look(t.name).hat],["Efren"])
+        for seed in range(2048):
+            roster=siege_names(seed,make_roster(seed))
+            self.assertTrue(all(t.name=="Efren" for t in roster if t.callsign=="Efren"))
 
     def test_ore_siege_renaming_is_cosmetic_and_leaves_other_modes_alone(self):
         seed = 60

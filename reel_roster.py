@@ -126,6 +126,7 @@ DEADPAN_NAMES = (
     ("Ed", " ", "Under Review"), ("Wanda", " ", "the Manager"),
     ("Rita", " ", "On Hold"), ("Marty", " ", "At the Desk"),
     ("Hank", " ", "Who Asked"), ("Paul", " ", "Carpool"),
+    ("Efren", "", ""),
 )
 
 ODDBALL_NAMES = (
@@ -151,10 +152,18 @@ def _siege_name_cards(seed):
     """Choose the name families and their optional endings."""
     rng = Random(f"ant-arena/ore-siege/names/v3/{seed}")
     used = set()
+    # Expand the deadpan pool without reshuffling all old replay names.
+    efren_rng = Random(f"ant-arena/ore-siege/efren/v1/{seed}")
 
     def pick(options):
         choices = [parts for parts in options if parts[0] not in used]
-        parts = rng.choice(choices)
+        if options is DEADPAN_NAMES and "Efren" not in used:
+            original = [parts for parts in choices if parts[0] != "Efren"]
+            parts = rng.choice(original)
+            if efren_rng.randrange(len(choices)) == 0:
+                parts = ("Efren", "", "")
+        else:
+            parts = rng.choice(choices)
         used.add(parts[0])
         return parts
 
