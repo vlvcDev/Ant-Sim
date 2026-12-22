@@ -1,21 +1,14 @@
 """Optional headwear meshes projected, depth-tested and shaded on the ant rig."""
 from functools import lru_cache
-from hashlib import blake2s
+from collections import OrderedDict
 from math import cos, sin, tau, floor, ceil
-from unicodedata import normalize
 
 import numpy as np
 import pygame as pg
 
-HATS = ("cowboy", "top-hat", "wizard", "crown", "hard-hat", "pirate", "beanie", "propeller")
+from reel_hat_traits import HATS, colony_hat, colony_hat_variant, colony_wears_hat
+
 INK = (11, 16, 31)
-
-
-def colony_hat(name):
-    name = " ".join(normalize("NFKC", name).casefold().split())
-    return HATS[blake2s(name.encode("utf8"), person=b"AntHatV1",
-                         digest_size=1).digest()[0] % len(HATS)]
-
 
 # The original material colors remain variant zero; other variants replace
 # materials before shading, never geometry, light direction or depth.
@@ -66,13 +59,42 @@ HAT_PALETTES = {
         ("Lime pop", {(64,142,170):(121,173,65), (211,71,73):(226,155,62),
                       (156,133,67):(92,111,57), (223,153,44):(64,151,224),
                       (247,195,66):(108,204,252), (232,85,63):(255,204,104)})),
+    "viking": (
+        ("Iron & bone", {}),
+        ("Bronze & bone", {(146,162,176):(192,127,79), (91,109,123):(129,78,51)}),
+        ("Dark steel", {(146,162,176):(80,97,123), (91,109,123):(52,62,85),
+                        (230,218,176):(226,184,111)})),
+    "chef": (
+        ("Classic white", {}),
+        ("Patisserie", {(234,231,217):(237,188,204), (88,126,139):(162,65,101)}),
+        ("Mint bakery", {(234,231,217):(190,231,211), (88,126,139):(54,140,116)})),
+    "baseball": (
+        ("Ballpark", {}),
+        ("Away game", {(48,105,175):(179,62,66), (230,196,94):(232,214,185)}),
+        ("Sandlot", {(48,105,175):(62,153,100), (230,196,94):(250,199,90)})),
+    "jester": (
+        ("Harlequin", {}),
+        ("Carnival", {(177,52,104):(57,158,188), (77,63,157):(230,103,71),
+                      (59,148,130):(115,83,178)}),
+        ("Royal fool", {(177,52,104):(170,99,198), (77,63,157):(47,114,171),
+                        (59,148,130):(219,166,57)})),
+    "mushroom": (
+        ("Fly agaric", {}),
+        ("Indigo cap", {(205,63,60):(100,84,188), (246,227,187):(228,230,250)}),
+        ("Golden cap", {(205,63,60):(225,158,57), (246,227,187):(253,241,180)})),
+    "graduate": (
+        ("Valedictorian", {}),
+        ("Burgundy", {(62,65,81):(128,48,68), (218,170,61):(230,195,124)}),
+        ("Navy & silver", {(62,65,81):(48,74,119), (218,170,61):(193,216,231)})),
+    "traffic-cone": (
+        ("Road work", {}),
+        ("Hi-vis lime", {(241,111,38):(164,213,51), (60,64,71):(70,83,51)}),
+        ("Work zone blue", {(241,111,38):(58,139,225), (60,64,71):(39,65,103)})),
+    "frog": (
+        ("Pond frog", {}),
+        ("Strawberry frog", {(93,174,93):(215,90,112), (60,127,72):(163,58,81)}),
+        ("Blue frog", {(93,174,93):(69,150,213), (60,127,72):(47,102,164)})),
 }
-
-
-def colony_hat_variant(name):
-    name = " ".join(normalize("NFKC", name).casefold().split())
-    roll = blake2s(name.encode("utf8"), person=b"HatDyeV1", digest_size=2).digest()
-    return int.from_bytes(roll,"big") % 3
 
 
 def ring(rx, ry, z, x=0., y=0., n=12):
@@ -195,18 +217,131 @@ def hat_mesh(hat):
             b=tuple((x,y,z+.20) for x,y,z in a)
             strips(a,b,(223,153,44)); face(b,(247,195,66)); face(a,(223,153,44))
         body((ring(.47,.47,3.1),ring(.47,.47,3.38)),((232,85,63),),(232,85,63))
+    elif hat=="viking":
+        steel=(146,162,176)
+        trim=(91,109,123)
+        ivory=(230,218,176)
+        body((ring(2.13,2.08,.0),ring(2.13,2.08,.48),ring(1.80,1.77,1.68),
+              ring(.95,.92,2.53),ring(.45,.43,2.72)),(trim,steel,steel,steel),steel)
+        # Horns turn outward, then up; use a continuous taper rather than
+        # separate floating pieces. Each shoulder starts inside the helmet.
+        for side in (-1,1):
+            body((ring(.70,.65,.75,y=1.58*side,n=8),
+                  ring(.73,.61,1.52,y=2.42*side,n=8),
+                  ring(.53,.48,2.5,y=3.17*side,n=8),
+                  ring(.27,.25,3.63,y=3.48*side,n=8),
+                  ring(.045,.045,4.75,y=3.31*side,n=8)),
+                 (trim,ivory,ivory,ivory),ivory)
+    elif hat=="chef":
+        cloth=(234,231,217)
+        cuff=(88,126,139)
+        def fluted(z,r):
+            return tuple((r*(1.0 if i%2==0 else .78)*cos(i*tau/16),
+                          r*(1.0 if i%2==0 else .78)*sin(i*tau/16),z) for i in range(16))
+        body((ring(1.78,1.83,.0,n=16),ring(1.78,1.83,.92,n=16),
+              fluted(1.38,2.55),fluted(2.77,2.75),fluted(3.55,2.16)),
+             (cuff,cloth,cloth,cloth),cloth)
+    elif hat=="baseball":
+        canvas=(48,105,175)
+        button=(230,196,94)
+        # The visor faces along +u, not relative to the screen.
+        visor=((.5,-1.55,.14),(2.65,-2.2,.14),(3.65,-1.48,.08),
+               (4.0,0,.03),(3.65,1.48,.08),(2.65,2.2,.14),(.5,1.55,.14))
+        below=tuple((x,y,z-.18) for x,y,z in visor)
+        strips(below,visor,canvas); face(visor,canvas); face(below,canvas)
+        body((ring(1.98,2.04,.07),ring(1.89,1.89,.63),ring(1.35,1.42,1.82),
+              ring(.49,.49,2.23)),(canvas,canvas,canvas),canvas)
+        body((ring(.35,.35,2.23),ring(.37,.37,2.43)),(button,),button)
+        face(((1.91,-.46,.77),(1.91,.46,.77),(1.62,.42,1.42),
+              (1.62,-.42,1.42)),button)
+    elif hat=="jester":
+        bells=(242,188,72)
+        colors=((177,52,104),(77,63,157),(59,148,130))
+        body((ring(1.92,1.94,.04),ring(1.92,1.94,.58),
+              ring(1.56,1.55,1.18)),(colors[1],colors[0]),colors[0])
+        for i,angle in enumerate((0,tau/3,2*tau/3)):
+            dx,dy=cos(angle),sin(angle)
+            c=colors[i]
+            def r(radius,z,offset):
+                return ring(radius,radius,z,x=dx*offset,y=dy*offset,n=8)
+            body((r(.90,.95,.65),r(.78,2.4,1.35),r(.50,3.34,2.3),
+                  r(.12,2.83,3.28)),(c,c,c),c)
+            body((r(.25,2.54,3.3),r(.46,2.88,3.3),r(.30,3.23,3.3)),
+                 (bells,bells),bells)
+    elif hat=="mushroom":
+        cap=(205,63,60)
+        cream=(246,227,187)
+        body((ring(1.53,1.57,.0),ring(1.65,1.66,.59)),(cream,),cream)
+        body((ring(2.67,2.76,.62),ring(2.96,3.06,1.10),ring(2.25,2.35,2.25),
+              ring(1.52,1.61,2.84)),(cream,cap,cap),cap)
+        for x,y,r in ((-.72,-.51,.46),(.62,-.52,.44),(.04,.65,.46)):
+            face(ring(r,r,2.858,x=x,y=y,n=8),cream)
+        # Two tiny cream spots on the shoulder, honoring the slope.
+        for side in (-1,1):
+            face(((-.43,2.12*side,2.42),(.12,2.15*side,2.38),
+                  (.39,1.77*side,2.71),(-.20,1.74*side,2.74)),cream)
+    elif hat=="graduate":
+        cloth=(62,65,81)
+        tassel=(218,170,61)
+        body((ring(1.75,1.80,.0),ring(1.75,1.8,.88),
+              ring(1.55,1.57,1.55)),(cloth,cloth),cloth)
+        # Four square corners and a thin slab, exactly aligned to the head.
+        box(-2.70,2.70,-2.70,2.70,1.55,1.87,cloth)
+        body((ring(.25,.25,1.87),ring(.27,.27,2.06)),(tassel,),tassel)
+        face(((0,-.10,2.09),(0,.10,2.09),(2.69,2.69,1.93),
+              (2.82,2.60,1.93)),tassel)
+        box(2.58,2.82,2.65,2.90,.60,1.92,tassel)
+        box(2.44,2.97,2.57,2.99,.20,.68,tassel)
+    elif hat=="traffic-cone":
+        plastic=(241,111,38)
+        stripe=(238,239,223)
+        box(-2.62,2.62,-2.62,2.62,.0,.26,(60,64,71))
+        body((ring(2.01,2.01,.26),ring(1.57,1.57,1.18),
+              ring(1.33,1.33,1.75),ring(.91,.91,2.62),
+              ring(.67,.67,3.18),ring(.34,.34,4.06)),
+             (plastic,stripe,plastic,stripe,plastic),plastic)
+    elif hat=="frog":
+        felt=(93,174,93)
+        trim=(60,127,72)
+        eye=(240,232,193)
+        pupil=(24,31,38)
+        body((ring(2.05,2.25,.04),ring(2.05,2.25,.44),
+              ring(1.71,1.89,1.50),ring(.95,1.05,2.0)),
+             (trim,felt,felt),felt)
+        for side in (-1,1):
+            def r(rad,z):
+                return ring(rad,rad,z,x=.58,y=1.33*side,n=8)
+            body((r(.58,1.25),r(.91,1.87),r(.72,2.72),r(.48,2.97)),
+                 (felt,felt,felt),eye)
+            face(ring(.27,.29,2.988,x=.71,y=1.33*side,n=8),pupil)
+        # A curved little frog smile across the front surface.
+        face(((1.91,-.58,.71),(1.93,-.31,.50),(1.95,.31,.50),
+              (1.91,.58,.71),(1.87,.55,.81),(1.89,.30,.64),
+              (1.89,-.30,.64),(1.87,-.55,.81)),trim)
     else:
         raise ValueError(f"Unknown hat: {hat}")
     return tuple(faces)
 
 
-def draw_hat(tile, project, hat, density, *, variant=0):
+# Headwear projection is independent of legs, antennae, body dye and cave light.
+# The sprite cache can miss on these frequently-changing non-hat properties.
+_HAT_LAYERS = OrderedDict()
+HAT_LAYER_LIMIT = 1024
+
+
+def draw_hat(tile, project, hat, density, *, variant=0, cache_key=None):
     """Rasterize the hat in its own depth buffer, then composite above the rig.
 
     project returns precise screen x, y, and camera-space depth. Every triangle
     participates in the same depth test, so a band cannot paint over a crown
     and a rear crown tooth cannot paint through a nearer one.
     """
+    key = (hat, variant, density, cache_key) if cache_key is not None else None
+    if key is not None and key in _HAT_LAYERS:
+        layer, pos = _HAT_LAYERS[key]
+        _HAT_LAYERS.move_to_end(key)
+        tile.blit(layer,pos)
+        return
     projected=[]
     def p(x,y,z):
         # Put the brim behind the eyes; allow a little overhang on both sides.
@@ -284,4 +419,8 @@ def draw_hat(tile, project, hat, density, *, variant=0):
     alpha=pg.surfarray.pixels_alpha(layer)
     alpha[:]=silhouette.astype(np.uint8)*255
     del alpha
+    if key is not None:
+        _HAT_LAYERS[key] = (layer, (left,top))
+        if len(_HAT_LAYERS)>HAT_LAYER_LIMIT:
+            _HAT_LAYERS.popitem(last=False)
     tile.blit(layer,(left,top))

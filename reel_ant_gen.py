@@ -41,13 +41,16 @@ def _roll(name: str) -> AntLook:
 
 @lru_cache(maxsize=512)
 def _hatted(name: str) -> AntLook:
-    from reel_ant_hats import colony_hat, colony_hat_variant
+    from reel_hat_traits import colony_hat, colony_hat_variant
     return replace(_roll(name), hat=colony_hat(name), hat_variant=colony_hat_variant(name))
 
 
-def ant_look(colony_name: str, *, hats=False) -> AntLook:
+def ant_look(colony_name: str, *, hats=None) -> AntLook:
     """Seed from the full displayed name, not callsign, color, slot or match."""
     name = " ".join(normalize("NFKC", colony_name).casefold().split())
+    if hats is None:
+        from reel_hat_traits import colony_wears_hat
+        hats = colony_wears_hat(name)
     return _hatted(name) if hats else _roll(name)
 
 

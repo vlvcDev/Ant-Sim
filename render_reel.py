@@ -370,7 +370,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
            two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None,
            bullet_ant=False, bullet_ant_force=False, fire_trio=False, fire_trio_force=False,
-           acid_volley=False, acid_volley_force=False, music="auto", ant_hats=False):
+           acid_volley=False, acid_volley_force=False, music="auto", ant_hats=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
@@ -986,8 +986,12 @@ def main():
                       help="Ore Siege: bypass the Acid Spitters seed roll for a showcase")
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege species")
-    parser.add_argument("--ant-hats", action="store_true",
-                        help="Ore Siege: assign cosmetic headwear and color by colony name")
+    hats = parser.add_mutually_exclusive_group()
+    hats.add_argument("--ant-hats", action="store_true", dest="ant_hats",
+                      help="Ore Siege: force hats for every colony")
+    hats.add_argument("--no-ant-hats", action="store_false", dest="ant_hats",
+                      help="Ore Siege: disable cosmetic headwear")
+    parser.set_defaults(ant_hats=None)  # default: name-seeded hats or bare heads
     parser.add_argument("--music", choices=MUSIC_CHOICES, default="auto",
                         help="Ore Siege battle score; auto rotates approved tracks, variety includes previews")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
