@@ -1,12 +1,10 @@
-"""Experimental cosmetic headwear, built in the same projected space as the rig.
-
-Hats have no simulation state. A prototype may choose an explicit hat by
-replacing the immutable colony look; regular colony generation stays hatless.
-"""
+"""Optional headwear meshes projected, depth-tested and shaded on the ant rig."""
+from functools import lru_cache
 from hashlib import blake2s
+from math import cos, sin, tau, floor, ceil
 from unicodedata import normalize
-from math import cos, sin, tau
 
+import numpy as np
 import pygame as pg
 
 HATS = ("cowboy", "top-hat", "wizard", "crown", "hard-hat", "pirate", "beanie", "propeller")
@@ -19,112 +17,209 @@ def colony_hat(name):
                          digest_size=1).digest()[0] % len(HATS)]
 
 
-def draw_hat(tile, project, hat, density):
-    """Attach brim to rear/top of head; all surfaces share head yaw and pose."""
-    if hat not in HATS:
-        raise ValueError(f"Unknown hat: {hat}")
-    # Center slightly behind the eyes. x runs down the ant's forward axis.
-    def p(x,y,z):
-        return project(4.55+1.13*x, 1.13*y, 3.24+1.28*z)
+def ring(rx, ry, z, x=0., y=0., n=12):
+    return tuple((x+rx*cos(i*tau/n),y+ry*sin(i*tau/n),z) for i in range(n))
 
-    edge=max(1,round(density*.32))
 
-    def poly(points, color, outline=True):
-        pts = [p(*q) for q in points]
-        pg.draw.polygon(tile, color, pts)
-        if outline and edge:
-            pg.draw.polygon(tile, INK, pts, edge)
-
-    def line(points, color, width=1):
-        pg.draw.lines(tile,color,False,[p(*q) for q in points],max(1,round(density*width)))
-
-    def oval(rx,ry,z,x=0,y=0):
-        return [(x+rx*cos(i*tau/12),y+ry*sin(i*tau/12),z) for i in range(12)]
-
-    def loft(bottom, top, base, shade, light, rim=True):
-        # Painter's order for the side facets, followed by the crown.
-        sides = [(bottom[i-1], bottom[i], top[i], top[i-1]) for i in range(len(bottom))]
-        for side in sorted(sides,key=lambda s:sum(p(*q)[1] for q in s)):
-            xs=[p(*q)[0] for q in side]
-            poly(side,shade if sum(xs)/4 > p(0,0,0)[0] else base,False)
-        poly(top,light,rim)
-        if edge:
-            pg.draw.lines(tile,INK,False,[p(*q) for q in top],edge)
-
+@lru_cache(maxsize=len(HATS))
+def hat_mesh(hat):
+    """Closed surfaces with real width/height; no painted disks on side bands."""
+    faces = []
+    def face(points, color):
+        faces.append((tuple(points),color))
+    def strips(lower, upper, color):
+        for i in range(len(lower)):
+            j=(i+1)%len(lower)
+            face((lower[i],lower[j],upper[j],upper[i]),color)
+    def body(levels, colors, top=None):
+        for a,b,c in zip(levels,levels[1:],colors):
+            strips(a,b,c)
+        face(tuple(reversed(levels[0])),colors[0])
+        if top is not None:
+            face(levels[-1],top)
     def brim(rx,ry,color):
-        poly(oval(rx,ry,0.),color)
-    def band(rx,ry,z,h,color,shade):
-        loft(oval(rx,ry,z),oval(rx,ry,z+h),color,shade,color,False)
+        body((ring(rx,ry,-.04),ring(rx,ry,.16)),(color,),color)
+    def box(x0,x1,y0,y1,z0,z1,color,front=None):
+        a=((x0,y0,z0),(x1,y0,z0),(x1,y1,z0),(x0,y1,z0))
+        b=tuple((x,y,z1) for x,y,_ in a)
+        body((a,b),(color,),color)
+        if front:
+            face(((x1+.025,y0,z0),(x1+.025,y1,z0),(x1+.025,y1,z1),(x1+.025,y0,z1)),front)
+    if hat=="cowboy":
+        felt=(190,127,65)
+        outer=tuple((2.7*cos(i*tau/12),3.65*sin(i*tau/12),
+                     .12+.70*abs(sin(i*tau/12))**4) for i in range(12))
+        lower=tuple((x,y,z-.18) for x,y,z in outer)
+        inner=ring(1.65,1.65,.25)
+        strips(lower,outer,felt)
+        strips(outer,inner,felt)
+        face(tuple(reversed(lower)),felt)
+        levels=(ring(1.65,1.65,.15),ring(1.65,1.65,.73),
+                ring(1.33,1.24,2.6))
+        # A real hatband is a section of the crown, not a second solid cap.
+        body(levels,((75,48,35),felt),felt)
+        face(((-1.02,-.19,2.615),(1.02,-.19,2.615),(1.02,.19,2.615),
+              (-1.02,.19,2.615)),(115,73,42))
+    elif hat=="top-hat":
+        slate=(63,65,82)
+        brim(2.7,2.8,slate)
+        body((ring(1.72,1.8,.12),ring(1.72,1.8,.83),
+              ring(1.85,1.94,3.9)),((174,45,68),slate),slate)
+    elif hat=="wizard":
+        purple=(112,75,186)
+        brim(2.8,3.,purple)
+        body((ring(1.87,1.95,.11),ring(1.68,1.73,.64),
+              ring(.65,.69,3.6,x=-.48),ring(.10,.10,5.15,x=-1.75,y=.5)),
+             ((214,159,62),purple,purple),purple)
+    elif hat=="crown":
+        # Thick open ring with alternating points, dark inside, no solid disk.
+        gold=(230,171,52)
+        n=16
+        a=ring(1.90,2.08,.03,n=n)
+        b=ring(1.90,2.08,.70,n=n)
+        top=tuple((x,y,2.8 if i%2==0 else 1.08) for i,(x,y,_) in enumerate(b))
+        inner=tuple((x*.78,y*.78,z) for x,y,z in top)
+        inside=ring(1.48,1.62,.03,n=n)
+        strips(a,b,(192,126,34))
+        strips(b,top,gold)
+        strips(top,inner,(249,191,69))
+        strips(inner,inside,(130,83,32))
+        strips(inside,a,(155,97,29))
+        # Red gems on four perpendicular outward-facing facets, planar on their wall.
+        for i in range(0,n,4):
+            j=(i+1)%n
+            def along(t,z):
+                return ((a[i][0]*(1-t)+a[j][0]*t)*1.012,
+                        (a[i][1]*(1-t)+a[j][1]*t)*1.012,z)
+            face((along(.24,.55),along(.50,.88),along(.76,.55),along(.50,.28)),(170,33,55))
+    elif hat=="hard-hat":
+        yellow=(235,176,43)
+        brim(2.65,2.35,yellow)
+        body((ring(2.0,1.95,.13),ring(1.81,1.76,1.18),
+              ring(1.15,1.10,2.23),ring(.57,.53,2.49)),
+             (yellow,yellow,yellow),yellow)
+        box(1.45,2.40,-.79,.79,.55,1.64,(64,70,83),(255,242,162))
+    elif hat=="pirate":
+        # Single solid bicorne: thick continuous edge, not two overlapping panels.
+        outline=((-3.15,.20),(-3.18,1.37),(-1.7,2.0),(0.,3.28),
+                 (1.7,2.0),(3.18,1.37),(3.15,.20))
+        a=tuple((-.90,y,z) for y,z in outline)
+        b=tuple((.90,y,z) for y,z in outline)
+        brim(1.75,2.50,(55,51,66))
+        strips(a,b,(55,51,66))
+        face(tuple(reversed(a)),(62,56,74))
+        face(b,(62,56,74))
+        # Embroidered upper edge as narrow surface strips on both panels.
+        for sign in (-1,1):
+            x=sign*.916
+            for (y,z),(yy,zz) in zip(outline[1:-1],outline[2:]):
+                face(((x,y,z-.10),(x,yy,zz-.10),(x,yy,zz-.28),(x,y,z-.28)),(219,170,67))
+            face(((x,-.56,1.53),(x,0,2.16),(x,.56,1.53),(x,0,.95)),(215,207,187))
+    elif hat=="beanie":
+        rose=(170,60,87)
+        body((ring(2.06,2.06,.0),ring(2.06,2.06,.52),ring(1.81,1.81,.59),
+              ring(1.39,1.39,1.8),ring(.53,.53,2.61)),
+             ((218,112,140),(218,112,140),rose,rose),rose)
+        pom=(237,159,180)
+        body((ring(.36,.36,2.55),ring(.80,.80,2.95),
+              ring(.62,.62,3.5),ring(.10,.10,3.76)),(pom,pom,pom),pom)
+    elif hat=="propeller":
+        blue=(64,142,170)
+        body((ring(1.98,2.02,.05),ring(1.88,1.94,.62),
+              ring(1.25,1.30,1.84),ring(.41,.41,2.17)),
+             ((211,71,73),blue,blue),blue)
+        body((ring(.29,.29,2.10),ring(.29,.29,3.12)),((156,133,67),),(156,133,67))
+        # Two broad blades and a visible hub, all solid geometry.
+        for sign in (-1,1):
+            a=tuple((x*sign,y*sign,z) for x,y,z in ((-.31,.0,3.07),
+                    (-.74,2.35,3.07),(-.42,3.04,3.07),(.48,2.89,3.07),
+                    (.65,1.67,3.07),(.28,.0,3.07)))
+            b=tuple((x,y,z+.20) for x,y,z in a)
+            strips(a,b,(223,153,44)); face(b,(247,195,66)); face(a,(223,153,44))
+        body((ring(.47,.47,3.1),ring(.47,.47,3.38)),((232,85,63),),(232,85,63))
+    else:
+        raise ValueError(f"Unknown hat: {hat}")
+    return tuple(faces)
 
-    if density == 1:
-        # At native pixel size a solid silhouette communicates better than
-        # outlining a one-pixel brim and covering the entire color.
-        edge=0
 
-    if hat == "cowboy":
-        # Broad upturned felt brim and a pinched, creased top.
-        b=[(-2.3,-3.3,.65),(.9,-3.5,.8),(2.25,-1.8,.05),(2.4,1.8,.05),
-           (.9,3.5,.8),(-2.3,3.3,.65),(-2.75,0,.1)]
-        poly(b,(180,116,58))
-        band(1.65,1.7,.18,.6,(68,40,28),(46,29,26))
-        loft(oval(1.65,1.7,.78),oval(1.35,1.35,2.3),
-             (180,116,58),(121,74,43),(220,155,85))
-        line(((-1.0,0,2.33),(1.0,0,2.33)),(100,59,34),.65)
-    elif hat == "top-hat":
-        brim(2.5,2.8,(65,67,82))
-        loft(oval(1.55,1.7,.1),oval(1.85,1.95,3.65),
-             (54,58,75),(32,36,51),(89,91,110))
-        band(1.66,1.82,.2,.65,(170,48,67),(102,29,50))
-        poly(oval(1.85,1.95,3.65),(89,91,110))
-        line(((-.9,-1.35,3.66),(.7,-1.55,3.66)),(146,148,168),.55)
-    elif hat == "wizard":
-        brim(2.5,2.9,(99,74,173))
-        loft(oval(1.74,1.8,.1),oval(.65,.71,3.35,x=-.65),
-             (112,81,193),(61,44,125),(146,110,213),False)
-        loft(oval(.65,.71,3.35,x=-.65),oval(.05,.05,4.75,x=-1.55,y=.35),
-             (132,99,205),(76,49,142),(177,143,244),False)
-        band(1.72,1.78,.14,.48,(231,178,74),(137,92,45))
-    elif hat == "crown":
-        band(1.65,1.9,0.,.6,(219,161,53),(147,91,35))
-        for i in sorted(range(8),key=lambda i:p(1.65*cos(i*tau/8),1.9*sin(i*tau/8),0)[1]):
-            a=i*tau/8
-            def q(k,z): return (1.65*cos(a+k),1.9*sin(a+k),z)
-            poly([q(-.39,.44),q(-.39,1.3),q(0,2.7 if i%2==0 else 2.15),
-                  q(.39,1.3),q(.39,.44)],(246,199,83) if i%2==0 else (198,135,39))
-            if i%2==0:
-                poly([q(-.12,.75),q(0,1.35),q(.12,.75),q(0,.56)],(177,40,60),False)
-    elif hat == "hard-hat":
-        brim(2.55,2.35,(229,161,36))
-        loft(oval(2.0,1.95,.05),oval(1.45,1.4,1.85),
-             (241,181,50),(179,112,24),(255,216,91))
-        loft(oval(1.45,1.4,1.85),oval(.65,.55,2.45),
-             (244,195,64),(204,135,32),(255,230,131))
-        poly(((1.8,-.65,.72),(2.35,-.65,.72),(2.35,.65,.72),(1.8,.65,.72),
-              (1.6,.65,1.6),(1.6,-.65,1.6)),(56,64,74))
-        poly(((2.38,-.43,.82),(2.38,.43,.82),(1.96,.43,1.48),(1.96,-.43,1.48)),(255,244,180),False)
-    elif hat == "pirate":
-        brim(1.9,2.65,(54,48,61))
+def draw_hat(tile, project, hat, density):
+    """Rasterize the hat in its own depth buffer, then composite above the rig.
 
-        for sign in sorted((-1,1),key=lambda sign:p(sign,0,0)[1]):
-            poly(((sign*.8,-2.8,.1),(sign*.8,-3.1,1.5),(sign*.8,-1.7,2.25),
-                  (sign*.8,0,3.35),(sign*.8,1.7,2.25),(sign*.8,3.1,1.5),
-                  (sign*.8,2.8,.1)),(64,57,73))
-            line(((sign*.8,-3.1,1.5),(sign*.8,-1.7,2.25),(sign*.8,0,3.35),
-                  (sign*.8,1.7,2.25),(sign*.8,3.1,1.5)),(218,180,91),.4)
-            poly(((sign*.84,-.55,1.9),(sign*.84,0,2.25),(sign*.84,.55,1.9),
-                  (sign*.84,0,1.55)),(219,212,193),False)
-    elif hat == "beanie":
-        loft(oval(1.95,1.95,0.),oval(1.45,1.45,1.9),
-             (158,55,81),(104,32,57),(199,86,111))
-        loft(oval(1.45,1.45,1.9),oval(.45,.45,2.6),
-             (177,66,93),(117,40,65),(224,112,135))
-        band(2.,2.,0.,.45,(220,118,143),(148,55,84))
-        line(((-1.15,0,2.3),(0,0,2.61),(1.15,0,2.3)),(247,157,175),.55)
-        poly(oval(.65,.65,3.02),(233,167,184))
-    elif hat == "propeller":
-        loft(oval(1.85,1.95,0.),oval(1.35,1.4,1.8),
-             (63,138,165),(39,82,120),(117,192,205))
-        poly(((-1.35,-.4,1.8),(1.35,-.4,1.8),(1.2,.45,1.8),(-1.2,.45,1.8)),(238,165,59),False)
-        band(.27,.27,1.8,1.0,(190,169,93),(105,89,52))
-        poly(((-.45,-.25,2.87),(-1.0,-2.7,2.87),(-.28,-3.05,2.87),
-              (.35,-.35,2.87),(1.,2.7,2.87),(.28,3.05,2.87)),(238,184,76))
+    project returns precise screen x, y, and camera-space depth. Every triangle
+    participates in the same depth test, so a band cannot paint over a crown
+    and a rear crown tooth cannot paint through a nearer one.
+    """
+    projected=[]
+    def p(x,y,z):
+        # Put the brim behind the eyes; allow a little overhang on both sides.
+        return project(4.65+1.08*x,1.08*y,3.16+1.22*z)
+    for points,color in hat_mesh(hat):
+        pts=np.asarray([p(*q) for q in points],dtype=np.float64)
+        projected.append((pts,color))
+    all_pts=np.concatenate([pts for pts,_ in projected])
+    edge=max(0,round(density*.28)) if density>1 else 0
+    left=max(0,floor(all_pts[:,0].min())-edge-2)
+    top=max(0,floor(all_pts[:,1].min())-edge-2)
+    right=min(tile.get_width(),ceil(all_pts[:,0].max())+edge+2)
+    bottom=min(tile.get_height(),ceil(all_pts[:,1].max())+edge+2)
+    if right<=left or bottom<=top:
+        return
+    w,h=right-left,bottom-top
+    depths=np.full((w,h),-np.inf)
+    colors=np.zeros((w,h,3),np.uint8)
+    for pts,color in projected:
+        pts=pts-np.array([left,top,0.])
+        # Surface normal in camera coordinates, for consistent directional light.
+        normal=np.cross(pts[1]-pts[0],pts[2]-pts[0])
+        length=np.linalg.norm(normal)
+        if length<1e-8:
+            continue
+        normal/=length
+        # Orient the visible normal toward the camera. Lighting from upper left.
+        if normal[2]<0:
+            normal=-normal
+        light=.70+.37*max(0.,float(np.dot(normal,(-.47,-.52,.70))))
+        tint=tuple(min(255,round(c*light)) for c in color)
+        # Triangulate the small convex surface as a fan.
+        for i in range(1,len(pts)-1):
+            a,b,c=pts[0],pts[i],pts[i+1]
+            x0=max(0,floor(min(a[0],b[0],c[0])))
+            x1=min(w,ceil(max(a[0],b[0],c[0]))+1)
+            y0=max(0,floor(min(a[1],b[1],c[1])))
+            y1=min(h,ceil(max(a[1],b[1],c[1]))+1)
+            if x0>=x1 or y0>=y1:
+                continue
+            dx,dy=b[:2]-a[:2]
+            ex,ey=c[:2]-a[:2]
+            det=dx*ey-dy*ex
+            if abs(det)<1e-8:
+                continue
+            xs=np.arange(x0,x1)[:,None]+.5-a[0]
+            ys=np.arange(y0,y1)[None,:]+.5-a[1]
+            u=(xs*ey-ys*ex)/det
+            v=(dx*ys-dy*xs)/det
+            depth=a[2]+u*(b[2]-a[2])+v*(c[2]-a[2])
+            region=depths[x0:x1,y0:y1]
+            take=(u>=-1e-7)&(v>=-1e-7)&(u+v<=1.0000001)&(depth>=region)
+            region[take]=depth[take]
+            colors[x0:x1,y0:y1][take]=tint
+    filled=np.isfinite(depths)
+    if edge:
+        # Outline only the exterior, not each individual mesh facet.
+        pad=np.pad(filled,edge)
+        silhouette=np.zeros_like(filled)
+        for dx in range(2*edge+1):
+            for dy in range(2*edge+1):
+                if (dx-edge)**2+(dy-edge)**2<=edge**2:
+                    silhouette |= pad[dx:dx+w,dy:dy+h]
+        colors[silhouette&~filled]=INK
+    else:
+        silhouette=filled
+    layer=pg.Surface((w,h),pg.SRCALPHA)
+    rgb=pg.surfarray.pixels3d(layer)
+    rgb[:]=colors
+    del rgb
+    alpha=pg.surfarray.pixels_alpha(layer)
+    alpha[:]=silhouette.astype(np.uint8)*255
+    del alpha
+    tile.blit(layer,(left,top))

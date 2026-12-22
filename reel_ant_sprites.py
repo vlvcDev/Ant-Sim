@@ -233,7 +233,7 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
             return u,v
         return -3.1 + (u+3.1)*look.abdomen_length, v*look.abdomen_width
 
-    def proj(u, v, z=0.):
+    def proj(u, v, z=0., *, depth=False):
         # Isotropic XY: movement direction stays correct on the map. Y is
         # offset only by the height of the projected part, not its heading.
         if action:
@@ -246,17 +246,21 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
             u = u*(1.+supported*(.15*reach-.19*load)) + 3.1*action*supported
             v *= 1.+supported*(.15*load-.10*reach)
             z *= 1.-.30*load
-        return (round(radius+(co*u-si*v)*size),
-                round(radius+((si*u+co*v)*pitch-z)*size))
+        x = radius+(co*u-si*v)*size
+        y = radius+((si*u+co*v)*pitch-z)*size
+        if depth:
+            # Orthogonal camera axis: close surfaces have higher depth.
+            return x, y, ((si*u+co*v)+pitch*z)*size
+        return round(x), round(y)
 
     def limb(points, tone, width=2):
         path = [proj(*p) for p in points]
         pg.draw.lines(tile, INK, False, path, width*density)
         pg.draw.lines(tile, tone, False, path, density)
 
-    def head_point(u,v,z):
+    def head_point(u,v,z,*,depth=False):
         return proj(u+action*1.35-(u-4.8)*.13*look_up, v,
-                    z-action*.65+(u-4.8)*.56*look_up)
+                    z-action*.65+(u-4.8)*.56*look_up,depth=depth)
 
     def shell(profile, high, color, marking=None, badge=False, is_head=False):
         project = head_point if is_head else proj
@@ -302,8 +306,6 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
         j = min(((light-1)%len(top),(light+1)%len(top)),
                 key=lambda i: top[i][1]+.30*top[i][0])
         pg.draw.line(tile, blend(color,WHITE,.45), top[light],top[j], density)
-        if is_head and look is not None and look.hat:
-            draw_hat(tile, head_point, look.hat, density)
 
     legs = []
     for side in (-1,1):
@@ -370,4 +372,8 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
             (head,3.15,coat if role == "worker" or den_light else pale,5.4+action*1.35,None)),
             key=lambda part: proj(part[3],0.)[1]):
         shell(profile,z,tint,mark,badge=(center == 0.),is_head=(center > 0.))
+    # Headwear lies above the shell tops, regardless of the order in which
+    # the underlying head and thorax were painted.
+    if look is not None and look.hat:
+        draw_hat(tile, lambda u,v,z: head_point(u,v,z,depth=True), look.hat, density)
     return tile

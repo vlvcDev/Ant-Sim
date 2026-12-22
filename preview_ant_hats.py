@@ -26,7 +26,7 @@ def render():
         pg.draw.rect(screen,(67,78,79),(x,y,414,288),1,border_radius=8)
         caption(f"{i+1:02d}   {names[i]}",(x+15,y+12),label)
         look=replace(ant_look("Gorp"),hat=hat)
-        for j,(facing,pose) in enumerate(((1,-1),(15,1))):
+        for j,(facing,pose) in enumerate(((3,-1),(18,1))):
             # Pixel corners retained; same rig, different angles.
             sprite=layered_sprite(coat,"warrior",facing,pose,density=6,look=look)
             bounds=sprite.get_bounding_rect()
