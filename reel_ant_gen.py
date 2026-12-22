@@ -1,5 +1,5 @@
 """Stable, renderer-only traits for a colony's shared stacked-sprite rig."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from hashlib import blake2s
 from unicodedata import normalize
@@ -16,6 +16,7 @@ class AntLook:
     trim: int
     jaw_style: int
     hat: str | None = None
+    hat_variant: int = 0
 
 
 @lru_cache(maxsize=512)
@@ -38,10 +39,16 @@ def _roll(name: str) -> AntLook:
     )
 
 
-def ant_look(colony_name: str) -> AntLook:
+@lru_cache(maxsize=512)
+def _hatted(name: str) -> AntLook:
+    from reel_ant_hats import colony_hat, colony_hat_variant
+    return replace(_roll(name), hat=colony_hat(name), hat_variant=colony_hat_variant(name))
+
+
+def ant_look(colony_name: str, *, hats=False) -> AntLook:
     """Seed from the full displayed name, not callsign, color, slot or match."""
     name = " ".join(normalize("NFKC", colony_name).casefold().split())
-    return _roll(name)
+    return _hatted(name) if hats else _roll(name)
 
 
 # Shapes in shell coordinates, then projected with the abdomen (not decals

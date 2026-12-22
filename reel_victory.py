@@ -41,9 +41,9 @@ def pole_at(t):
 
 
 class FortVictory:
-    def __init__(self, palette, name, color, *, main_fort):
+    def __init__(self, palette, name, color, *, main_fort, look=None):
         self.name = name
-        self.look = ant_look(name)
+        self.look = ant_look(name) if look is None else look
         self.color = color
         self.dark = mix(palette.shadow, INK, .63)
         self.stone = mix(palette.rock, self.dark, .18)

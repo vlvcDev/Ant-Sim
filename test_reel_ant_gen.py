@@ -14,6 +14,8 @@ from reel_event_camera import Closeup, RAMP_IN
 from reel_hybrid import OreSiege
 from reel_portraits import layered_portrait
 from reel_ui import ReelUI
+from reel_victory import FortVictory
+from reel_palette import PALETTES
 
 
 def rgba(surface):
@@ -68,6 +70,23 @@ class ColonyLookTests(unittest.TestCase):
                     sprite = layered_sprite((83,237,177),role,facing,stride,look=look)
                     self.assertTrue(sprite.get_rect().inflate(-2,-2)
                                     .contains(sprite.get_bounding_rect()), (role,facing,stride))
+
+    def test_hat_mode_shares_actual_profiles_with_opening_and_victory(self):
+        pg.display.init()
+        pg.display.set_mode((1,1))
+        pg.font.init()
+        self.addCleanup(pg.display.quit)
+        race=OreSiege(47)
+        art=Art(race,47,ant_hats=True)
+        frame=pg.Surface(SIZE)
+        with patch("reel_ui.layered_portrait", wraps=layered_portrait) as draw:
+            ReelUI(ant_looks=art.ant_looks).opening(frame,race,3)
+        self.assertEqual(tuple(call.kwargs["look"] for call in draw.call_args_list),art.ant_looks)
+        for team,look in zip(race.teams,art.ant_looks):
+            self.assertIs(look,ant_look(team.name,hats=True))
+            self.assertIsNotNone(look.hat)
+            victory=FortVictory(PALETTES["moss"], team.name, team.color, main_fort=True, look=look)
+            self.assertIs(victory.look,look)
 
     def test_opening_and_gameplay_share_the_profile_for_every_ant_in_a_colony(self):
         pg.display.init()

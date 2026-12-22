@@ -563,8 +563,8 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False, shaft_count=None, shaft_temperature=None):
-        self.ant_looks = (tuple(ant_look(team.name) for team in race.teams)
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False, shaft_count=None, shaft_temperature=None, ant_hats=False):
+        self.ant_looks = (tuple(ant_look(team.name, hats=ant_hats) for team in race.teams)
                           if getattr(race,"ore_siege",False) else ())
 
         self.palette = palette

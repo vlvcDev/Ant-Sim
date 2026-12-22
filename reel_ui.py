@@ -83,7 +83,8 @@ def ticket(s,x,y,w,h,c,fill=INK):
     p.draw.polygon(s,c,poly,2)
 
 class ReelUI:
-    def __init__(self):
+    def __init__(self, *, ant_looks=None):
+        self.ant_looks = ant_looks
         self.open_background = None
         self.top_scrim = self._scrim(230, 175, 4)
         self.siege_scrim = self._scrim(174, 136, 6)
@@ -118,7 +119,8 @@ class ReelUI:
             top = 345 + (i // 2) * 211
             if hybrid:
                 pose = (frame//5+2*i)%len(FEELER_POSES)
-                portrait = layered_portrait(i,team.color,pose,look=ant_look(team.name))
+                look = self.ant_looks[i] if self.ant_looks is not None else ant_look(team.name)
+                portrait = layered_portrait(i,team.color,pose,look=look)
             else:
                 portrait = ant_portrait(i,team.color)
             s.blit(portrait, (cx-84, top))

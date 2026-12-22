@@ -375,5 +375,5 @@ def layered_sprite(coat, role, facing, stride, *, density=1, pitch=1., feelers=0
     # Headwear lies above the shell tops, regardless of the order in which
     # the underlying head and thorax were painted.
     if look is not None and look.hat:
-        draw_hat(tile, lambda u,v,z: head_point(u,v,z,depth=True), look.hat, density)
+        draw_hat(tile, lambda u,v,z: head_point(u,v,z,depth=True), look.hat, density, variant=look.hat_variant)
     return tile

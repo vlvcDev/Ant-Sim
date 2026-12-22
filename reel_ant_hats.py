@@ -17,6 +17,64 @@ def colony_hat(name):
                          digest_size=1).digest()[0] % len(HATS)]
 
 
+# The original material colors remain variant zero; other variants replace
+# materials before shading, never geometry, light direction or depth.
+HAT_PALETTES = {
+    "cowboy": (
+        ("Saddle", {}),
+        ("Ivory", {(190,127,65):(224,205,166), (75,48,35):(70,44,34),
+                   (115,73,42):(150,129,102)}),
+        ("Black felt", {(190,127,65):(76,80,91), (75,48,35):(185,53,63),
+                        (115,73,42):(38,43,53)})),
+    "top-hat": (
+        ("Scarlet band", {}),
+        ("Gold band", {(174,45,68):(227,178,69)}),
+        ("Jade band", {(174,45,68):(70,195,154)})),
+    "wizard": (
+        ("Amethyst", {}),
+        ("Midnight", {(112,75,186):(61,107,186), (214,159,62):(205,221,231)}),
+        ("Crimson", {(112,75,186):(174,51,93), (214,159,62):(244,181,97)})),
+    "crown": (
+        ("Ruby gold", {}),
+        ("Sapphire silver", {(230,171,52):(182,201,216), (192,126,34):(133,150,169),
+                             (249,191,69):(222,234,244), (130,83,32):(81,96,120),
+                             (155,97,29):(103,116,142), (170,33,55):(43,112,221)}),
+        ("Emerald copper", {(230,171,52):(217,125,74), (192,126,34):(155,76,48),
+                            (249,191,69):(247,163,104), (130,83,32):(106,54,39),
+                            (155,97,29):(127,65,40), (170,33,55):(36,183,113)})),
+    "hard-hat": (
+        ("Safety yellow", {}),
+        ("Safety orange", {(235,176,43):(244,119,50)}),
+        ("Chalk white", {(235,176,43):(223,228,225)})),
+    "pirate": (
+        ("Black gold", {}),
+        ("Navy silver", {(55,51,66):(44,63,99), (62,56,74):(58,81,120),
+                         (219,170,67):(198,215,231), (215,207,187):(224,235,241)}),
+        ("Maroon brass", {(55,51,66):(100,40,52), (62,56,74):(133,56,68),
+                          (219,170,67):(230,167,76), (215,207,187):(244,223,183)})),
+    "beanie": (
+        ("Rose", {}),
+        ("Teal", {(170,60,87):(52,139,144), (218,112,140):(102,199,192),
+                  (237,159,180):(183,231,220)}),
+        ("Ochre", {(170,60,87):(174,116,51), (218,112,140):(224,177,81),
+                   (237,159,180):(238,219,168)})),
+    "propeller": (
+        ("Primary", {}),
+        ("Sherbet", {(64,142,170):(172,105,202), (211,71,73):(86,203,178),
+                     (156,133,67):(118,92,149), (223,153,44):(226,110,64),
+                     (247,195,66):(252,159,102), (232,85,63):(150,226,204)}),
+        ("Lime pop", {(64,142,170):(121,173,65), (211,71,73):(226,155,62),
+                      (156,133,67):(92,111,57), (223,153,44):(64,151,224),
+                      (247,195,66):(108,204,252), (232,85,63):(255,204,104)})),
+}
+
+
+def colony_hat_variant(name):
+    name = " ".join(normalize("NFKC", name).casefold().split())
+    roll = blake2s(name.encode("utf8"), person=b"HatDyeV1", digest_size=2).digest()
+    return int.from_bytes(roll,"big") % 3
+
+
 def ring(rx, ry, z, x=0., y=0., n=12):
     return tuple((x+rx*cos(i*tau/n),y+ry*sin(i*tau/n),z) for i in range(n))
 
@@ -142,7 +200,7 @@ def hat_mesh(hat):
     return tuple(faces)
 
 
-def draw_hat(tile, project, hat, density):
+def draw_hat(tile, project, hat, density, *, variant=0):
     """Rasterize the hat in its own depth buffer, then composite above the rig.
 
     project returns precise screen x, y, and camera-space depth. Every triangle
@@ -153,7 +211,11 @@ def draw_hat(tile, project, hat, density):
     def p(x,y,z):
         # Put the brim behind the eyes; allow a little overhang on both sides.
         return project(4.65+1.08*x,1.08*y,3.16+1.22*z)
+    if not 0 <= variant < 3:
+        raise ValueError("Hat palette index must be 0, 1 or 2")
+    materials=HAT_PALETTES[hat][variant][1]
     for points,color in hat_mesh(hat):
+        color=materials.get(color,color)
         pts=np.asarray([p(*q) for q in points],dtype=np.float64)
         projected.append((pts,color))
     all_pts=np.concatenate([pts for pts,_ in projected])

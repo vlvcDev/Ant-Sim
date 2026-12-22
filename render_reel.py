@@ -370,11 +370,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
            two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None,
            bullet_ant=False, bullet_ant_force=False, fire_trio=False, fire_trio_force=False,
-           acid_volley=False, acid_volley_force=False, music="auto"):
+           acid_volley=False, acid_volley_force=False, music="auto", ant_hats=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
+    if ant_hats and not hybrid:
+        raise ValueError("--ant-hats only applies to Ore Siege.")
     if music != "auto" and not hybrid:
         raise ValueError("--music only applies to Ore Siege.")
     if hybrid:
@@ -633,9 +635,9 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                   ore_pickup_art=ore_pickup_art, ant_cave_lighting=ant_cave_lighting,
                   light_shafts=light_shafts, large_light_shafts=large_light_shafts,
                   cave_skylight=cave_skylight, ceiling_skylight=ceiling_skylight, shaft_count=shaft_count,
-                  shaft_temperature=shaft_temperature)
+                  shaft_temperature=shaft_temperature, ant_hats=ant_hats)
         canvas = pg.Surface(SIZE).convert()
-        ui = ReelUI()
+        ui = ReelUI(ant_looks=art.ant_looks if hybrid else None)
         if cutscene is not None:
             looks = art.ant_looks
             if cutscene.kind == "bullet-ant":
@@ -751,7 +753,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                                 owner, site = final_victory_site(race)
                                 winner = race.teams[owner]
                                 victory = FortVictory(cave, winner.name, winner.color,
-                                                      main_fort=race.forts[site].home)
+                                                      main_fort=race.forts[site].home, look=art.ant_looks[owner])
                                 at = (frame+(CUTSCENE_FRAMES if cutscene else 0))/FPS
                                 print(f"Victory flag at {at:.2f}s (fort {site}).")
                             victory.draw(canvas, frame-INTRO*FPS-match_frames)
@@ -984,6 +986,8 @@ def main():
                       help="Ore Siege: bypass the Acid Spitters seed roll for a showcase")
     parser.add_argument("--invader", choices=INVADER_KINDS,
                         help="showcase one experimental Ore Siege species")
+    parser.add_argument("--ant-hats", action="store_true",
+                        help="Ore Siege: assign cosmetic headwear and color by colony name")
     parser.add_argument("--music", choices=MUSIC_CHOICES, default="auto",
                         help="Ore Siege battle score; auto rotates approved tracks, variety includes previews")
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
@@ -1038,7 +1042,7 @@ def main():
                         help="override the seeded ceiling shaft color (forces a shaft if none was rolled)")
     options = parser.parse_args()
     try:
-        scores = render(options.output, options.seed, silent=options.silent, music=options.music, layout=options.layout,
+        scores = render(options.output, options.seed, silent=options.silent, music=options.music, ant_hats=options.ant_hats, layout=options.layout,
                         duration=options.duration, mode=options.mode, home_muster=options.home_muster,
                         capture_ore_cooldown=options.capture_ore_cooldown, capture_garrison=options.capture_garrison,
                         starting_ants=options.starting_ants,
