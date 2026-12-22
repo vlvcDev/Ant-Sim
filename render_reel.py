@@ -358,6 +358,18 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
     return total_frames/FPS if exact_finish else total_frames//FPS
 
 
+def reel_encoding_args(*, lossless):
+    """Preserve RGB pixels and PCM audio for masters; previews are explicit."""
+    if lossless:
+        return (["-c:a", "alac"],
+                ["-vf", "scale=1080:1920:flags=neighbor,format=rgb24",
+                 "-c:v", "libx264rgb", "-threads", "3", "-preset", "fast",
+                 "-crf", "0", "-pix_fmt", "rgb24"])
+    return (["-c:a", "aac", "-b:a", "128k"],
+            ["-vf", "scale=1080:1920:flags=neighbor", "-c:v", "libx264",
+             "-threads", "3", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p"])
+
+
 def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATION,
            mode="ore", starting_ants=None, realtime=False, fortress_layout=None, theme="auto",
            fort_workers=False, convert_survivors=False,
@@ -370,11 +382,13 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
            two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None,
            bullet_ant=False, bullet_ant_force=False, fire_trio=False, fire_trio_force=False,
-           acid_volley=False, acid_volley_force=False, music="auto", ant_hats=None):
+           acid_volley=False, acid_volley_force=False, music="auto", ant_hats=None, lossless=None):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
         raise ValueError(f"Unknown mode: {mode!r}")
     hybrid = mode == "ore-siege"
+    if lossless is None:
+        lossless = hybrid
     if ant_hats and not hybrid:
         raise ValueError("--ant-hats only applies to Ore Siege.")
     if music != "auto" and not hybrid:
@@ -699,6 +713,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
             cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                    "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size",
                    f"{SIZE[0]}x{SIZE[1]}", "-framerate", str(FPS), "-i", "pipe:0"]
+            audio_args, video_args = reel_encoding_args(lossless=lossless)
             if not silent:
                 audio = Path(scratch, "score.wav")
                 soundtrack(audio, duration, siege_cues=siege_cues, tunnel_ticks=tunnel_ticks,
@@ -706,10 +721,8 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                            music=music, seed=seed)
                 if cutscene is not None:
                     insert_soundtrack(audio, cutscene)
-                cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "128k"]
-            cmd += ["-vf", "scale=1080:1920:flags=neighbor", "-c:v", "libx264",
-                    "-threads", "3", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
-                    "-movflags", "+faststart", str(temp_video)]
+                cmd += ["-i", str(audio), *audio_args]
+            cmd += [*video_args, "-movflags", "+faststart", str(temp_video)]
             with subprocess.Popen(cmd, stdin=subprocess.PIPE) as ffmpeg:
                 assert ffmpeg.stdin is not None
                 try:
@@ -994,6 +1007,12 @@ def main():
     parser.set_defaults(ant_hats=None)  # default: name-seeded hats or bare heads
     parser.add_argument("--music", choices=MUSIC_CHOICES, default="auto",
                         help="Ore Siege battle score; auto rotates approved tracks, variety includes previews")
+    encoding = parser.add_mutually_exclusive_group()
+    encoding.add_argument("--lossless", action="store_true", dest="lossless",
+                          help="RGB lossless H.264 and ALAC master (Ore Siege default)")
+    encoding.add_argument("--preview-encode", action="store_false", dest="lossless",
+                          help="explicit lossy H.264/AAC preview, not a posting master")
+    parser.set_defaults(lossless=None)
     parser.add_argument("--silent", action="store_true", help="omit the original synth soundtrack")
     parser.add_argument("--cave-layout", choices=("auto", *CAVE_LAYOUTS), default="auto",
                         help="Ore Siege cave geometry; auto rotates the approved layouts")
@@ -1046,7 +1065,7 @@ def main():
                         help="override the seeded ceiling shaft color (forces a shaft if none was rolled)")
     options = parser.parse_args()
     try:
-        scores = render(options.output, options.seed, silent=options.silent, music=options.music, ant_hats=options.ant_hats, layout=options.layout,
+        scores = render(options.output, options.seed, silent=options.silent, music=options.music, ant_hats=options.ant_hats, lossless=options.lossless, layout=options.layout,
                         duration=options.duration, mode=options.mode, home_muster=options.home_muster,
                         capture_ore_cooldown=options.capture_ore_cooldown, capture_garrison=options.capture_garrison,
                         starting_ants=options.starting_ants,
