@@ -98,49 +98,8 @@ def _bake_scar(fans, box, cell, seed):
     return char,heat
 
 
-def _flames(fans, box, age, cell, phase):
-    """One blast hangs and rolls before ragged pockets break into cinders."""
-    layer = pg.Surface(box.size,pg.SRCALPHA)
-    traveling = min(1.,.89+age*.05)
-    fade = (1.-_clamp((age-4)/18))**1.4
-    kick = _clamp(age/3)
-    release = _clamp((age-7)/13)
-    if fade > 0.:
-        for step,(color,width,opacity) in enumerate((
-            (OXIDE,1.,.62),(VERMILION,.92,.95),(FLARE,.73,1.),
-            (GOLD,.46,.99),(CREAM,.21,.93),
-        )):
-            for lane,fan in enumerate(fans):
-                n = 24
-                # At peak the shell reaches the edge; each hot inner tongue
-                # burns out from its tip, splitting from the broad smoke trail.
-                extent = traveling*(1.-step*.035-release*step*.055)
-                start = release*.36
-                if extent <= start:
-                    continue
-                knots = tuple(start+(extent-start)*i/n for i in range(n+1))
-                def curl(p):
-                    return cell*(.24+.09*step)*p*sin(16*p-.51*age+lane*2.17)
-                def rim(p, side):
-                    roll = sin(31*p-.63*age+lane*2.3+side*1.41)
-                    lick = sin(75*p-.81*age-lane+side*1.82)
-                    tip = min(1.,.21+(extent-p)*20)
-                    return max(.16,(.83+.17*roll+.09*lick)*tip*(.88+.12*kick))
-                rims = tuple((rim(p,-1),rim(p,1)) for p in knots)
-                poly = fan.band(box,knots,rims,width,curl)
-                pg.draw.polygon(layer,(*color,round(255*fade*opacity)),poly)
-        # Leading tongues and breaks in the high-temperature flame. Short
-        # slashes move down the fan, not across it like a laser crossbar.
-        for lane,fan in enumerate(fans):
-            for i in range(11):
-                p = (.075 + (i*.071+age*.042+lane*.18)% .86)*traveling
-                if p < .18+release*.45:
-                    continue
-                side = sin(i*5.14+age*.20+lane)*fan.width(p)*.58
-                head = fan.point(p*fan.length,side,box)
-                tail = fan.point(max(0.,p-.09)*fan.length,side*.9,box)
-                pg.draw.line(layer,(*(CREAM if i%3 else GOLD),round(207*fade)),
-                             tail,head,1+(i%4==0))
+def _cinders(layer, fans, box, age, phase):
+    """The fluid plume trails a few ballistic, cooling sparks."""
     # A secondary rise of cinders outlives the hot front. Deterministic
     # ballistic paths are anchored to the original cast so there is no jitter.
     rng = Random(phase)
@@ -170,11 +129,15 @@ class FireTrioPainter:
 
     def __init__(self):
         self._key = None
+        self._fluid = None
 
     def _prepare(self, race, event, cell):
         key = (race,event,cell)
         if self._key is not None and self._key[0] is race and self._key[1] is event and self._key[2] == cell:
             return
+        if self._fluid is not None:
+            self._fluid.close()
+            self._fluid = None
         self._key = key
         self._fans = fans = tuple(_Fan.build(lane,event,cell) for lane in event.lanes)
         ends = tuple(fan.point(fan.length,0,pg.Rect(0,0,0,0)) for fan in fans)
@@ -248,12 +211,22 @@ class FireTrioPainter:
         clip = _clip(surface,view)
         age = tick-event.fired_at if event.fired_at is not None else -1
         if 0 <= age < 40:
-            layer = _flames(self._fans,self._box,age,cell,event.tick*37+event.team)
             self._mask(race,event,cell)
+            if self._fluid is None:
+                from reel_fire_fluid import FluidBurst
+                mask = pg.surfarray.array_alpha(self._alpha_mask).T > 0
+                self._fluid = FluidBurst(self._fans,self._box,mask,event.tick*37+event.team)
+                print("Fire fluid solver:",self._fluid.backend)
+            pixels = self._fluid.frame(age)
+            layer = pg.image.frombuffer(pixels.tobytes(),self._box.size,"RGBA").copy()
+            _cinders(layer,self._fans,self._box,age,event.tick*37+event.team)
             layer.blit(self._alpha_mask,(0,0),special_flags=pg.BLEND_RGBA_MULT)
             area = clip.clip(self._box)
             if area:
                 surface.blit(layer,area.topleft,area.move(-self._box.x,-self._box.y))
+        if age >= 40 and self._fluid is not None:
+            self._fluid.close()
+            self._fluid = None
         coat = tuple(race.teams[event.team].color)
         look = looks[event.team] if looks is not None else None
         charge = event.charge(tick)
