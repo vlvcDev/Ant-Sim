@@ -60,6 +60,8 @@ class FireTrioTests(unittest.TestCase):
         self.assertEqual(overlap.hp,16-DAMAGE)
         self.assertEqual([dmg for _,dmg,_ in m.hits],[DAMAGE,3,4])
         self.assertEqual(e.affected,3)
+        self.assertEqual([(v.team,v.fatal) for v in e.burns],[(2,False),(3,True),(2,True)])
+        self.assertEqual({(v.x,v.y,v.team,v.worker) for v in e.burns if v.fatal},set(e.losses))
         self.assertEqual(m.ants,[overlap,allied,friendly,shielded,behind,too_far,too_wide])
         self.assertEqual(e.losses,((victim.x,victim.y,3,True),(distant.x,distant.y,2,False)))
         self.assertEqual(m.last_loss[3],e.fire_tick)

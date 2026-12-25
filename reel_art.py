@@ -720,7 +720,10 @@ class Art:
 
     def _siege_effects(self, s, race, collapse, fog, handoffs, visible=None):
         deaths = [(mark.tick, *mark.victim, mark.victim_team) for mark in race.capture_marks]
-        deaths.extend(race.noncombat_defeats)
+        fire=getattr(race,"fire_trio",None)
+        burned=({(fire.fired_at,x,y,team) for x,y,team,_ in fire.losses}
+                if fire is not None and fire.fired_at is not None else set())
+        deaths.extend(mark for mark in race.noncombat_defeats if mark not in burned)
         rubble = ()
         if collapse and collapse.fell_at is not None:
             # The victims were on floor just before these tiles became rubble.

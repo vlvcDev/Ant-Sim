@@ -8,6 +8,7 @@ import pygame as pg
 import numpy as np
 from reel_fire_fluid import FIRE_FRAMES, HOT_FRAMES, FluidBurst
 from reel_fire_light import draw_fire_light
+from reel_fire_victims import FireVictims
 
 from reel_ant_sprites import direction_frame, layered_sprite
 from reel_fire_trio import fan_ground
@@ -157,6 +158,7 @@ class FireTrioPainter:
     def __init__(self):
         self._key = None
         self._fluid = None
+        self._victims = None
 
     def _prepare(self, race, event, cell):
         key = (race,event,cell)
@@ -166,6 +168,7 @@ class FireTrioPainter:
             self._fluid.close()
             self._fluid = None
         self._key = key
+        self._victims = None
         self._fans = fans = tuple(_Fan.build(lane,event,cell) for lane in event.lanes)
         ends = tuple(fan.point(fan.length,0,pg.Rect(0,0,0,0)) for fan in fans)
         pad = ceil(max(fan.tip for fan in fans))+2
@@ -211,6 +214,9 @@ class FireTrioPainter:
             tiles = self._mask(race,event,cell)
             _masked_blit(surface,solid,self._box,tiles,cell,clip,visible,wet)
             age = tick-event.fired_at
+            if self._victims is None:
+                self._victims=FireVictims(event,race.cave,cell)
+            self._victims.ground(surface,race.cave,age,clip,visible)
             if age < 76:
                 glow = embers.copy()
                 glow.set_alpha(round(248*(1.-age/76)**1.5))
@@ -265,6 +271,8 @@ class FireTrioPainter:
                 _cinders(sparks,self._fans,self._box,age,event.tick*37+event.team)
                 sparks.blit(self._alpha_mask,(0,0),special_flags=pg.BLEND_RGBA_MULT)
                 _masked_blit(surface,sparks,self._box,self._tiles,cell,clip,visible)
+        if self._victims is not None:
+            self._victims.air(surface,race.cave,race.teams,age,clip,visible,looks)
         if age >= FIRE_FRAMES and self._fluid is not None:
             self._fluid.close()
             self._fluid = None

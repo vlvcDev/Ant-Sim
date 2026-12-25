@@ -2,7 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass
-from math import cos, hypot, pi, sin
+from math import atan2, cos, hypot, pi, sin
 from random import Random
 
 from reel_timing import FPS
@@ -38,6 +38,18 @@ def _ease(t):
     return t*t*(3.-2.*t)
 
 
+@dataclass(frozen=True)
+class BurnImpact:
+    x: float
+    y: float
+    team: int
+    worker: bool
+    hero: bool
+    angle: float
+    direction: tuple[float, float]
+    fatal: bool
+
+
 @dataclass
 class FireTrioEvent:
     tick: int
@@ -52,6 +64,7 @@ class FireTrioEvent:
     cancelled_at: int | None = None
     affected: int = 0
     losses: tuple[tuple[float, float, int, bool], ...] = ()
+    burns: tuple[BurnImpact, ...] = ()
 
     @property
     def fire_tick(self):
@@ -174,7 +187,7 @@ def _select_venue(match, minimum):
 def _fire(match, event):
     geometry = tuple(map(_lane_vector,event.lanes))
     ally = match._ally(event.team)
-    survivors,losses = [],[]
+    survivors,losses,burns = [],[],[]
     for ant in match.ants:
         team = ant.colony["id"]
         lane = (_covering_lane(match.map,ant.x,ant.y,geometry,
@@ -188,6 +201,9 @@ def _fire(match, event):
         ant.hit_at = match.tick
         match.note_external_damage(ant,damage,(lane[2],lane[3]))
         event.affected += 1
+        burns.append(BurnImpact(ant.x,ant.y,team,bool(ant.worker),bool(getattr(ant,"is_hero",False)),
+                                getattr(ant,"angle",atan2(lane[3],lane[2])),
+                                (lane[2],lane[3]),ant.hp<=0))
         if ant.hp > 0:
             survivors.append(ant)
         else:
@@ -197,6 +213,7 @@ def _fire(match, event):
     if losses:
         match.ants[:] = survivors
     event.losses = tuple(losses)
+    event.burns = tuple(burns)
     event.fired_at = match.tick
 
 

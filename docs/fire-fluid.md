@@ -5,7 +5,10 @@ damage, width, ignition, retreat and scar treatment are unchanged. The fluid
 jet has greater forward momentum and retains heat longer. Heat drives an
 eight-tile warm light field with wall containment, illuminating nearby
 terrain, ore, forts and ants before the flame is composited; smoke emits
-no light. The camera widens to fit the complete longer jet.
+no light. The camera widens to fit the complete longer jet. Actual fire hits
+emit incandescent fragments; fatalities briefly show the collapsing ant
+silhouette and leave ash rather than the generic blood splat. Survivors
+receive sparks only. These are render-only records, not additional damage.
 
 One fluid cell equals one 10-by-10 logical cave tile (20-by-20 at 1080p before
 camera enlargement). The local grid extends eight tiles beyond the original

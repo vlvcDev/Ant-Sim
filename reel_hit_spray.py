@@ -105,10 +105,15 @@ class HitSpray:
         while self.active and race.tick-self.active[0][0] > SPRAY_TICKS:
             self.active.popleft()
         contacts = []
-        for hits in (race.hit_marks, getattr(race,"external_hits", ())):
+        fire=getattr(race,"fire_trio",None)
+        fire_contacts=({(hit.x,hit.y,hit.team) for hit in getattr(fire,"burns",())}
+                       if fire is not None and fire.fired_at==race.tick else set())
+        for external,hits in enumerate((race.hit_marks, getattr(race,"external_hits", ()))):
             for hit in reversed(hits):
                 if hit.tick <= self.observed:
                     break
+                if external and (hit.contact[0],hit.contact[1],hit.team) in fire_contacts:
+                    continue
                 direction = hit.direction or tuple(b-a for a,b in zip(hit.contact,hit.displaced))
                 contacts.append((hit.tick,hit.contact,direction,hit.team,hit.damage,hit.fatal))
         for hit in reversed(race.capture_marks):
