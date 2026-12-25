@@ -271,12 +271,14 @@ class FireTrioCutaway:
         mouth_centers = []
         for _,i,p,units in sorted(poses):
             heading=formation_heading(i,t)
-            coat=mix(self.coat,INK,.74 if locked else .09)
+            # Hold the charged pose, not a dark silhouette. Keep the same
+            # colony coat and charge lighting through the final beat.
+            coat=mix(self.coat,INK,.09)
             if locked:
                 _rig(s,self.look,mix(EMBER,GOLD,.44),(p[0]-2,p[1]-2),units,
                      heading,t=t,pitch=.72,jaw=.90,light=6)
             mouth = _rig(s,self.look,coat,p,units,heading,t=t,pitch=.72,
-                         jaw=.12+pulse*.78,light=2 if locked else round(3+4*pulse))
+                         jaw=.12+pulse*.78,light=round(3+4*pulse))
             mouth_centers.append(mouth)
         for i,p in enumerate(mouth_centers):
             if pulse > .025:

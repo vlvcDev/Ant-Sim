@@ -6,8 +6,8 @@ from unittest.mock import patch
 import pygame as pg
 
 from reel_cutscene import FRAMES
-from reel_cutscene_art import W
-from reel_fire_cutaway import (ENTRY, FACING, FORMATION, TURN_AT, TURN_SPAN,
+from reel_cutscene_art import W, mix
+from reel_fire_cutaway import (ENTRY, FACING, FORMATION, TURN_AT, TURN_SPAN, INK,
                                FireTrioCutaway, _approach, formation_heading)
 from reel_palette import select_palette
 
@@ -33,6 +33,24 @@ class FireTrioEntranceTests(unittest.TestCase):
             halfway = formation_heading(i,TURN_AT+TURN_SPAN/2)
             self.assertNotEqual(halfway,FACING)
             self.assertNotEqual(halfway,headings[i])
+
+    def test_final_charge_keeps_colony_coat_and_lighting(self):
+        pg.init()
+        pg.display.set_mode((1,1))
+        try:
+            target=pg.Surface((540,960)).convert()
+            coat=(230,130,210)
+            c=FireTrioCutaway(select_palette(12180130,"auto"),coat)
+            with patch("reel_fire_cutaway._rig",return_value=(110,220)) as rig:
+                c.draw(target,105) # Just before the locked charge.
+                before=[(call.args[2],call.kwargs["light"]) for call in rig.call_args_list]
+            with patch("reel_fire_cutaway._rig",return_value=(110,220)) as rig:
+                c.draw(target,FRAMES-1)
+                after=[(call.args[2],call.kwargs["light"]) for call in rig.call_args_list[1::2]]
+            self.assertEqual(before,after)
+            self.assertEqual(before,[(mix(coat,INK,.09),7)]*3)
+        finally:
+            pg.quit()
 
     def test_all_three_ants_are_drawn_parallel_at_end_in_either_mirror(self):
         pg.init()
