@@ -1,10 +1,12 @@
 """Fire Ant Trio presentation. Playback never changes the match or its RNG."""
 
 from dataclasses import dataclass
-from math import atan2, ceil, cos, hypot, sin
+from math import atan2, ceil, cos, floor, hypot, sin
 from random import Random
 
 import pygame as pg
+import numpy as np
+from reel_fire_fluid import FIRE_FRAMES, HOT_FRAMES, FluidBurst
 
 from reel_ant_sprites import direction_frame, layered_sprite
 from reel_fire_trio import fan_ground
@@ -124,6 +126,30 @@ def _cinders(layer, fans, box, age, phase):
     return layer
 
 
+def fire_domain(race, fans, box, cell):
+    """Grid-aligned floor cells, padded so ash can rise and curl away."""
+    pad=8
+    left=max(0,floor(box.left/cell)-pad)
+    top=max(0,floor(box.top/cell)-pad)
+    right=min(len(race.cave[0]),ceil(box.right/cell)+pad)
+    bottom=min(len(race.cave),ceil(box.bottom/cell)+pad)
+    domain=pg.Rect(left*cell,top*cell,(right-left)*cell,(bottom-top)*cell)
+    mask=np.asarray([row[left:right] for row in race.cave[top:bottom]])==0
+    # Sources are line-of-sight from the ants, but air transport uses only
+    # the real cave walls. Do not put new heat in an occluded chamber.
+    sight=np.zeros((len(fans),*mask.shape),bool)
+    y,x=np.nonzero(mask)
+    for k,fan in enumerate(fans):
+        for ix,iy in zip(x,y):
+            wx,wy=left+ix+.5,top+iy+.5
+            px,py=wx*cell-fan.x,wy*cell-fan.y
+            along=px*fan.dx+py*fan.dy
+            across=abs(py*fan.dx-px*fan.dy)
+            if -cell*.35 <= along <= fan.length and across <= fan.width(max(0.,along/fan.length))+cell:
+                sight[k,iy,ix]=race.map.clear(fan.x/cell,fan.y/cell,wx,wy)
+    return domain,mask,sight
+
+
 class FireTrioPainter:
     """Paint only the event returned by Ore Siege; no per-ant visual state."""
 
@@ -210,21 +236,30 @@ class FireTrioPainter:
         self._prepare(race,event,cell)
         clip = _clip(surface,view)
         age = tick-event.fired_at if event.fired_at is not None else -1
-        if 0 <= age < 40:
-            self._mask(race,event,cell)
+        if 0 <= age < FIRE_FRAMES:
             if self._fluid is None:
-                from reel_fire_fluid import FluidBurst
-                mask = pg.surfarray.array_alpha(self._alpha_mask).T > 0
-                self._fluid = FluidBurst(self._fans,self._box,mask,event.tick*37+event.team)
-                print("Fire fluid solver:",self._fluid.backend)
-            pixels = self._fluid.frame(age)
-            layer = pg.image.frombuffer(pixels.tobytes(),self._box.size,"RGBA").copy()
-            _cinders(layer,self._fans,self._box,age,event.tick*37+event.team)
-            layer.blit(self._alpha_mask,(0,0),special_flags=pg.BLEND_RGBA_MULT)
-            area = clip.clip(self._box)
-            if area:
-                surface.blit(layer,area.topleft,area.move(-self._box.x,-self._box.y))
-        if age >= 40 and self._fluid is not None:
+                self._fluid_box,mask,sight=fire_domain(race,self._fans,self._box,cell)
+                self._fluid=FluidBurst(self._fans,self._fluid_box,mask,event.tick*37+event.team,
+                                       cell=cell,lane_visibility=sight)
+                print("Fire fluid solver:",self._fluid.backend,"grid",mask.shape)
+            pixels=self._fluid.frame(age)
+            tiny=pg.image.frombuffer(pixels.tobytes(),(pixels.shape[1],pixels.shape[0]),"RGBA")
+            # Nearest neighbor: one fluid sample is exactly one cave tile.
+            # Visibility is applied at compositing, never to the air solver.
+            layer=pg.transform.scale(tiny,self._fluid_box.size)
+            left,top=self._fluid_box.x//cell,self._fluid_box.y//cell
+            ys,xs=np.nonzero(pixels[...,3])
+            occupied=((left+int(x),top+int(y)) for y,x in zip(ys,xs))
+            _masked_blit(surface,layer,self._fluid_box,
+                         ((x,y) for x,y in occupied if not race.cave[y][x]),
+                         cell,clip,visible)
+            if age < HOT_FRAMES-5:
+                self._mask(race,event,cell)
+                sparks=pg.Surface(self._box.size,pg.SRCALPHA)
+                _cinders(sparks,self._fans,self._box,age,event.tick*37+event.team)
+                sparks.blit(self._alpha_mask,(0,0),special_flags=pg.BLEND_RGBA_MULT)
+                _masked_blit(surface,sparks,self._box,self._tiles,cell,clip,visible)
+        if age >= FIRE_FRAMES and self._fluid is not None:
             self._fluid.close()
             self._fluid = None
         coat = tuple(race.teams[event.team].color)

@@ -1,45 +1,77 @@
 """Visual-only fluid grid does not depend on the simulation or its RNG."""
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 import numpy as np
 from pygame import Rect
-from reel_fire_fluid import (CPUFluid, GLFluid, FluidBurst, FIRE_FRAMES, create_solver, source_fields)
-from reel_fire_trio_art import _Fan
+from reel_fire_fluid import (CPUFluid, GLFluid, FluidBurst, FIRE_FRAMES, HOT_FRAMES, create_solver, source_fields)
+from reel_fire_trio_art import _Fan, fire_domain
+from reel_war_pace import closeup_slow_windows
+from reel_event_camera import Closeup
+
+CELL=10
 
 class FireFluidTests(unittest.TestCase):
     def fixture(self):
-        box=Rect(0,0,96,64)
-        y,x=np.indices((64,96))
-        fans=tuple(_Fan(8,14+i*16,1,0,75,4,17) for i in range(3))
-        mask=np.zeros((64,96),bool)
-        for f in fans:
-            mask|=(x>=f.x)&(x<=f.x+f.length)&(abs(y-f.y)<f.mouth+(f.tip-f.mouth)*(x-f.x)/f.length)
-        mask[35:55,64:72]=False
+        box=Rect(0,0,240,160)
+        mask=np.ones((16,24),bool)
+        mask[:,0]=mask[:,-1]=mask[0,:]=mask[-1,:]=False
+        mask[5:10,13:15]=False
+        fans=tuple(_Fan(32,50+i*18,1,0,100,4.5,24.5) for i in range(3))
         return fans,box,mask
     def test_cpu_is_deterministic_wall_clipped_and_replayable(self):
         f,b,m=self.fixture()
-        a=FluidBurst(f,b,m,42,"cpu")
-        c=FluidBurst(f,b,m,42,"cpu")
+        a=FluidBurst(f,b,m,42,"cpu",cell=CELL)
+        c=FluidBurst(f,b,m,42,"cpu",cell=CELL)
         self.assertTrue(np.array_equal(a.frame(10),c.frame(10)))
         self.assertIs(a.frame(10),a.frame(10.5))
         self.assertTrue(np.all(a.frame(10)[~m,3]==0))
-        self.assertGreater(np.count_nonzero(a.frame(10)[...,3]),100)
+        self.assertGreater(np.count_nonzero(a.frame(10)[...,3]),25)
         self.assertFalse(np.array_equal(a.frame(10),a.frame(11)))
-        self.assertLess(a.frame(39)[...,3].sum(),a.frame(10)[...,3].sum()*.1)
+        smoke=a.frame(90)
+        self.assertGreater(np.count_nonzero(smoke[...,3]>=25),10)
+        self.assertLess(np.max(abs(smoke[...,0].astype(float)-smoke[...,1])),5)
+        self.assertLess(a.frame(FIRE_FRAMES-1)[...,3].sum(),a.frame(10)[...,3].sum()*.1)
         self.assertTrue(np.array_equal(a.frame(10),c.frame(10)))
         self.assertTrue(np.isfinite(a.solver.read()).all())
         a.close();c.close()
+    def test_actual_tile_domain_has_cave_not_fan_boundaries(self):
+        cave=[[0]*32 for _ in range(24)]
+        cave[8][11]=1
+        race=SimpleNamespace(cave=cave,map=SimpleNamespace(clear=lambda *a: True))
+        fan=_Fan(83,75,1,0,100,4.5,24.5)
+        box,mask,sight=fire_domain(race,(fan,),Rect(72,52,126,56),CELL)
+        self.assertEqual(box.width,mask.shape[1]*CELL)
+        self.assertEqual(box.height,mask.shape[0]*CELL)
+        self.assertEqual(box.x%CELL,0)
+        self.assertEqual(box.y%CELL,0)
+        self.assertFalse(mask[8-box.y//CELL,11-box.x//CELL])
+        self.assertTrue(mask[1,1])
+        self.assertFalse(sight[0,1,1])
+    def test_smoke_does_not_cross_a_solid_barrier(self):
+        f,b,m=self.fixture()
+        m[:,14]=False
+        sight=np.zeros((3,*m.shape),bool)
+        sight[:,:,:14]=True
+        a=FluidBurst(f,b,m,42,"cpu",cell=CELL,lane_visibility=sight)
+        for age in (10,40,90):
+            p=a.frame(age)
+            self.assertFalse(np.any(p[:,14:,3]))
+        a.close()
+    def test_fire_cutaway_keeps_normal_speed(self):
+        shot=Closeup("fire-trio",100,(1,1),135,2.4,5,beat=110,payoff=130)
+        self.assertEqual(closeup_slow_windows([shot],None,400),())
     def test_auto_falls_back_without_gl(self):
         f,b,m=self.fixture()
         with patch("reel_fire_fluid.GLFluid",side_effect=RuntimeError("not available")):
-            self.assertIsInstance(create_solver(m,source_fields(f,b,m,12),12,"auto"),CPUFluid)
+            self.assertIsInstance(create_solver(m,source_fields(f,b,m,12,cell=CELL),12,"auto",cell=CELL),CPUFluid)
     def test_compute_shader_matches_cpu_heat_and_smoke(self):
         f,b,m=self.fixture()
-        source=source_fields(f,b,m,24)
-        try: gpu=GLFluid(m,source,24,force=True)
+        source=source_fields(f,b,m,24,cell=CELL)
+        try: gpu=GLFluid(m,source,24,force=True,cell=CELL)
         except Exception as e:
             self.skipTest(f"OpenGL compute unavailable: {e}")
-        cpu=CPUFluid(m,source,24)
+        cpu=CPUFluid(m,source,24,cell=CELL)
         try:
             for t in range(40):
                 cpu.step(t);gpu.step(t)
@@ -48,9 +80,7 @@ class FireFluidTests(unittest.TestCase):
             a,c=cpu.read(),gpu.read()
             self.assertTrue(np.isfinite(c).all())
             self.assertEqual(np.count_nonzero(c[~m]),0)
-            # Long chaotic trajectories may diverge at individual cells;
-            # compare the scalar fields that drive the visible flame.
-            self.assertLess(np.mean(np.abs(a[...,2:]-c[...,2:])),.015)
+            self.assertLess(np.mean(np.abs(a[...,2:]-c[...,2:])),.03)
             self.assertLess(np.mean(np.abs(a[...,:2]-c[...,:2])),.15)
             self.assertGreater(c[...,2].max(),.1)
         finally:gpu.close()

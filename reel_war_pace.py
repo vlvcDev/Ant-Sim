@@ -76,6 +76,10 @@ def closeup_slow_windows(shots, collapse, finish_tick):
     """Just the payoff of each chosen close-up, before its camera pulls back."""
     windows = []
     for shot in shots:
+        # A fluid blast looks best with every simulation tick showing once.
+        # Preserve the close-up/cutaway and cue pins, not the former .62x hold.
+        if shot.kind == "fire-trio":
+            continue
         if shot.payoff is not None:
             # Last Stand's push is instantaneous: keep only a short beat around it.
             span = FPS if shot.kind == "last-stand" else SLOW_LENGTH

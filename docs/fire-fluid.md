@@ -1,14 +1,28 @@
-# Fire Trio: fluid fire presentation
+# Fire Trio: tile-grid fluid fire and smoke
 The one-shot Fire Trio's game event is unchanged (including its wall-clipped
 hit footprint, ignition tick, damage, formation, retreat, and scar). Only the
-rendered gas moves. Each cell of a cropped pixel-grid carries 2-D velocity,
-temperature and smoke density. Two substeps per simulation tick perform
-semi-Lagrangian advection, buoyancy, vorticity confinement, cooling and smoke
-production, followed by a 16-iteration Jacobi pressure projection. This is a
-stylized incompressible-flow/combustion surrogate, not a full chemical flame
-simulation. The color ramp maps temperature to emissive flame and soot. The
-wall/footprint mask is fixed at ignition; the cache preserves repeated and
-skipped playback ticks and has no simulation RNG.
+rendered gas moves.
+
+One fluid cell equals one 10-by-10 logical cave tile (20-by-20 at 1080p before
+camera enlargement). The local grid extends eight tiles beyond the original
+blast box. Cave rock is an impermeable obstacle; the original hit fan is
+used only for line-of-sight emission and the existing scar. Heat and smoke
+can flow outside the hit fan into connected open cave tiles, but do no damage.
+Backtraced advection stops at solid cells and normalizes its fluid-only
+bilinear samples; pressure has a solid-wall boundary condition. Any newly
+solid tile is excluded from the composite. Discovered tiles alone receive
+the visible effect.
+
+Each cell carries 2-D velocity, temperature and smoke density. Two substeps
+per tick perform semi-Lagrangian advection, buoyancy, vorticity confinement,
+cooling and smoke production, followed by a 16-iteration Jacobi pressure
+projection. This is a stylized incompressible-flow/combustion surrogate, not a
+full chemical flame simulation. Hot emission fades over 1.5 seconds; cool
+gray ash continues flowing and fades to zero by 5.5 seconds. The fluid cache
+preserves repeated/skipped ticks without modifying simulation state or RNG.
+The Fire Trio close-up now plays at normal speed rather than the previous
+0.62x slow motion, so the tile flow updates once per picture. Other event
+slow motion is unchanged. The Fire Trio event remains opt-in.
 
 References: Jos Stam, *Stable Fluids* (SIGGRAPH 1999); Mark Harris,
 [Fast Fluid Dynamics Simulation on the GPU](https://developer.nvidia.com/gpugems/gpugems/part-vi-beyond-triangles/chapter-38-fast-fluid-dynamics-simulation-gpu).
@@ -17,9 +31,8 @@ The supplied Magos video also describes Stam's method visually.
 By default the renderer tries a hardware OpenGL 4.3 compute device (EGL on
 Linux) if the optional `moderngl` package is installed. Install with
 `python -m pip install moderngl`. All pressure, transport and force passes are
-GPU compute dispatches; the final grid is read back for Pygame. CPU NumPy is
-the fallback without a hardware GPU or the optional dependency. Set
+GPU compute dispatches; the final tile grid is read back for Pygame. CPU
+NumPy is the fallback without a hardware GPU or the optional dependency. Set
 `ANT_FIRE_BACKEND=cpu` for reproducible CPU images or
 `ANT_FIRE_BACKEND=gl` to require and test a compute context (including software
 OpenGL). No GPU is required for ordinary rendering or Raspberry Pi usage.
-The Fire Trio event remains opt-in.

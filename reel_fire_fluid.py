@@ -2,8 +2,8 @@
 
 Cell-space velocity, temperature and smoke. Semi-Lagrangian advection,
 buoyant acceleration, curl confinement and a Jacobi pressure projection.
-The existing wall-clipped footprint is an immutable obstacle mask. No game
-state, damage, timing or RNG is read or written by the solver.
+The cave tile grid supplies the solid boundaries; fire and smoke may
+flow around open passages. No game state, damage or RNG is modified.
 """
 import os
 import sys
@@ -12,31 +12,35 @@ import numpy as np
 STEPS = 2
 DT = 1 / STEPS
 PRESSURE_STEPS = 16
-FIRE_FRAMES = 40
+FIRE_FRAMES = 165
+HOT_FRAMES = 45
 
-def source_fields(fans, box, mask, seed):
+def source_fields(fans, box, mask, seed, *, cell=1, lane_visibility=None):
     """Create a fixed three-nozzle velocity field and short initial flash."""
     y, x = np.indices(mask.shape, dtype=np.float32)
-    x += box.x + .5
-    y += box.y + .5
+    x = (x + .5)*cell + box.x
+    y = (y + .5)*cell + box.y
     src = np.zeros((*mask.shape, 4), np.float32)
     for i, f in enumerate(fans):
         dx, dy = x-f.x, y-f.y
         a = dx*f.dx+dy*f.dy
         b = -dx*f.dy+dy*f.dx
-        width = f.mouth+(f.tip-f.mouth)*np.clip(a/f.length, 0, 1)
+        width = np.maximum(cell*.48, f.mouth+(f.tip-f.mouth)*np.clip(a/f.length, 0, 1))
         profile = np.exp(-1.65*(b/np.maximum(width,1))**2).astype(np.float32)
         along = np.clip(a/f.length, 0, 1)
         # A short initial incandescent front preserves the game event's
         # immediate readability. Subsequent heat is actually advected.
         turbulence = .76+.17*np.sin(a*.26+b*.18+i*2.4+seed%13)+.12*np.sin(a*.51-b*.39+i*3.1)
-        initial = profile * np.clip((1.03-along)*4, 0, 1) * (a >= 0) * turbulence
-        nozzle = profile * np.exp(-((a-f.length*.13)/(f.length*.19))**2) * (a >= 0)
+        allowed = mask if lane_visibility is None else lane_visibility[i]
+        # Heat is sourced only on the original side of each wall. The
+        # transported gas, unlike direct damage, may curl into open space.
+        initial = profile * np.clip((1.03-a/f.length)*4, 0, 1) * (a >= -cell*.35) * (a <= f.length) * turbulence * allowed
+        nozzle = profile * np.exp(-((a-f.length*.13)/(f.length*.19))**2) * (a >= -cell*.35) * (a <= f.length) * allowed
         # Curled shear layers on the three jets, not prepainted flame shapes.
         w = np.maximum(src[...,2], nozzle)
         choose = nozzle > src[...,2]
-        speed = 9.0 + 4.0*profile
-        sideways = (b/np.maximum(width,1))*3.6
+        speed = (9.0 + 4.0*profile)/cell
+        sideways = (b/np.maximum(width,1))*3.6/cell
         src[...,0] = np.where(choose, f.dx*speed-f.dy*sideways, src[...,0])
         src[...,1] = np.where(choose, f.dy*speed+f.dx*sideways, src[...,1])
         src[...,2] = w
@@ -57,9 +61,10 @@ def _neighbor(a, dx, dy):
 
 class CPUFluid:
     backend = "numpy"
-    def __init__(self,mask,source,seed):
+    def __init__(self,mask,source,seed,cell=1):
         self.mask=np.asarray(mask,dtype=bool)
         self.source=source
+        self.cell=cell
         self.phase=(seed % 1024)*.061
         self.state=np.zeros(source.shape,np.float32)
         self.y,self.x=np.indices(mask.shape,dtype=np.float32)
@@ -67,13 +72,31 @@ class CPUFluid:
         self.degree=np.maximum(1,sum(m.astype(np.float32) for m in self.edges))
         self.width=mask.shape[1];self.height=mask.shape[0]
     def _sample(self,a,x,y):
-        x=np.clip(x,0,self.width-1.001 if self.width>1 else 0)
-        y=np.clip(y,0,self.height-1.001 if self.height>1 else 0)
+        # March back through the actual obstacle grid and stop at the
+        # first solid tile. At cave resolution max displacement is bounded.
+        if self.cell > 1:
+            dx=x-self.x;dy=y-self.y
+            tx=self.x.copy();ty=self.y.copy()
+            active=self.mask.copy()
+            for j in range(1,5):
+                qx=self.x+dx*j*.25;qy=self.y+dy*j*.25
+                ix=np.floor(qx+.5).astype(np.int32);iy=np.floor(qy+.5).astype(np.int32)
+                valid=(ix>=0)&(ix<self.width)&(iy>=0)&(iy<self.height)
+                active &= valid & self.mask[np.clip(iy,0,self.height-1),np.clip(ix,0,self.width-1)]
+                tx=np.where(active,qx,tx);ty=np.where(active,qy,ty)
+            x,y=tx,ty
+        x=np.clip(x,0,max(0,self.width-1.001))
+        y=np.clip(y,0,max(0,self.height-1.001))
         i=x.astype(np.int32);j=y.astype(np.int32)
         ii=np.minimum(i+1,self.width-1);jj=np.minimum(j+1,self.height-1)
-        fx=(x-i)[...,None];fy=(y-j)[...,None]
-        return ((a[j,i]*(1-fx)+a[j,ii]*fx)*(1-fy)+
-                (a[jj,i]*(1-fx)+a[jj,ii]*fx)*fy).astype(np.float32)
+        fx=(x-i).astype(np.float32);fy=(y-j).astype(np.float32)
+        weights=((1-fx)*(1-fy),fx*(1-fy),(1-fx)*fy,fx*fy)
+        coords=((j,i),(j,ii),(jj,i),(jj,ii))
+        if self.cell>1:
+            # Ignoring solid samples avoids losing smoke to the wall.
+            weights=tuple(w*self.mask[q] for w,q in zip(weights,coords))
+        wsum=np.maximum(1e-6,sum(weights))
+        return sum(a[q]*w[...,None] for q,w in zip(coords,weights))/wsum[...,None]
     def _wall_velocity(self,v):
         r,l,d,u=self.edges
         v[...,0]=np.where(((v[...,0]>0)&~r)|((v[...,0]<0)&~l),0,v[...,0])
@@ -86,24 +109,24 @@ class CPUFluid:
         # dissipates. A small thermal rise gives the plume its upward roll.
         b=self._sample(a,self.x-DT*a[...,0],self.y-DT*a[...,1])
         b[...,:2]*=.982
-        b[...,2]*=.956
-        b[...,3]=b[...,3]*.976+b[...,2]*.025
+        b[...,2]*=.947
+        b[...,3]=np.minimum(2.,b[...,3]*.998+b[...,2]*.062)
         u,v=a[...,0],a[...,1]
         curl=.5*(_neighbor(v,1,0)-_neighbor(v,-1,0)-_neighbor(u,0,1)+_neighbor(u,0,-1))
         ax,ay=.5*(_neighbor(abs(curl),1,0)-_neighbor(abs(curl),-1,0)),.5*(_neighbor(abs(curl),0,1)-_neighbor(abs(curl),0,-1))
         norm=np.sqrt(ax*ax+ay*ay)+1e-5
         b[...,0]+=DT*.82*ay/norm*curl
-        b[...,1]-=DT*(.82*ax/norm*curl+.52*b[...,2])
+        b[...,1]-=DT*(.82*ax/norm*curl+.52/self.cell*b[...,2]+.09/self.cell*b[...,3])
         weight=self.source[...,2]*max(0.,min(1.,(17-age)/6))* .65
-        wave=np.sin(self.x*.17+self.y*.24-age*.55+self.phase)
-        cross=np.cos(self.x*.24-self.y*.16+age*.43+self.phase)
+        wave=np.sin(self.x*.17*self.cell+self.y*.24*self.cell-age*.55+self.phase)
+        cross=np.cos(self.x*.24*self.cell-self.y*.16*self.cell+age*.43+self.phase)
         # Low-frequency forcing stirs the shear layer before projection.
-        b[...,0]+=DT*1.4*wave*b[...,2]
-        b[...,1]+=DT*1.4*cross*b[...,2]
-        b[...,0]=b[...,0]*(1-weight)+(self.source[...,0]+cross*2.5)*weight
-        b[...,1]=b[...,1]*(1-weight)+(self.source[...,1]+wave*4.0)*weight
+        b[...,0]+=DT*1.4/self.cell*wave*b[...,2]
+        b[...,1]+=DT*1.4/self.cell*cross*b[...,2]
+        b[...,0]=b[...,0]*(1-weight)+(self.source[...,0]+cross*2.5/self.cell)*weight
+        b[...,1]=b[...,1]*(1-weight)+(self.source[...,1]+wave*4.0/self.cell)*weight
         b[...,2]=np.maximum(b[...,2],weight*(2.35+.75*wave))
-        b[...,3]=np.maximum(b[...,3],weight*.42)
+        b[...,3]=np.maximum(b[...,3],weight*.80)
         if step==0:
             b[...,2]=np.maximum(b[...,2],self.source[...,3]*1.75)
         b*=self.mask[...,None]
@@ -117,7 +140,7 @@ class CPUFluid:
         r,l,d,u=self.edges
         b[...,0]-=.5*(np.where(r,_neighbor(p,1,0),p)-np.where(l,_neighbor(p,-1,0),p))
         b[...,1]-=.5*(np.where(d,_neighbor(p,0,1),p)-np.where(u,_neighbor(p,0,-1),p))
-        b[...,:2]=np.clip(b[...,:2],-18,18)
+        b[...,:2]=np.clip(b[...,:2],-18/self.cell,18/self.cell)
         self.state=self._wall_velocity(b)*self.mask[...,None]
     def read(self):
         return self.state
@@ -135,7 +158,7 @@ layout(binding=2) uniform sampler2D mask_tex;
 layout(binding=3) uniform sampler2D aux_tex;
 layout(rgba32f,binding=0) writeonly uniform image2D result;
 uniform int mode; uniform int step_index;
-uniform float phase; uniform float dt;
+uniform float phase; uniform float dt; uniform float cell;
 uniform ivec2 size;
 bool inside(ivec2 p){return all(greaterThanEqual(p,ivec2(0)))&&all(lessThan(p,size));}
 bool fluid(ivec2 p){return inside(p)&&texelFetch(mask_tex,p,0).r>.5;}
@@ -154,21 +177,40 @@ void main(){
  vec4 v=s(p), outv=vec4(0);
  if(mode==0){
   float age=float(step_index)*dt;
-  vec2 q=clamp(vec2(p)-dt*v.xy,vec2(0),vec2(size)-1.001);
-  vec4 b=texture(state_tex,(q+.5)/vec2(size));
-  b.xy*=.982; b.z*=.956; b.w=b.w*.976+b.z*.025;
+  vec2 q=vec2(p)-dt*v.xy;
+  if(cell>1.){
+   vec2 at=vec2(p);
+   for(int j=1;j<=4;j++){
+    vec2 t=mix(vec2(p),q,float(j)*.25);
+    if(!fluid(ivec2(floor(t+.5))))break;
+    at=t;
+   }
+   q=at;
+  }
+  q=clamp(q,vec2(0),max(vec2(0),vec2(size)-1.001));
+  vec4 b;
+  if(cell>1.){
+   ivec2 a=ivec2(floor(q)), z=min(a+ivec2(1),size-1);
+   vec2 f=fract(q);
+   ivec2 samples[4]=ivec2[4](a,ivec2(z.x,a.y),ivec2(a.x,z.y),z);
+   float weights[4]=float[4]((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
+   b=vec4(0);float total=0.;
+   for(int i=0;i<4;i++)if(fluid(samples[i])){b+=s(samples[i])*weights[i];total+=weights[i];}
+   b/=max(total,.000001);
+  }else b=texture(state_tex,(q+.5)/vec2(size));
+  b.xy*=.982; b.z*=.947; b.w=min(2.,b.w*.998+b.z*.062);
   vec2 grad=.5*vec2(abs(curl(p+E))-abs(curl(p-E)),abs(curl(p+N))-abs(curl(p-N)));
   grad/=length(grad)+.00001;
   b.xy+=dt*.82*vec2(grad.y,-grad.x)*curl(p);
-  b.y-=dt*.52*b.z;
+  b.y-=dt*(.52*b.z+.09*b.w)/cell;
   vec4 jet=texelFetch(source_tex,p,0);
   float weight=jet.z*clamp((17.-age)/6.,0.,1.)*.65;
-  float wave=sin(float(p.x)*.17+float(p.y)*.24-age*.55+phase);
-  float across=cos(float(p.x)*.24-float(p.y)*.16+age*.43+phase);
-  b.xy+=dt*1.4*vec2(wave,across)*b.z;
-  b.xy=mix(b.xy,jet.xy+vec2(across*2.5,wave*4.0),weight);
+  float wave=sin(float(p.x)*.17*cell+float(p.y)*.24*cell-age*.55+phase);
+  float across=cos(float(p.x)*.24*cell-float(p.y)*.16*cell+age*.43+phase);
+  b.xy+=dt*1.4/cell*vec2(wave,across)*b.z;
+  b.xy=mix(b.xy,jet.xy+vec2(across*2.5,wave*4.0)/cell,weight);
   b.z=max(b.z,weight*(2.35+.75*wave));
-  b.w=max(b.w,weight*.42);
+  b.w=max(b.w,weight*.80);
   if(step_index==0)b.z=max(b.z,jet.w*1.75);
   b.xy=wall(p,b.xy);outv=b;
  }else if(mode==1){
@@ -183,7 +225,7 @@ void main(){
   float pp=aux(p).r;
   float r=fluid(p+E)?aux(p+E).r:pp,l=fluid(p-E)?aux(p-E).r:pp;
   float d=fluid(p+N)?aux(p+N).r:pp,u=fluid(p-N)?aux(p-N).r:pp;
-  v.xy=wall(p,clamp(v.xy-.5*vec2(r-l,d-u),vec2(-18),vec2(18)));
+  v.xy=wall(p,clamp(v.xy-.5*vec2(r-l,d-u),vec2(-18/cell),vec2(18/cell)));
   outv=v;
  }
  imageStore(result,p,outv);
@@ -192,7 +234,7 @@ void main(){
 
 
 class GLFluid:
-    def __init__(self,mask,source,seed,*,force=False):
+    def __init__(self,mask,source,seed,*,force=False,cell=1):
         import moderngl
         self.ctx=None
         try:
@@ -207,6 +249,7 @@ class GLFluid:
             self.shader["size"].value=self.size
             self.shader["phase"].value=(seed%1024)*.061
             self.shader["dt"].value=DT
+            self.shader["cell"].value=float(cell)
             self.source=self.ctx.texture(self.size,4,source.astype("f4").tobytes(),dtype="f4")
             self.mask=self.ctx.texture(self.size,1,mask.astype("f4").tobytes(),dtype="f4")
             self.a=self.ctx.texture(self.size,4,np.zeros_like(source).tobytes(),dtype="f4")
@@ -240,31 +283,36 @@ class GLFluid:
         self.ctx.release()
 
 
-def create_solver(mask,source,seed,backend=None):
+def create_solver(mask,source,seed,backend=None,*,cell=1):
     """Auto prefers a real OpenGL 4.3 GPU; no optional packages needed on Pi."""
     backend=backend or os.environ.get("ANT_FIRE_BACKEND","auto")
     if backend not in ("auto","gl","cpu"):
         raise ValueError("ANT_FIRE_BACKEND must be auto, gl or cpu")
     if backend!="cpu":
-        try:return GLFluid(mask,source,seed,force=backend=="gl")
+        try:return GLFluid(mask,source,seed,force=backend=="gl",cell=cell)
         except Exception:
             if backend=="gl":raise
-    return CPUFluid(mask,source,seed)
+    return CPUFluid(mask,source,seed,cell=cell)
 
 
 def colorize(state,mask,age,edge=None):
     """Temperature-to-emission ramp, smoke extinction, pixel-art alpha."""
     heat=np.clip(state[...,2],0,1.8)
-    smoke=np.clip(state[...,3],0,1)
+    smoke=np.clip(state[...,3],0,2)
     # Emissive colors are deliberately warm and quantized to stay readable
     # over the small arena. Soot is dark and translucent, not solid black.
     values=np.array([0,.09,.23,.46,.72,1.04,1.40,1.8],np.float32)
     palette=np.array([[38,23,27],[92,29,28],[167,35,19],[233,64,17],
                       [255,121,23],[255,191,51],[255,235,135],[255,255,220]],np.float32)
     rgb=np.stack([np.interp(heat,values,palette[:,k]) for k in range(3)],axis=-1)
-    hot=np.clip((heat-.028)*3.4,0,1)
-    soot=np.clip(smoke*.52,0,.42)*(1-hot)
-    alpha=np.clip(hot+soot,0,1)*max(0.,min(1.,(FIRE_FRAMES-age)/7))
+    hot=np.clip((heat-.14)*3.2,0,1)*max(0.,min(1.,(HOT_FRAMES-age)/12))
+    # Cool combustion products are a separate semi-transparent ash plume.
+    soot=(1.-np.exp(-smoke*2.4))*.73*(1-hot*.90)
+    linger=max(0.,min(1.,(FIRE_FRAMES-age)/45))
+    alpha=np.clip(hot+soot*linger,0,1)
+    ash=np.stack((116+smoke*12,117+smoke*11,126+smoke*10),axis=-1)
+    blend=(hot/np.maximum(1e-6,alpha))[...,None]
+    rgb=ash*(1-blend)+rgb*blend
     out=np.empty((*heat.shape,4),np.uint8)
     out[...,:3]=np.round(rgb).astype(np.uint8)
     out[...,3]=np.round(alpha*mask*(1 if edge is None else edge)*255).astype(np.uint8)
@@ -273,16 +321,16 @@ def colorize(state,mask,age,edge=None):
 
 class FluidBurst:
     """Replay-safe integer-tick cache; half-speed frames never double-step."""
-    def __init__(self, fans, box, mask, seed, backend=None):
+    def __init__(self, fans, box, mask, seed, backend=None, *, cell=1, lane_visibility=None):
         self.mask=np.asarray(mask,dtype=bool)
-        self.source=source_fields(fans,box,self.mask,seed)
+        self.source=source_fields(fans,box,self.mask,seed,cell=cell,lane_visibility=lane_visibility)
         # Antialias only the inside boundary, without touching blocked cells.
         # The underlying grid still uses a hard obstacle mask.
         inner = self.mask.astype(np.float32)
         for _ in range(2):
             inner = .4*inner+.15*sum(_neighbor(inner,dx,dy) for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)))
         self.edge = .25+.75*inner
-        self.solver=create_solver(self.mask,self.source,seed,backend)
+        self.solver=create_solver(self.mask,self.source,seed,backend,cell=cell)
         self.backend=self.solver.backend
         self.frames=[]
     def frame(self,age):
