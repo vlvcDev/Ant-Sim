@@ -13,7 +13,7 @@ FAST_RAMP = FPS
 SLOW_RAMP = FPS//4
 SLOW_LENGTH = 7*FPS//5
 SLOW_MIN = .62
-ORE_SIEGE_OT_SPEED = 1.25
+ORE_SIEGE_OT_SPEED = 1.4
 OT_RAMP = FPS//2
 
 
@@ -153,10 +153,16 @@ def playback_ticks(total_frames, finish_tick, protected, *, slow_windows=(), rat
             if tick > OVERTIME_TICK and tick not in slow:
                 speed = 1+(overtime_speed-1)*smoothstep(
                     min(1.,(tick-OVERTIME_TICK-1)/OT_RAMP))
-                debt = min(1.,debt+1-1/speed)
-                if debt >= 1. - 1e-9 and tick not in pinned:
-                    debt = 0.
-                    continue
+                # Preserve fractional credit: at 1.4x a drop is due on
+                # alternating three/four-frame intervals, not every fourth.
+                debt += 1-1/speed
+                if debt >= 1. - 1e-9:
+                    if tick not in pinned:
+                        debt = max(0.,debt-1.)
+                        continue
+                    # A synchronized cue must survive. Limit deferred drops
+                    # so a cluster of pinned frames cannot cause a burst.
+                    debt = min(1.,debt)
                 rate *= speed
             else:
                 debt = 0.

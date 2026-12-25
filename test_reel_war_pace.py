@@ -4,7 +4,7 @@ import unittest
 from reel_event_camera import Closeup
 from reel_timing import FPS
 from reel_war import OVERTIME_TICK
-from reel_war_pace import PaceProbe, SLOW_MIN, closeup_slow_windows, playback_ticks
+from reel_war_pace import ORE_SIEGE_OT_SPEED, PaceProbe, SLOW_MIN, closeup_slow_windows, playback_ticks
 
 
 class WarPaceTests(unittest.TestCase):
@@ -61,13 +61,14 @@ class WarPaceTests(unittest.TestCase):
         rates = []
         pins = {OVERTIME_TICK+1, OVERTIME_TICK+193, OVERTIME_TICK+271, finish}
         faster = playback_ticks(finish,finish,protected,pad_to_second=False,
-                                overtime_speed=1.25,sync_ticks=pins,rates=rates)
+                                overtime_speed=ORE_SIEGE_OT_SPEED,sync_ticks=pins,rates=rates)
+        self.assertEqual(ORE_SIEGE_OT_SPEED, 1.4)
         self.assertEqual(faster[:OVERTIME_TICK],normal[:OVERTIME_TICK])
         self.assertTrue(pins <= set(faster))
         ot = len(faster)-OVERTIME_TICK
-        self.assertLessEqual(abs(ot-20*FPS/1.25),4)
+        self.assertLessEqual(abs(ot-20*FPS/1.4),4)
         self.assertEqual(rates[OVERTIME_TICK],1.)
-        self.assertEqual(rates[-1],1.25)
+        self.assertEqual(rates[-1],1.4)
 
     def test_overtime_keeps_authored_slow_motion_and_does_not_affect_short_matches(self):
         stop = OVERTIME_TICK+4*FPS
@@ -75,11 +76,11 @@ class WarPaceTests(unittest.TestCase):
         protected = set(range(1,stop+1))
         base = playback_ticks(stop,stop,protected,slow_windows=[window],pad_to_second=False)
         fast = playback_ticks(stop,stop,protected,slow_windows=[window],pad_to_second=False,
-                              overtime_speed=1.25)
+                              overtime_speed=ORE_SIEGE_OT_SPEED)
         self.assertEqual([t for t in fast if window[0]<=t<window[1]],
                          [t for t in base if window[0]<=t<window[1]])
         short = OVERTIME_TICK-1
-        self.assertEqual(playback_ticks(short,short,(),overtime_speed=1.25),
+        self.assertEqual(playback_ticks(short,short,(),overtime_speed=ORE_SIEGE_OT_SPEED),
                          playback_ticks(short,short,()))
 
     def test_last_stand_slowmo_brackets_the_push_not_the_zoom_in(self):
