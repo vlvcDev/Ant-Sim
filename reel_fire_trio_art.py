@@ -7,6 +7,7 @@ from random import Random
 import pygame as pg
 import numpy as np
 from reel_fire_fluid import FIRE_FRAMES, HOT_FRAMES, FluidBurst
+from reel_fire_light import draw_fire_light
 
 from reel_ant_sprites import direction_frame, layered_sprite
 from reel_fire_trio import fan_ground
@@ -243,6 +244,11 @@ class FireTrioPainter:
                                        cell=cell,lane_visibility=sight)
                 print("Fire fluid solver:",self._fluid.backend,"grid",mask.shape)
             pixels=self._fluid.frame(age)
+            if age < HOT_FRAMES:
+                # Light the cave, ordinary ants, ore and forts, before
+                # compositing the hot core. Smoke is not an emitter.
+                draw_fire_light(surface,self._fluid_box,self._fluid.illumination(age),
+                                race.cave,cell,clip,visible)
             tiny=pg.image.frombuffer(pixels.tobytes(),(pixels.shape[1],pixels.shape[0]),"RGBA")
             # Nearest neighbor: one fluid sample is exactly one cave tile.
             # Visibility is applied at compositing, never to the air solver.

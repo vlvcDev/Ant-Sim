@@ -295,6 +295,11 @@ def create_solver(mask,source,seed,backend=None,*,cell=1):
     return CPUFluid(mask,source,seed,cell=cell)
 
 
+def flame_emission(state,age):
+    # This is the same incandescent fraction used by the color ramp.
+    return np.clip((state[...,2]-.14)*3.2,0,1)*max(0.,min(1.,(HOT_FRAMES-age)/12))
+
+
 def colorize(state,mask,age,edge=None):
     """Temperature-to-emission ramp, smoke extinction, pixel-art alpha."""
     heat=np.clip(state[...,2],0,1.8)
@@ -305,7 +310,7 @@ def colorize(state,mask,age,edge=None):
     palette=np.array([[38,23,27],[92,29,28],[167,35,19],[233,64,17],
                       [255,121,23],[255,191,51],[255,235,135],[255,255,220]],np.float32)
     rgb=np.stack([np.interp(heat,values,palette[:,k]) for k in range(3)],axis=-1)
-    hot=np.clip((heat-.14)*3.2,0,1)*max(0.,min(1.,(HOT_FRAMES-age)/12))
+    hot=flame_emission(state,age)
     # Cool combustion products are a separate semi-transparent ash plume.
     soot=(1.-np.exp(-smoke*2.4))*.73*(1-hot*.90)
     linger=max(0.,min(1.,(FIRE_FRAMES-age)/45))
@@ -333,13 +338,19 @@ class FluidBurst:
         self.solver=create_solver(self.mask,self.source,seed,backend,cell=cell)
         self.backend=self.solver.backend
         self.frames=[]
+        self.light_frames=[]
     def frame(self,age):
         index=max(0,min(FIRE_FRAMES-1,int(age)))
         while len(self.frames)<=index:
             f=len(self.frames)
             for step in range(STEPS):
                 self.solver.step(f*STEPS+step)
-            self.frames.append(colorize(self.solver.read(),self.mask,f,self.edge))
+            state=self.solver.read()
+            self.frames.append(colorize(state,self.mask,f,self.edge))
+            self.light_frames.append(flame_emission(state,f)*self.mask)
         return self.frames[index]
+    def illumination(self,age):
+        self.frame(age)
+        return self.light_frames[max(0,min(FIRE_FRAMES-1,int(age)))]
     def close(self):
         self.solver.close()

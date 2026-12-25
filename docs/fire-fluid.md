@@ -1,8 +1,11 @@
 # Fire Trio: tile-grid fluid fire and smoke
-The three jets reach 15 tiles instead of 10; their wall-clipped hit footprint
+The three jets reach 25 tiles instead of 15; their wall-clipped hit footprint
 uses that same range so visible fire and damage agree. Formation, one-shot
 damage, width, ignition, retreat and scar treatment are unchanged. The fluid
-jet has greater forward momentum and retains heat longer.
+jet has greater forward momentum and retains heat longer. Heat drives an
+eight-tile warm light field with wall containment, illuminating nearby
+terrain, ore, forts and ants before the flame is composited; smoke emits
+no light. The camera widens to fit the complete longer jet.
 
 One fluid cell equals one 10-by-10 logical cave tile (20-by-20 at 1080p before
 camera enlargement). The local grid extends eight tiles beyond the original

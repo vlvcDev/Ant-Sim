@@ -51,7 +51,7 @@ class FireTrioEditTests(unittest.TestCase):
         self.assertEqual(edited[splice+2*len(mix):],original[splice:])
 
     def test_actual_preplay_protects_gameplay_fire_return_and_camera(self):
-        from render_reel import war_match_length
+        from render_reel import war_match_length, FIELD, CELL
 
         edits, playback, shots, cues = CutawayEvents(), [], [], []
         war_match_length(12190239, hybrid=True, exact_finish=True, fire_trio_force=True,
@@ -66,6 +66,11 @@ class FireTrioEditTests(unittest.TestCase):
         self.assertLess(cut.frame,INTRO*FPS+retime[fire.fired_at]-1)
         self.assertEqual([s.kind for s in shots if s.tick <= fire.fired_at < s.tick+s.duration],
                          ["fire-trio"])
+        shot=next(s for s in shots if s.kind=="fire-trio")
+        xs,ys=zip(fire.base,*(point for lane in fire.lanes for point in lane))
+        pad=2*(fire.half_width+3.)
+        self.assertGreaterEqual(FIELD.width/CELL/shot.zoom+1e-6,max(xs)-min(xs)+pad)
+        self.assertGreaterEqual(.85*FIELD.height/CELL/shot.zoom+1e-6,max(ys)-min(ys)+pad)
         for tick,kind in [(fire.tick,"fire-trio-charge"), (fire.fired_at,"fire-trio-fire"),
                           (fire.retreat_tick,"fire-trio-return")]:
             self.assertIn(tick,retime)

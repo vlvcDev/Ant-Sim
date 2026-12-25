@@ -294,6 +294,12 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
         points = (event.base, *(point for lane in event.lanes for point in lane))
         xs, ys = zip(*points)
         center = ((min(xs)+max(xs))/2, (min(ys)+max(ys))/2)
+        if kind == "fire-trio":
+            # Keep the longer jets, fort, and warm spill visible in the
+            # same camera frame. Do not crop a horizontal 25-tile attack.
+            pad=2*(event.half_width+3.)
+            zoom=min(zoom,FIELD.width/CELL/(max(xs)-min(xs)+pad),
+                     .85*FIELD.height/CELL/(max(ys)-min(ys)+pad))
         if kind == "acid-volley":
             # The pool field is wider than the projectile endpoints. Leave
             # room around it, including the camera's downward aim offset.

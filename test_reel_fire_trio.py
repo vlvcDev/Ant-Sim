@@ -47,7 +47,7 @@ class FireTrioTests(unittest.TestCase):
         m,e = self.fixture()
         overlap = self.ant(m,32.,40.,2,hp=16)
         victim = self.ant(m,28.,39.,3,worker=True,hp=3)
-        distant = self.ant(m,36.,40.,2,hp=4)
+        distant = self.ant(m,44.,40.,2,hp=4)
         allied = self.ant(m,30.,40.,1)
         friendly = self.ant(m,30.,40.,0)
         shielded = self.ant(m,31.,40.,2)
@@ -71,16 +71,16 @@ class FireTrioTests(unittest.TestCase):
         self.assertEqual(late.hp,4)
         self.assertIs(m.fire_trio,e)
 
-    def test_actual_formation_reaches_fifteen_tiles(self):
+    def test_actual_formation_reaches_twenty_five_tiles(self):
         from math import hypot
         _,lanes=_formation(NS(clear=lambda *a: True),(20.,40.),0.)
-        self.assertEqual(REACH,15.)
+        self.assertEqual(REACH,25.)
         for a,b in lanes:
-            self.assertAlmostEqual(hypot(b[0]-a[0],b[1]-a[1]),15.)
+            self.assertAlmostEqual(hypot(b[0]-a[0],b[1]-a[1]),25.)
         x,y=lanes[1][0]
-        self.assertTrue(fan_ground(NS(clear=lambda *a: True),x+14.,y,lanes[1]))
-        self.assertFalse(fan_ground(NS(clear=lambda *a: True),x+16.,y,lanes[1]))
-        self.assertFalse(fan_ground(NS(clear=lambda *a: False),x+14.,y,lanes[1]))
+        self.assertTrue(fan_ground(NS(clear=lambda *a: True),x+24.,y,lanes[1]))
+        self.assertFalse(fan_ground(NS(clear=lambda *a: True),x+26.,y,lanes[1]))
+        self.assertFalse(fan_ground(NS(clear=lambda *a: False),x+24.,y,lanes[1]))
 
     def test_capture_before_ignition_cancels_without_redeploying(self):
         m,e = self.fixture()
