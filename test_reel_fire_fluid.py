@@ -61,6 +61,19 @@ class FireFluidTests(unittest.TestCase):
     def test_fire_cutaway_keeps_normal_speed(self):
         shot=Closeup("fire-trio",100,(1,1),135,2.4,5,beat=110,payoff=130)
         self.assertEqual(closeup_slow_windows([shot],None,400),())
+    def test_long_jet_visibly_reaches_just_inside_the_new_range(self):
+        box=Rect(0,0,260,100)
+        mask=np.ones((10,26),bool)
+        longer=_Fan(35,55,1,0,150,4.5,24.5)
+        shorter=_Fan(35,55,1,0,100,4.5,24.5)
+        extra=FluidBurst((longer,),box,mask,42,"cpu",cell=CELL)
+        old=FluidBurst((shorter,),box,mask,42,"cpu",cell=CELL)
+        # A 13-tile distant sample is visibly hot in the extended jet.
+        self.assertGreater(extra.frame(0)[5,16,3],100)
+        self.assertEqual(old.frame(0)[5,16,3],0)
+        self.assertTrue(np.all(extra.frame(0)[:,19:,3]==0))
+        extra.close();old.close()
+
     def test_auto_falls_back_without_gl(self):
         f,b,m=self.fixture()
         with patch("reel_fire_fluid.GLFluid",side_effect=RuntimeError("not available")):

@@ -39,7 +39,7 @@ def source_fields(fans, box, mask, seed, *, cell=1, lane_visibility=None):
         # Curled shear layers on the three jets, not prepainted flame shapes.
         w = np.maximum(src[...,2], nozzle)
         choose = nozzle > src[...,2]
-        speed = (9.0 + 4.0*profile)/cell
+        speed = (13.0 + 6.0*profile)/cell
         sideways = (b/np.maximum(width,1))*3.6/cell
         src[...,0] = np.where(choose, f.dx*speed-f.dy*sideways, src[...,0])
         src[...,1] = np.where(choose, f.dy*speed+f.dx*sideways, src[...,1])
@@ -109,7 +109,7 @@ class CPUFluid:
         # dissipates. A small thermal rise gives the plume its upward roll.
         b=self._sample(a,self.x-DT*a[...,0],self.y-DT*a[...,1])
         b[...,:2]*=.982
-        b[...,2]*=.947
+        b[...,2]*=.961
         b[...,3]=np.minimum(2.,b[...,3]*.998+b[...,2]*.062)
         u,v=a[...,0],a[...,1]
         curl=.5*(_neighbor(v,1,0)-_neighbor(v,-1,0)-_neighbor(u,0,1)+_neighbor(u,0,-1))
@@ -140,7 +140,7 @@ class CPUFluid:
         r,l,d,u=self.edges
         b[...,0]-=.5*(np.where(r,_neighbor(p,1,0),p)-np.where(l,_neighbor(p,-1,0),p))
         b[...,1]-=.5*(np.where(d,_neighbor(p,0,1),p)-np.where(u,_neighbor(p,0,-1),p))
-        b[...,:2]=np.clip(b[...,:2],-18/self.cell,18/self.cell)
+        b[...,:2]=np.clip(b[...,:2],-24/self.cell,24/self.cell)
         self.state=self._wall_velocity(b)*self.mask[...,None]
     def read(self):
         return self.state
@@ -198,7 +198,7 @@ void main(){
    for(int i=0;i<4;i++)if(fluid(samples[i])){b+=s(samples[i])*weights[i];total+=weights[i];}
    b/=max(total,.000001);
   }else b=texture(state_tex,(q+.5)/vec2(size));
-  b.xy*=.982; b.z*=.947; b.w=min(2.,b.w*.998+b.z*.062);
+  b.xy*=.982; b.z*=.961; b.w=min(2.,b.w*.998+b.z*.062);
   vec2 grad=.5*vec2(abs(curl(p+E))-abs(curl(p-E)),abs(curl(p+N))-abs(curl(p-N)));
   grad/=length(grad)+.00001;
   b.xy+=dt*.82*vec2(grad.y,-grad.x)*curl(p);
@@ -225,7 +225,7 @@ void main(){
   float pp=aux(p).r;
   float r=fluid(p+E)?aux(p+E).r:pp,l=fluid(p-E)?aux(p-E).r:pp;
   float d=fluid(p+N)?aux(p+N).r:pp,u=fluid(p-N)?aux(p-N).r:pp;
-  v.xy=wall(p,clamp(v.xy-.5*vec2(r-l,d-u),vec2(-18/cell),vec2(18/cell)));
+  v.xy=wall(p,clamp(v.xy-.5*vec2(r-l,d-u),vec2(-24/cell),vec2(24/cell)));
   outv=v;
  }
  imageStore(result,p,outv);

@@ -4,14 +4,14 @@ from types import SimpleNamespace as NS
 import unittest
 
 from reel_fire_trio import (DAMAGE, EMERGE_TICKS, FIRST_TICK, LAST_TICK,
-                            FireTrioEvent, advance_fire_trio, fan_ground, opening_tick)
+                            FireTrioEvent, REACH, _formation, advance_fire_trio, fan_ground, opening_tick)
 
 
 class FireTrioTests(unittest.TestCase):
     def fixture(self):
         base = (20.,40.)
         perches = ((22.,39.),(22.,40.),(22.,41.))
-        lanes = tuple(((23.,y),(33.,y)) for _,y in perches)
+        lanes = tuple(((23.,y),(23.+REACH,y)) for _,y in perches)
         event = FireTrioEvent(FIRST_TICK,0,0,base,perches,lanes)
         fort = NS(owner=0,ruined=False,home=True,center=base)
         hits = []
@@ -47,20 +47,21 @@ class FireTrioTests(unittest.TestCase):
         m,e = self.fixture()
         overlap = self.ant(m,32.,40.,2,hp=16)
         victim = self.ant(m,28.,39.,3,worker=True,hp=3)
+        distant = self.ant(m,36.,40.,2,hp=4)
         allied = self.ant(m,30.,40.,1)
         friendly = self.ant(m,30.,40.,0)
         shielded = self.ant(m,31.,40.,2)
         behind = self.ant(m,22.,40.,2)
-        too_far = self.ant(m,34.,40.,2)
+        too_far = self.ant(m,23.+REACH+1.,40.,2)
         too_wide = self.ant(m,32.,44.,2)
         self.assertTrue(all(fan_ground(m.map,overlap.x,overlap.y,lane) for lane in e.lanes))
         self.assertFalse(any(fan_ground(m.map,shielded.x,shielded.y,lane) for lane in e.lanes))
         advance_fire_trio(m)
         self.assertEqual(overlap.hp,16-DAMAGE)
-        self.assertEqual([dmg for _,dmg,_ in m.hits],[DAMAGE,3])
-        self.assertEqual(e.affected,2)
+        self.assertEqual([dmg for _,dmg,_ in m.hits],[DAMAGE,3,4])
+        self.assertEqual(e.affected,3)
         self.assertEqual(m.ants,[overlap,allied,friendly,shielded,behind,too_far,too_wide])
-        self.assertEqual(e.losses,((victim.x,victim.y,3,True),))
+        self.assertEqual(e.losses,((victim.x,victim.y,3,True),(distant.x,distant.y,2,False)))
         self.assertEqual(m.last_loss[3],e.fire_tick)
         self.assertEqual(e.fired_at,e.fire_tick)
         self.assertEqual([a.hp for a in (allied,friendly,shielded,behind,too_far,too_wide)],[4]*6)
@@ -69,6 +70,17 @@ class FireTrioTests(unittest.TestCase):
         advance_fire_trio(m)
         self.assertEqual(late.hp,4)
         self.assertIs(m.fire_trio,e)
+
+    def test_actual_formation_reaches_fifteen_tiles(self):
+        from math import hypot
+        _,lanes=_formation(NS(clear=lambda *a: True),(20.,40.),0.)
+        self.assertEqual(REACH,15.)
+        for a,b in lanes:
+            self.assertAlmostEqual(hypot(b[0]-a[0],b[1]-a[1]),15.)
+        x,y=lanes[1][0]
+        self.assertTrue(fan_ground(NS(clear=lambda *a: True),x+14.,y,lanes[1]))
+        self.assertFalse(fan_ground(NS(clear=lambda *a: True),x+16.,y,lanes[1]))
+        self.assertFalse(fan_ground(NS(clear=lambda *a: False),x+14.,y,lanes[1]))
 
     def test_capture_before_ignition_cancels_without_redeploying(self):
         m,e = self.fixture()

@@ -1,7 +1,8 @@
 # Fire Trio: tile-grid fluid fire and smoke
-The one-shot Fire Trio's game event is unchanged (including its wall-clipped
-hit footprint, ignition tick, damage, formation, retreat, and scar). Only the
-rendered gas moves.
+The three jets reach 15 tiles instead of 10; their wall-clipped hit footprint
+uses that same range so visible fire and damage agree. Formation, one-shot
+damage, width, ignition, retreat and scar treatment are unchanged. The fluid
+jet has greater forward momentum and retains heat longer.
 
 One fluid cell equals one 10-by-10 logical cave tile (20-by-20 at 1080p before
 camera enlargement). The local grid extends eight tiles beyond the original
