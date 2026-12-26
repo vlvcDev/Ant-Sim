@@ -146,7 +146,11 @@ class FlashFloodTests(unittest.TestCase):
         event.carried={a:(20,1,1,0),b:(20,1,1,0)}
         event.submerged={a:3,b:2}
         event.crossed={a:(0,True),b:(1,True)}
+        from reel_flood_tumble import Tumble
+        event.tumbles={a:Tumble.catch(a,100,1),b:Tumble.catch(b,100,-1)}
         event.prune_carried([b])
+        self.assertNotIn(a,event.tumbles)
+        self.assertIn(b,event.tumbles)
         self.assertEqual(event.carried,{b:(20,1,1,0)})
         self.assertEqual(event.submerged,{b:2})
         self.assertIn(a,event.crossed)  # Flood statistics still count casualties.

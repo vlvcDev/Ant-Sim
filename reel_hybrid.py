@@ -962,7 +962,7 @@ class OreSiege(War):
         # flood_step precedes other removal paths, including combat and
         # colony elimination. Never retain a wake for a vanished actor.
         if self.flash_flood is not None:
-            self.flash_flood.prune_carried(self.ants)
+            self.flash_flood.prune_carried(self.ants,self.tick)
 
     def _with_slowed_units(self, duel, speed, factor):
         try:

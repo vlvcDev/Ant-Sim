@@ -7,6 +7,7 @@ from functools import cached_property
 from random import Random
 
 from reel_timing import FPS
+from reel_flood_tumble import Tumble
 
 CARDINAL = ((1, 0), (0, 1), (-1, 0), (0, -1))
 FLOOD_ROLL_CHANCE = .30
@@ -58,6 +59,7 @@ class FlashFlood:
     current: dict = field(init=False)
     carried: dict = field(default_factory=dict)
     submerged: dict = field(default_factory=dict)
+    tumbles: dict = field(default_factory=dict,repr=False,compare=False)
     drowned: list = field(default_factory=list)
     deep: frozenset = field(init=False)
     displacement: dict = field(default_factory=dict)
@@ -81,14 +83,17 @@ class FlashFlood:
                 self.current[x,y] = max(parents,key=lambda p:p[0]*dx+p[1]*dy,default=(dx,dy))
             previous = set(row)
 
-    def prune_carried(self, ants):
+    def prune_carried(self, ants, tick=None):
         """Combat, cave-ins and elimination can remove a carried ant outside flood_step."""
-        if self.carried or self.submerged:
+        if self.carried or self.submerged or self.tumbles:
             live = set(ants)
             for ant in self.carried.keys() - live:
                 del self.carried[ant]
             for ant in self.submerged.keys() - live:
                 del self.submerged[ant]
+            for ant,state in tuple(self.tumbles.items()):
+                if ant not in live or (tick is not None and state.expired(tick)):
+                    del self.tumbles[ant]
 
     @property
     def crest(self):
@@ -176,7 +181,13 @@ def flood_step(match):
                 match.flash_flood = FlashFlood(lane,match.tick,elevation=getattr(match.map,"floor_elevation",None))
         return
     age = match.tick-event.warned_at-WARNING
-    if age < 0 or match.tick-event.warned_at >= event.duration:
+    if age<0:return
+    if match.tick-event.warned_at>=event.duration:
+        for ant in event.carried:
+            tumble=event.tumbles.get(ant)
+            if tumble is not None:tumble.release_at(match.tick)
+        event.carried.clear()
+        event.submerged.clear()
         return
     if event.burst_at is None:
         event.burst_at = match.tick
@@ -196,6 +207,7 @@ def flood_step(match):
             turn = 1 if lateral >= 0 else -1
             event.crossed[ant] = (ant.colony["id"], not ant.worker)
             event.carried[ant] = (PUSH_TICKS, turn, dx, dy)
+            event.tumbles[ant]=Tumble.catch(ant,match.tick,turn)
         motion = event.carried.get(ant)
         if motion is None:
             continue
@@ -204,6 +216,8 @@ def flood_step(match):
             # Once washed onto a bank the ant can move under its own power.
             event.carried.pop(ant, None)
             event.submerged.pop(ant, None)
+            tumble=event.tumbles.get(ant)
+            if tumble is not None:tumble.release_at(match.tick)
             continue
         if point in event.deep and age >= front:
             exposure = event.submerged.get(ant, 0)+1
@@ -222,19 +236,27 @@ def flood_step(match):
                     dead.add(ant)
                     event.carried.pop(ant, None)
                     event.submerged.pop(ant, None)
+                    event.tumbles.pop(ant,None)
                     continue
         # Follow the current as it bends, including at the edges of the lane.
         # slide() still prevents movement through rock.
         dx,dy = event.fluid.direction(point,flow,event.current[point])
         sx,sy = -dy,dx
-        speed = (.19 + .52*left/PUSH_TICKS)*event.fluid.carry_strength(point,flow)
+        strength=event.fluid.carry_strength(point,flow)
+        speed = (.19 + .52*left/PUSH_TICKS)*strength
         x,y = ant.x,ant.y
         xx,yy = match.map.slide(x,y,x+speed*(dx+.18*turn*sx),y+speed*(dy+.18*turn*sy))
         ant.x,ant.y = xx,yy
-        event.displacement[ant] = event.displacement.get(ant,0.)+hypot(xx-x,yy-y)
+        traveled=hypot(xx-x,yy-y)
+        event.displacement[ant] = event.displacement.get(ant,0.)+traveled
+        tumble=event.tumbles.get(ant)
+        if tumble is not None:
+            blocked=max(0.,min(1.,1.-traveled/max(speed,.001)))
+            tumble.advance(match.tick,(strength-1.)/.45,blocked)
         if left == 1:
             del event.carried[ant]
             event.submerged.pop(ant, None)
+            if tumble is not None:tumble.release_at(match.tick)
         else:
             event.carried[ant] = (left-1,turn,dx,dy)
     if dead:

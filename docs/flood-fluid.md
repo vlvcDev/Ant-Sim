@@ -37,6 +37,10 @@ coordinate, and spatially fixed foamy crest shoulders and wall-contact
 eddies. Depth and current shading use a causal seven-tick filter of cached
 physics frames; they cannot change wave phase. Impact foam visibly washes back from the wall without random shimmer. Small directional wakes
 remain around swept ants, tied to their actual interpolated sprite positions.
+Swept ants now have deterministic presentation-only angular momentum,
+with staggered spin direction and rates, wall-impact torque, six flailing
+legs, fractional-frame poses and a short recovery when they regain a bank.
+The spin does not mutate actual ant positions, heading, combat or RNG.
 Carry/submersion records for externally removed ants are pruned at the end
 of each simulation tick; rendering additionally checks live membership.
 This avoids stale fish-shaped wakes and noisy per-tick velocity highlights.

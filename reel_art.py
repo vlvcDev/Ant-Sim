@@ -18,6 +18,7 @@ from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
 from reel_cave_depth import paint_contacts, paint_depth_tile
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
+from reel_flood_tumble import paint_tumble
 from reel_fort_art import draw_carved_site
 from reel_trapped_nest_art import BLAST_FRAMES, blast as trap_blast, ruin as trap_ruin
 from reel_event_light import EventLight
@@ -959,6 +960,13 @@ class Art:
                                   look=self.ant_looks[ant.colony["id"]])
                 else:
                     pg.draw.circle(s, pigment, (x,y), 3)
+        tumbles=getattr(flood,"tumbles",{}) if flood is not None and show_deliveries else {}
+        def tumble_pose(ant):
+            state=tumbles.get(ant)
+            if state is None:return None
+            heading=facings.get(id(ant),(ant.angle,False))[0]
+            return state.pose(art_tick,heading)
+
         for ant in race.ants:
             if ant in crew:
                 continue
@@ -969,7 +977,11 @@ class Art:
             if isinstance(ant, WarAnt) and ant.is_hero:
                 heroes.append((x, y, ant))
                 continue
-            if segmented:
+            pose=tumble_pose(ant)
+            if pose is not None:
+                paint_tumble(s,x,y,ant,pose,segmented=segmented,
+                             look=self.ant_looks[ant.colony["id"]],cave_light=ant_cave_light(x,y))
+            elif segmented:
                 draw_segmented_ant(s, x, y, ant, art_tick,
                                    motion=facings.get(id(ant), (ant.angle, False)),
                                    cave_light=ant_cave_light(x,y), look=self.ant_looks[ant.colony["id"]])
@@ -1024,7 +1036,11 @@ class Art:
             pg.draw.rect(s, ORE_LIGHT, (x-10, bar_y+1, round(20*hero.hp/hero.max_hp), 2))
 
         for x, y, hero in heroes:
-            if segmented:
+            pose=tumble_pose(hero)
+            if pose is not None:
+                paint_tumble(s,x,y,hero,pose,segmented=segmented,
+                             look=self.ant_looks[hero.colony["id"]],cave_light=ant_cave_light(x,y))
+            elif segmented:
                 impacts = getattr(race, "hero_impacts", ())
                 strike = impacts[-1][0] if impacts else None
                 action = (None if self.hero_strike_ticks is None
