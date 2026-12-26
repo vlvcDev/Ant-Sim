@@ -406,6 +406,8 @@ Acid Spitter showcase suppresses the default Fire Ant roll.
 
 ### Acid Spitters: one volley
 
+The impact and pooled acid use a [physics-driven shallow liquid field](docs/acid-fluid.md).
+
 Enable `--acid-spitters` for a seeded chance of an Acid Spitter event. Five
 ants emerge at one fort, plant their feet, and lob five shots across a
 100-degree fan before retreating. The pools last 30 in-game seconds. Enemies

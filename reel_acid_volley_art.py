@@ -6,6 +6,7 @@ from random import Random
 import pygame as pg
 
 from reel_ant_sprites import direction_frame, layered_sprite
+from reel_acid_fluid import AcidLiquid, impact_drops
 
 
 MIRE = (34, 67, 31)
@@ -30,33 +31,6 @@ def _visible_at(race, point, visible):
     return _open(race,floor(point[0]),floor(point[1]),visible)
 
 
-def _tile_rounds(layer, tiles, box, cell):
-    # Make a continuous liquid body, not a green copy of the tile grid.
-    # Distance to the exposed edges rounds off tile corners; neighboring
-    # eligible tiles are joined and have no visible seam.
-    for x,y in sorted(tiles):
-        exposed = tuple((dx,dy) for dx in (-1,0,1) for dy in (-1,0,1)
-                        if (dx or dy) and (x+dx,y+dy) not in tiles)
-        tx,ty = x*cell-box.x,y*cell-box.y
-        for yy in range(0,cell,2):
-            for xx in range(0,cell,2):
-                near = min((hypot(xx+.5 if dx<0 else cell-xx-.5 if dx else 0,
-                                  yy+.5 if dy<0 else cell-yy-.5 if dy else 0)
-                            for dx,dy in exposed),default=cell)
-                u,v = x*cell+xx,y*cell+yy
-                wobble = sin(u*.24+v*.34)+.56*sin(u*.51-v*.46)
-                inset = cell*(.12+.055*wobble)
-                if near < inset:
-                    continue
-                depth = near-inset
-                shimmer = .50+.24*sin(u*.15-v*.11)+.14*sin(v*.49+u*.18)
-                a,b = (MOSS,LIME) if depth < 1.7 else (MIRE,MOSS)
-                strength = shimmer*.68 if depth < 1.7 else .38+shimmer*.58
-                col = tuple(round(low+(high-low)*strength) for low,high in zip(a,b))
-                layer.fill((*col,round(167+shimmer*62)),
-                           (tx+xx,ty+yy,min(2,cell-xx),min(2,cell-yy)))
-
-
 def _flight_point(lane, progress, index):
     (x,y),(ex,ey) = lane
     q = _clamp(progress)
@@ -74,7 +48,7 @@ class AcidVolleyPainter:
         self._pool = None
         self._bursts = {}
 
-    def _pool_for(self, event, cell):
+    def _pool_for(self, event, cell, race):
         tiles = frozenset(event.slow_tiles)
         if self._pool_key is not None and self._pool_key[0] is event and self._pool_key[1:] == (cell,tiles):
             return self._pool
@@ -82,16 +56,15 @@ class AcidVolleyPainter:
         self._pool = None
         if not tiles:
             return None
-        xs,ys = zip(*tiles)
-        box = pg.Rect(min(xs)*cell,min(ys)*cell,
-                      (max(xs)-min(xs)+1)*cell,(max(ys)-min(ys)+1)*cell)
-        layer = pg.Surface(box.size,pg.SRCALPHA)
-        _tile_rounds(layer,tiles,box,cell)
-        rng = Random(event.tick*47 + event.site)
-        bubbles = tuple(((x,y),rng.randrange(8,28),rng.randrange(40),
-                         rng.uniform(.22,.72),rng.uniform(.22,.72),rng.randrange(2,5))
-                        for x,y in sorted(tiles) if rng.random() < .43)
-        self._pool = box,layer,bubbles
+        lanes=tuple((source,land) for source,land in event.lanes
+                    if race.map.clear(*source,*land))
+        liquid=AcidLiquid(tiles,lanes,event.tick*47+event.site,cell)
+        rng=Random(event.tick*47+event.site)
+        # Fermentation bubbles are rooted in the real liquid-depth field.
+        bubbles=tuple(((x,y),rng.randrange(14,37),rng.randrange(80),
+                       rng.uniform(.20,.80),rng.uniform(.20,.80),rng.choice((2,2,3,4)))
+                      for x,y in sorted(tiles) if rng.random()<.52)
+        self._pool=liquid,bubbles
         return self._pool
 
     def ground(self, surface, race, tick, cell, *, visible=None, view=None, pools=()):
@@ -108,12 +81,22 @@ class AcidVolleyPainter:
             shadow = pg.Surface((max(2,round(cell*1.38*f)),max(2,round(cell*.64*f))),pg.SRCALPHA)
             pg.draw.ellipse(shadow,(9,20,12,round(131*f)),shadow.get_rect())
             surface.blit(shadow,shadow.get_rect(center=_pixel((x,y+.26),cell)))
-        if event.fired_at is None or not event.impact_tick <= tick < event.slow_until:
-            return
-        compiled = self._pool_for(event,cell)
+        if event.fired_at is None:return
+        if event.fired_at<=tick<event.impact_tick:
+            # Project the airborne volley onto the ground below live ants.
+            age=tick-event.fired_at
+            for i,lane in enumerate(event.lanes):
+                p,_=_flight_point(lane,age/(event.impact_tick-event.fired_at),i)
+                if not _visible_at(race,p,visible) or not race.map.clear(*lane[0],*p):continue
+                shadow=pg.Surface((max(3,cell),max(2,cell//2)),pg.SRCALPHA)
+                pg.draw.ellipse(shadow,(10,20,12,85),shadow.get_rect())
+                surface.blit(shadow,shadow.get_rect(center=_pixel(p,cell)))
+        if not event.impact_tick <= tick < event.slow_until:return
+        compiled = self._pool_for(event,cell,race)
         if compiled is None:
             return
-        box,layer,bubbles = compiled
+        liquid,bubbles = compiled
+        box=liquid.box
         clip = surface.get_clip()
         if view is not None:
             clip = clip.clip(view)
@@ -121,7 +104,16 @@ class AcidVolleyPainter:
             return
         age = tick-event.impact_tick
         intensity = _clamp((event.slow_until-tick)/24)
-        layer.set_alpha(round(255*intensity))
+        depth,_=liquid.sample(age)
+        walkers={}
+        for ant in getattr(race,"ants",()):
+            tile=(floor(ant.x),floor(ant.y))
+            if tile not in event.slow_tiles or tile in walkers:continue
+            if not _open(race,*tile,visible):continue
+            ix,iy=tile[0]-box.x//cell,tile[1]-box.y//cell
+            if depth[iy,ix]>.12:
+                walkers[tile]=(ant.x,ant.y,getattr(ant,"angle",0.))
+        layer=liquid.surface(age,walkers.values())
         for x,y in sorted(event.slow_tiles):
             if not _open(race,x,y,visible):
                 continue
@@ -131,6 +123,9 @@ class AcidVolleyPainter:
         for (x,y),pace,offset,ux,uy,maximum in bubbles:
             if not _open(race,x,y,visible):
                 continue
+            ix,iy=x-box.x//cell,y-box.y//cell
+            d=depth[iy,ix]
+            if d<.08:continue
             px,py = _pixel((x+ux,y+uy),cell)
             if not clip.collidepoint(px,py):
                 continue
@@ -139,67 +134,121 @@ class AcidVolleyPainter:
                 continue
             r = max(1, round(1+maximum*wave*cell/10))
             stamp = pg.Surface((r*2+1,r*2+1),pg.SRCALPHA)
-            power = round((.88-wave)*218*intensity)
-            pg.draw.circle(stamp,(*MOSS,power//2),(r,r),r)
+            power = round((.88-wave)*185*intensity*min(1.,float(d)*2.4))
+            pg.draw.circle(stamp,(*MIRE,power//2),(r,r),r)
             pg.draw.circle(stamp,(*LIME,power),(r,r),r,1)
             if r > 1:
                 stamp.set_at((r-1,r-1),(*GLINT,power))
+                # Brief popped bubble throws two tiny glints, within tile.
+                if wave>.57:
+                    stamp.set_at((0,r),(*GLINT,power//2))
+                    stamp.set_at((r*2,r),(*GLINT,power//2))
             rect = stamp.get_rect(center=(px,py))
             area = clip.clip(rect).clip(pg.Rect(x*cell,y*cell,cell,cell))
             if area:
                 surface.blit(stamp,area.topleft,area.move(-rect.x,-rect.y))
 
     def _flight(self,surface,race,event,tick,cell,visible):
-        age = tick-event.fired_at
-        duration = event.impact_tick-event.fired_at
+        """A cohesive ballistic slug stretches along its velocity, with
+        smaller trailing parcels detaching instead of a rigid green line."""
+        age=tick-event.fired_at
+        duration=event.impact_tick-event.fired_at
         for index,lane in enumerate(event.lanes):
-            p,top = _flight_point(lane,age/duration,index)
+            p,top=_flight_point(lane,age/duration,index)
             if not _visible_at(race,p,visible) or not race.map.clear(*lane[0],*p):
                 continue
-            x,y = _pixel(top,cell)
-            trail = []
-            for j in range(6):
-                q,source = _flight_point(lane,(age-j*.67)/duration,index)
-                if _visible_at(race,q,visible):
-                    trail.append(_pixel(source,cell))
-                else:
-                    break
-            if len(trail) > 1:
-                pg.draw.lines(surface,MIRE,False,trail,max(2,round(cell*.49)))
-                pg.draw.lines(surface,LIME,False,trail[:max(2,len(trail)-2)],max(1,cell//5))
-            r = max(2,round(cell*.33))
-            pg.draw.circle(surface,MIRE,(x,y),r+2)
-            pg.draw.circle(surface,LIME,(x,y),r)
-            pg.draw.circle(surface,GLINT,(x-1,y-1),max(1,r//2))
+            trail=[]
+            for j in range(9):
+                t=age-j*.63
+                if t<0:break
+                q,point=_flight_point(lane,t/duration,index)
+                if not _visible_at(race,q,visible) or not race.map.clear(*lane[0],*q):break
+                trail.append(_pixel(point,cell))
+            # Continuous, variable-width ribbon: join both sides of a
+            # ballistic center line rather than drawing a string of beads.
+            if len(trail)>1:
+                normals=[]
+                for j,(x,y) in enumerate(trail):
+                    ax,ay=trail[max(0,j-1)]
+                    bx,by=trail[min(len(trail)-1,j+1)]
+                    dx,dy=bx-ax,by-ay
+                    norm=max(1.,hypot(dx,dy))
+                    normals.append((-dy/norm,dx/norm))
+                def ribbon(scale,shift=0.):
+                    sides=[]
+                    for sign in (-1,1):
+                        points=[]
+                        for j,((x,y),(nx,ny)) in enumerate(zip(trail,normals)):
+                            r=max(.65,cell*.37*(1-j/9)**.8)*scale
+                            points.append((round(x+nx*r*sign),round(y+ny*r*sign+shift)))
+                        sides.append(points)
+                    return sides[0]+list(reversed(sides[1]))
+                pg.draw.polygon(surface,MIRE,ribbon(1.24))
+                pg.draw.polygon(surface,MOSS,ribbon(1.))
+                pg.draw.polygon(surface,LIME,ribbon(.48,-.9))
+            x,y=trail[0] if trail else _pixel(top,cell)
+            r=max(2,round(cell*.38))
+            pg.draw.circle(surface,MIRE,(x,y),r+1)
+            pg.draw.circle(surface,MOSS,(x,y),r)
+            pg.draw.circle(surface,LIME,(x-1,y-1),max(1,r-1))
+            if r>=3 and surface.get_rect().collidepoint(x-1,y-2):
+                surface.set_at((x-1,y-2),GLINT)
+            # A few little detached droplets trail the fluid's main body.
+            rng=Random(event.tick*89+index)
+            for k in range(8):
+                lag=rng.uniform(2.5,7.5)
+                t=age-lag
+                side=rng.uniform(-.28,.28)
+                if t<0:continue
+                q,point=_flight_point(lane,t/duration,index)
+                dx,dy=lane[1][0]-lane[0][0],lane[1][1]-lane[0][1]
+                norm=max(.01,hypot(dx,dy))
+                q=(q[0]-dy/norm*side,q[1]+dx/norm*side)
+                if not _visible_at(race,q,visible) or not race.map.clear(*lane[0],*q):continue
+                x,y=_pixel((point[0]-dy/norm*side,point[1]+dx/norm*side),cell)
+                radius=max(1,round(cell*rng.uniform(.08,.18)))
+                pg.draw.circle(surface,MOSS,(x,y),radius+1)
+                pg.draw.circle(surface,LIME,(x,y),radius)
 
     def _splash(self,surface,race,event,tick,cell,visible):
-        age = tick-event.impact_tick
-        if not 0 <= age < 21:
-            return
+        age=tick-event.impact_tick
+        if not 0<=age<32:return
         if self._bursts.get("event") is not event:
-            rng = Random(event.tick*89+event.site)
-            self._bursts = {"event":event,"particles":tuple(
-                tuple((rng.uniform(-pi,pi),rng.uniform(.024,.085),
-                       rng.uniform(.09,.20),rng.randrange(10,21),rng.choice((1,2,2,3)))
-                      for _ in range(21)) for _ in event.lanes)}
-        for (_,target), drops in zip(event.lanes,self._bursts["particles"]):
-            if (floor(target[0]),floor(target[1])) not in event.slow_tiles:
-                continue
-            for i,(theta,speed,loft,lifetime,size) in enumerate(drops):
-                if age >= lifetime:
-                    continue
-                dx,dy = cos(theta),sin(theta)
-                p = target[0]+dx*speed*age,target[1]+dy*speed*age
-                if ((floor(p[0]),floor(p[1])) not in event.slow_tiles or
-                        not _visible_at(race,p,visible)):
-                    continue
-                lift = max(0.,(loft-age*.009)*age)
-                x,y = _pixel((p[0],p[1]-lift),cell)
-                alpha = round((1-age/lifetime)*239)
-                d = max(1,round(size*cell/9))
-                stamp = pg.Surface((d*2+1,d*3+2),pg.SRCALPHA)
-                pg.draw.ellipse(stamp,(*(LIME if i%3 else GLINT),alpha),stamp.get_rect())
-                surface.blit(stamp,stamp.get_rect(center=(x,y)))
+            lanes=tuple((source,land) for source,land in event.lanes
+                        if race.map.clear(*source,*land))
+            self._bursts={"event":event,"particles":impact_drops(lanes,event.slow_tiles,
+                                                                event.tick*89+event.site)}
+        # Depth sort the ballistic drops. Their horizontal paths bounce/slide
+        # against real boundaries; gravity and drag determine apparent height.
+        particles=[]
+        for drop in self._bursts["particles"]:
+            point=drop.at(age)
+            if point is None:continue
+            x,y,z=point
+            if (floor(x),floor(y)) not in event.slow_tiles or not _visible_at(race,(x,y),visible):continue
+            particles.append((y,x,z,int(age)-drop.delay,drop))
+        for y,x,z,i,drop in sorted(particles,key=lambda p:p[0]):
+            px,py=_pixel((x,y-z),cell)
+            size=max(1,round(cell*drop.radius))
+            # Impulse stretches droplets along their true projected
+            # velocity, with a thin refractive streak instead of a ball.
+            tx,ty,tz=drop.path[max(0,i-1)]
+            tail=_pixel((tx,ty-tz),cell)
+            dx,dy=px-tail[0],py-tail[1]
+            norm=max(1.,hypot(dx,dy))
+            if i>0 and (dx or dy):
+                tail=(round(px-dx/norm*(size+norm)),round(py-dy/norm*(size+norm)))
+                pg.draw.line(surface,MIRE,tail,(px,py),max(1,size+1))
+                pg.draw.line(surface,LIME,tail,(px,py),max(1,size-1))
+            tall=max(size,round(size*(1+.40*min(1.,z))))
+            layer=pg.Surface((size*2+1,tall*2+1),pg.SRCALPHA)
+            pg.draw.ellipse(layer,(*MIRE,197),layer.get_rect())
+            if size>=2:
+                pg.draw.ellipse(layer,(*LIME,205),layer.get_rect().inflate(-2,-2))
+                layer.set_at((1,1),(*GLINT,223))
+            else:
+                layer.set_at((size,tall),(*LIME,215))
+            surface.blit(layer,layer.get_rect(center=(px,py)))
 
     def air(self, surface, race, tick, cell, *, visible=None, view=None, looks=None):
         event = getattr(race,"acid_volley",None)
