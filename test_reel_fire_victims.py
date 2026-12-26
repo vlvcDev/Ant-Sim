@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace as NS
 import pygame as pg
 from reel_fire_trio import BurnImpact
-from reel_fire_victims import FireVictims, ASH_TICKS, BODY_TICKS
+from reel_fire_victims import FireVictims, ASH_TICKS, BODY_TICKS, burn_body
 from reel_hit_spray import HitSpray
 
 class FireVictimTests(unittest.TestCase):
@@ -36,6 +36,14 @@ class FireVictimTests(unittest.TestCase):
         self.assertEqual(pg.image.tobytes(self.target,"RGB"),pg.image.tobytes(other,"RGB"))
         self.assertNotEqual(pg.image.tobytes(self.target,"RGB"),baseline)
         self.assertTrue(all(self.target.get_at((x,y))==(45,32,22,255) for x in range(80,160) for y in range(120)))
+    def test_corpse_uses_live_ant_pixel_footprint(self):
+        for v,limit in ((self.dead,13),(BurnImpact(4.,5.,0,True,False,0.,(1.,0.),True),11)):
+            initial=burn_body(v,self.teams[0].color,10,0)
+            cooled=burn_body(v,self.teams[0].color,10,12)
+            self.assertLessEqual(max(initial.get_size()),limit)
+            self.assertLess(cooled.get_width(),initial.get_width())
+            self.assertLess(cooled.get_height(),initial.get_height())
+
     def test_generic_blood_spray_is_not_added_for_fire_contacts(self):
         hit=NS(tick=169,contact=(4.,5.),displaced=(4.,5.),team=0,direction=(1.,0.),damage=6,fatal=True)
         normal=NS(tick=169,contact=(12.,8.),displaced=(12.,8.),team=1,direction=(1.,0.),damage=1,fatal=False)
