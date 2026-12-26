@@ -58,13 +58,13 @@ def floor_elevation_levels(elevation, cave):
 
 
 def tint_elevation(color, level):
-    """A whisper of cool lowland shadow and warmer upper shelf lighting.
+    """Palette-relative cool lowland shadows and warmer upper shelves.
 
     This is a bounded palette grading, not a new rock noise or contour map.
     """
     level=float(np.clip(level,-1.,1.))
     low=max(0.,-level)
     high=max(0.,level)
-    factor=1.-.055*low+.045*high
-    shift=(-1.5*low+1.5*high,0.,1.4*low-.3*high)
+    factor=1.-.28*low+.26*high
+    shift=(-4.5*low+4.5*high,0.,4.*low-1.2*high)
     return tuple(max(0,min(255,round(c*factor+d))) for c,d in zip(color,shift))

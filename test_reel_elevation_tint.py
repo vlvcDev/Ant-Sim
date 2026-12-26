@@ -18,8 +18,10 @@ class ElevationTintTests(unittest.TestCase):
         self.assertEqual(tint_elevation(rgb,0),rgb)
         self.assertLess(sum(lo),sum(rgb))
         self.assertGreater(sum(hi),sum(rgb))
-        self.assertLessEqual(max(abs(a-b) for a,b in zip(rgb,lo)),7)
-        self.assertLessEqual(max(abs(a-b) for a,b in zip(rgb,hi)),7)
+        self.assertGreaterEqual(max(abs(a-b) for a,b in zip(rgb,lo)),24)
+        self.assertLessEqual(max(abs(a-b) for a,b in zip(rgb,lo)),30)
+        self.assertGreaterEqual(max(abs(a-b) for a,b in zip(rgb,hi)),22)
+        self.assertLessEqual(max(abs(a-b) for a,b in zip(rgb,hi)),30)
         self.assertGreater(lo[2]-rgb[2],lo[0]-rgb[0])
 
     def test_actual_art_tints_floor_but_leaves_all_walls_identical(self):
@@ -35,8 +37,8 @@ class ElevationTintTests(unittest.TestCase):
             wall=np.repeat(np.repeat(cave,CELL,axis=0),CELL,axis=1)
             np.testing.assert_array_equal(raw[wall],tinted[wall])
             delta=tinted[~wall].astype(int)-raw[~wall].astype(int)
-            self.assertGreater(np.count_nonzero(delta),0)
-            self.assertLess(float(np.mean(np.abs(delta))),7.)
+            self.assertGreater(float(np.mean(np.abs(delta))),2.)
+            self.assertLess(float(np.mean(np.abs(delta))),12.)
         pg.quit()
 
     def test_lazy_bed_stays_identical_if_rock_changes_before_first_read(self):
