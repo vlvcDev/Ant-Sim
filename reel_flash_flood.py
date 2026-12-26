@@ -63,6 +63,10 @@ class FlashFlood:
     displacement: dict = field(default_factory=dict)
     crossed: dict = field(default_factory=dict)
     burst_at: int | None = None
+    fluid: object = field(default=None,init=False,repr=False,compare=False)
+    front_ticks = FRONT_TICKS
+    hold_ticks = HOLD
+    drain_ticks = DRAIN
 
     def __post_init__(self):
         self.arrivals = {p: d for d, row in enumerate(self.lane.layers) for p in row}
@@ -167,6 +171,8 @@ def flood_step(match):
         return
     if event.burst_at is None:
         event.burst_at = match.tick
+    from reel_flood_fluid import flow_for
+    flow=flow_for(event,age,lambda x,y:match.map.open(x+.5,y+.5))
     bx,by = event.lane.source
     dead = set()
     for ant in match.ants:
@@ -196,7 +202,7 @@ def flood_step(match):
             if damage:
                 ant.hp -= damage
                 ant.hit_at = match.tick
-                match.note_external_damage(ant, damage, event.current[point])
+                match.note_external_damage(ant, damage, event.fluid.direction(point,flow,event.current[point]))
                 if ant.hp <= 0:
                     team = ant.colony["id"]
                     loss = (match.tick, ant.x, ant.y, team)
@@ -209,7 +215,7 @@ def flood_step(match):
                     continue
         # Follow the current as it bends, including at the edges of the lane.
         # slide() still prevents movement through rock.
-        dx,dy = event.current[point]
+        dx,dy = event.fluid.direction(point,flow,event.current[point])
         sx,sy = -dy,dx
         speed = .19 + .52*left/PUSH_TICKS
         x,y = ant.x,ant.y

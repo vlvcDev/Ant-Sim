@@ -1,14 +1,18 @@
 """Pond-colored floodwater, with foam only between wet and advancing tiles."""
 from random import Random
+from math import atan2, sin
 
 import pygame as pg
 
 from reel_flash_flood import CARDINAL, WARNING, FRONT_TICKS, HOLD, DRAIN
 from reel_pool import tint_pool_floor
+from reel_flood_fluid import flow_for
+from reel_flood_surface import FloodSurface
+from reel_pond_wake import draw_wake_head
 
 FOAM = (179, 232, 226)
-SPRAY_LIFE = 11
-SPRAY_LIMIT = 13
+SPRAY_LIFE = 15
+SPRAY_LIMIT = 18
 
 
 def foam_edges(arrivals, layers_wet):
@@ -72,13 +76,13 @@ def spray_packets(event, cell):
         rng.shuffle(edges)
         for x,y,dx,dy in edges[:min(SPRAY_LIMIT, (len(edges)+2)//2)]:
             start,end = edge_line(x,y,dx,dy,cell)
-            for _ in range(2):
+            for _ in range(3):
                 along = rng.uniform(.16,.86)
                 px,py = (a+(b-a)*along for a,b in zip(start,end))
-                forward,side = rng.uniform(.30,1.0),rng.uniform(-.75,.75)
+                forward,side = rng.uniform(.35,1.15),rng.uniform(-.85,.85)
                 when = layer*FRONT_TICKS+rng.randrange(FRONT_TICKS)
                 packets.append((when,x,y,dx,dy,px,py,forward,side,
-                                rng.uniform(1.5,2.8),rng.randrange(1,3)))
+                                rng.uniform(1.7,3.3),rng.randrange(1,4)))
     return tuple(sorted(packets,key=lambda p:p[0]))
 
 
@@ -95,6 +99,9 @@ def draw_spray(s, packets, wave, cell, open_tile):
         tx,ty=xx//cell,yy//cell
         if not open_tile(tx,ty):
             continue
+        if any(not open_tile(int(px+(xx-px)*f)//cell,int(py+(yy-py)*f)//cell)
+               for f in (.25,.5,.75)):
+            continue
         white = tuple(round(a+(b-a)*(1-age/SPRAY_LIFE))
                       for a,b in zip((139,200,202),(249,255,252)))
         # Never write across a bank or into a fogged tile at the edge of a pixel dash.
@@ -108,6 +115,7 @@ class FloodPainter:
         self.tiles = {}
         self.spray = spray
         self.packets = ()
+        self.skin = None
 
     def draw(self,s,event,visual_tick,cell,terrain,cave,visible=None):
         age = visual_tick-event.warned_at
@@ -129,12 +137,16 @@ class FloodPainter:
             self.event = event
             self.tiles.clear()
             self.packets = spray_packets(event,cell) if self.spray else ()
+            self.skin = None
         wave = age-WARNING
         layers_wet = int(wave//FRONT_TICKS)
         drain = max(0.,(wave-event.crest-HOLD)/DRAIN)
-        alpha = max(0,round(225*(1-drain)**1.3))
-        if not alpha:
-            return
+        fade=max(0.,(1-drain)**1.3) if drain<1 else 0.
+        if not fade:return
+        flow=flow_for(event,wave,lambda x,y:0<=y<len(cave) and 0<=x<len(cave[y]) and not cave[y][x])
+        if self.skin is None:self.skin=FloodSurface(event.fluid,cell)
+        field=event.fluid
+        shading=self.skin.surface(flow,wave,fade)
         for (x,y),depth in event.arrivals.items():
             if depth > layers_wet or not open_tile(x,y):
                 continue
@@ -143,8 +155,15 @@ class FloodPainter:
                 tile = terrain.subsurface((x*cell,y*cell,cell,cell)).copy()
                 tint_pool_floor(tile)
                 self.tiles[x,y] = tile
+            j,i=y-field.top,x-field.left
+            h=float(flow.depth[j,i])
+            # Even a newly wetted shallow cell is visible when the game
+            # starts carrying ants. Deep current gains the opaque pond tint.
+            alpha=round((141+84*min(1.,h*.80))*fade)
             tile.set_alpha(alpha)
             s.blit(tile,(x*cell,y*cell))
+            area=pg.Rect(x*cell,y*cell,cell,cell)
+            s.blit(shading,area,area.move(-self.skin.box.x,-self.skin.box.y))
         phase = (wave % FRONT_TICKS)/FRONT_TICKS
         # Small foam rings mark where an ant went under. They fade into the
         # water, with no persistent marks or extra HUD elements.
@@ -159,11 +178,75 @@ class FloodPainter:
             foam = pg.Surface((2*radius+3,2*radius+3),pg.SRCALPHA)
             pg.draw.circle(foam,(*FOAM,round(205*(1-loss_age/12))),
                            (radius+1,radius+1),radius,max(1,3-round(loss_age/5)))
-            s.blit(foam,(at[0]-radius-1,at[1]-radius-1))
+            rect=foam.get_rect(topleft=(at[0]-radius-1,at[1]-radius-1))
+            for ty in range(rect.top//cell,(rect.bottom-1)//cell+1):
+                for tx in range(rect.left//cell,(rect.right-1)//cell+1):
+                    if not open_tile(tx,ty):continue
+                    area=rect.clip(pg.Rect(tx*cell,ty*cell,cell,cell))
+                    s.blit(foam,area,area.move(-rect.x,-rect.y))
         for edge in foam_edges(event.arrivals,layers_wet):
             x,y,dx,dy = edge
             if open_tile(x,y) and open_tile(x+dx,y+dy):
                 bend = bend_side(edge,event.current[x,y],cave)
+                j,i=y-field.top,x-field.left
+                pressure=float(flow.depth[j,i])
+                impulse=abs(float(flow.u[j,i])*dx+float(flow.v[j,i])*dy)
+                # Foam has a narrow white edge and a rough pressure-driven
+                # shoulder. Strong, fast cells kick up thicker froth.
+                lay=pg.Surface((cell,cell),pg.SRCALPHA)
+                max_depth=max(2,min(cell//2,round(2+pressure*.72+impulse*6)))
+                for k in range(cell):
+                    jitter=.50+.50*sin(k*1.47+x*.8+y*.73+wave*.66)
+                    w=max(1,round(max_depth*(.42+.58*jitter)))
+                    for n in range(1,w):
+                        if dx:px,py=(cell-1-n if dx>0 else n),k
+                        else:px,py=k,(cell-1-n if dy>0 else n)
+                        alpha=round((1-n/(w+.1))*212*fade)
+                        lay.set_at((px,py),(*FOAM,alpha))
+                s.blit(lay,(x*cell,y*cell))
                 draw_crest(s,edge,cell,bend,phase)
+        # Where the pressure front hits rock, small attached eddies boil
+        # at the actual collision face rather than outlining every shore.
+        if wave<event.crest+14:
+            for (x,y),depth in event.arrivals.items():
+                if depth>layers_wet or not open_tile(x,y):continue
+                j,i=y-field.top,x-field.left
+                u,v=float(flow.u[j,i]),float(flow.v[j,i])
+                h=float(flow.depth[j,i])
+                if h<.3:continue
+                for dx,dy in CARDINAL:
+                    tx,ty=x+dx,y+dy
+                    if not (0<=ty<len(cave) and 0<=tx<len(cave[ty]) and cave[ty][tx]):continue
+                    force=max(0.,dx*u+dy*v)*h
+                    if force<.12:continue
+                    start,end=edge_line(x,y,dx,dy,cell)
+                    t=wave*.65+x*.33+y*.71
+                    center=(round(start[0]+(end[0]-start[0])*(.5+.30*sin(t)))-dx,
+                            round(start[1]+(end[1]-start[1])*(.5+.30*sin(t)))-dy)
+                    r=max(1,min(3,round(force*3)))
+                    lay=pg.Surface((cell,cell),pg.SRCALPHA)
+                    pg.draw.circle(lay,(*FOAM,round(min(178,force*390)*fade)),
+                                   (center[0]-x*cell,center[1]-y*cell),r,1)
+                    s.blit(lay,(x*cell,y*cell))
         if self.packets and wave < event.crest + SPRAY_LIFE:
             draw_spray(s,self.packets,wave,cell,open_tile)
+        # Actual ants being swept along the current leave small local bow
+        # waves and foam behind them, under the sprite. Limit to one per
+        # tile so a crowded army never becomes a large white patch.
+        touched=set()
+        for ant in getattr(event,"carried",{}):
+            x,y=int(ant.x),int(ant.y)
+            if (x,y) in touched or (x,y) not in event.arrivals or not open_tile(x,y):continue
+            j,i=y-field.top,x-field.left
+            if not flow.wet[j,i] or flow.depth[j,i]<.25:continue
+            touched.add((x,y))
+            dx,dy=field.direction((x,y),flow,event.current[x,y])
+            stamp=pg.Surface((cell*4,cell*4),pg.SRCALPHA)
+            draw_wake_head(stamp,cell*2,cell*2,atan2(dy,dx),2)
+            stamp.set_alpha(round(124*fade))
+            rect=stamp.get_rect(center=(round(ant.x*cell),round(ant.y*cell)))
+            for ty in range(rect.top//cell,(rect.bottom-1)//cell+1):
+                for tx in range(rect.left//cell,(rect.right-1)//cell+1):
+                    if (tx,ty) not in event.arrivals or event.arrivals[tx,ty]>layers_wet or not open_tile(tx,ty):continue
+                    area=rect.clip(pg.Rect(tx*cell,ty*cell,cell,cell))
+                    s.blit(stamp,area,area.move(-rect.x,-rect.y))

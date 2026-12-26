@@ -341,10 +341,11 @@ open, and rivals can also cross. The event is experimental and off by default.
 Flash floods are part of the default Ore Siege event mix. A 30% seeded
 roll makes a match eligible, but a pond still needs a contested stretch of
 connected cave floor to spill into. A short warning gives way to
-pond-colored water and a foam front that shoves ants without damage or
-terrain changes. The thin foam lip briefly thickens against the inside of a
-bend, then disappears with the advancing edge. No streaks are drawn across
-the water. There is at most one flood per match.
+pond-colored water and a [physics-driven shallow-water surge](docs/flood-fluid.md).
+Water flows around obstacles, local currents bend carried ants' movement,
+and ants pinned in deep water can drown. The crest produces foam and
+droplets, wall eddies flare near impacts, and the water drains into a wet
+floor aftermath. There is at most one flood per match.
 Use `--no-flash-flood` to disable it, or `--flash-flood` to bypass the
 seed roll without bypassing the pond and fight requirements.
 

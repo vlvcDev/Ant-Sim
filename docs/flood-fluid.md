@@ -1,0 +1,39 @@
+# Physics-driven flash flood
+
+The Flash Flood and Acid Spitters share the same portable, conservative
+tile-scale shallow-water/virtual-pipe solver in `reel_shallow_water.py`.
+The design is inspired by [Mei, Decaudin and Hu (2007)](https://evasion.inrialpes.fr/Publications/2007/MDH07/index.html).
+The flood uses stronger downhill pressure, lower viscosity and a supplied
+pond outlet, whereas acid uses a thicker, slowly settling liquid.
+
+A deterministic preselected spillway still determines the eligible
+connected cave floor and original arrival schedule. An incoming thin film
+is admitted as each layer becomes active; stronger volume and momentum
+enter from the pond mouth and flow through shared cell faces. Each face
+uses equal and opposite volume transfers, with a donor limit preventing
+negative depths. Rock, dry/unreached tiles, and newly blocked tiles stop
+the flow. Once supply stops, water drains and the original wet-floor
+aftermath remains. Supply and drainage are explicitly accounted for.
+
+The actual calculated velocity bends the movement of ants being carried
+by the flood. The original downstream impulse, carry speed, drowning
+damage, timing, source selection and connectivity constraints remain in
+place. Match RNG is unchanged; match outcomes can change due to the local
+current. Neither fog nor rendering controls the physics.
+
+The surface retains the original pond-tinted cave texture with
+depth-dependent opacity, moving pressure highlights, local foamy crest
+shoulders, wall eddies, and small directional wakes around swept ants.
+Foam and droplets are clipped to revealed floor. The local grid uses
+NumPy, so GPU access is not necessary. The effect is the regular flash
+flood implementation, still controlled by the existing seeded roll or
+the `--flash-flood` and `--no-flash-flood` switches.
+
+For an isolated example with the original cutaway, without competition
+from other event cameras:
+
+```sh
+python render_reel.py --mode ore-siege --seed 12180130 --flash-flood \
+  --flood-cutscene --no-cave-in-event --no-hero-event --no-fire-ant \
+  --no-acid-spitters --output flood.mp4
+```

@@ -1,0 +1,96 @@
+"""Flood physics: shared face fluxes, local momentum, rock and replay safety."""
+from math import hypot
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+import pygame as pg
+
+from reel_flash_flood import FlashFlood,Spillway,FRONT_TICKS
+from reel_flood_fluid import flow_for
+from reel_flood_surface import FloodSurface
+from reel_shallow_water import LiquidField
+
+
+class FloodFluidTests(unittest.TestCase):
+    def fixture(self):
+        # Terrain branches around a one-tile pillar, leaving both sides open.
+        layers=(((3,4),),((4,4),(3,3),(3,5)),
+                ((4,3),(4,5),(3,2),(3,6)),((5,3),(5,5),(4,2),(4,6)),
+                ((6,3),(6,5),(5,2),(5,6)),((6,4),(7,3),(7,5),(6,2),(6,6)),
+                ((7,4),(8,3),(8,5),(7,2),(7,6)))
+        event=FlashFlood(Spillway((2,4),(1,0),layers),100)
+        cave=[[0]*12 for _ in range(10)]
+        cave[4][5]=1
+        return event,cave
+
+    def test_face_flux_has_exact_antisymmetric_volume_transfer(self):
+        h=np.zeros((9,11),np.float32)
+        h[4,2]=13
+        mask=np.ones_like(h,bool);mask[:,5]=False
+        field=LiquidField(mask,np.zeros_like(h),h,gravity=.32,drag=.91,max_transfer=.82)
+        for _ in range(80):field.step()
+        self.assertAlmostEqual(float(np.sum(field.depth)),13.,places=4)
+        self.assertFalse(field.depth[:,5:].any())
+        self.assertTrue(np.all(field.depth>=0))
+        self.assertTrue(np.isfinite(field.velocity()[0]).all())
+
+    def test_surge_splits_and_drains_conserving_ledger(self):
+        event,cave=self.fixture()
+        open_tile=lambda x,y:not cave[y][x]
+        first=flow_for(event,0,open_tile)
+        field=event.fluid
+        self.assertFalse(first.wet[3-field.top,6-field.left])
+        wave=flow_for(event,18,open_tile)
+        idx=lambda x,y:(y-field.top,x-field.left)
+        self.assertGreater(wave.depth[idx(5,3)],0)
+        self.assertGreater(wave.depth[idx(5,5)],0)
+        self.assertEqual(wave.depth[idx(5,4)],0)
+        self.assertTrue(np.any(wave.flux>.04))
+        # Vertical sideways components emerge at the branching passages,
+        # not only the event's initial horizontal direction.
+        self.assertGreater(np.max(np.abs(wave.v)),.03)
+        last=flow_for(event,event.crest+event.hold_ticks+event.drain_ticks-1,open_tile)
+        self.assertLess(last.depth.sum(),wave.depth.sum())
+        self.assertAlmostEqual(field.supplied-field.drained,float(last.depth.sum()),places=3)
+        np.testing.assert_array_equal(first.depth,flow_for(event,0,open_tile).depth)
+        event2,_=self.fixture()
+        np.testing.assert_array_equal(flow_for(event2,18,open_tile).depth,wave.depth)
+
+    def test_new_boulder_removes_water_and_reflects_flow_at_its_face(self):
+        event,cave=self.fixture()
+        open_tile=lambda x,y:not cave[y][x]
+        flow_for(event,8,open_tile)
+        field=event.fluid
+        cave[3][4]=1
+        frame=flow_for(event,9,open_tile)
+        self.assertEqual(frame.depth[3-field.top,4-field.left],0.)
+        self.assertFalse(frame.wet[3-field.top,4-field.left])
+        self.assertFalse(field.field.edge_x[3-field.top,3-field.left])
+        self.assertFalse(field.field.edge_y[3-field.top,4-field.left])
+
+    def test_surface_stays_on_legal_water_and_changes_with_motion(self):
+        event,cave=self.fixture()
+        open_tile=lambda x,y:not cave[y][x]
+        a=flow_for(event,8,open_tile)
+        field=event.fluid
+        skin=FloodSurface(field,10)
+        s=skin.surface(a,8,1)
+        b=flow_for(event,16,open_tile)
+        t=skin.surface(b,16,1)
+        self.assertNotEqual(pg.image.tobytes(s,"RGBA"),pg.image.tobytes(t,"RGBA"))
+        alpha=pg.surfarray.array_alpha(t)
+        for y in range(field.height):
+            for x in range(field.width):
+                if not b.wet[y,x]:self.assertFalse(alpha[x*10:x*10+10,y*10:y*10+10].any())
+        self.assertFalse(pg.surfarray.array_alpha(skin.surface(b,16,0)).any())
+
+    def test_carry_direction_responds_to_flow(self):
+        event,cave=self.fixture()
+        wave=flow_for(event,16,lambda x,y:not cave[y][x])
+        field=event.fluid
+        # At least one actual current differs from the static BFS direction.
+        self.assertTrue(any(hypot(*(a-b for a,b in zip(field.direction(p,wave,d),d)))>.05
+                            for p,d in event.current.items() if wave.wet[p[1]-field.top,p[0]-field.left]))
+
+if __name__=="__main__":unittest.main()
