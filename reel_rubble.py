@@ -210,12 +210,12 @@ def draw_rubble(surface,chunks,age,palette,cell,*,lit=False,visible=None,cave=No
         pts=[(round(center+r*(a*c-b*s)),round(center+r*(a*s+b*c))) for a,b in shape]
         stone=mix(palette.rock,palette.edge,.40-.16*settled)
         stone=mix(stone,palette.edge,.30*flash)
-        pg.draw.polygon(layer,palette.shadow,pts)
+        pg.draw.polygon(layer,stone,pts)
         # Each face rotates with the same rigid body. Its upward-facing
         # normal controls the highlights, giving clear angular tumbling.
-        inner=[(round(center+(px-center)*.82),round(center+(py-center)*.82)) for px,py in pts]
-        for j,a in enumerate(inner):
-            b=inner[(j+1)%len(inner)]
+        # Faces extend to the outer polygon instead of leaving a dark ink ring.
+        for j,a in enumerate(pts):
+            b=pts[(j+1)%len(pts)]
             light=max(0.,min(1.,.48-(a[1]+b[1]-2*center)/(2*r+1)))
             tone=mix(stone,palette.edge,.62*light)
             tone=mix(tone,palette.shadow,.29*(1-light))

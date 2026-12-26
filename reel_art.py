@@ -342,15 +342,16 @@ def _boulder(surface, box, palette, lift=0, fracture=0.):
 
     silhouette = ((.03,.23),(.21,.035),(.62,.045),(.78,.11),(.97,.29),
                   (.98,.74),(.76,.98),(.26,.98),(.045,.77))
-    outline = mix(palette.shadow,INK,.56)
     stone = mix(palette.rock,palette.edge,.28)
-    facet(outline,silhouette)
-    facet(stone,((.075,.25),(.23,.088),(.64,.094),(.80,.155),(.92,.31),
-                 (.935,.69),(.735,.93),(.28,.92),(.095,.73)))
-    facet(mix(stone,palette.edge,.74),((.075,.25),(.23,.088),(.64,.094),
-                  (.80,.155),(.53,.25),(.29,.23),(.16,.40)))
-    facet(mix(stone,palette.shadow,.60),((.80,.155),(.92,.31),(.935,.69),(.735,.93),
-                  (.28,.92),(.095,.73),(.34,.78),(.63,.59),(.69,.37)))
+    # Facets meet the silhouette itself. The dark side is a shaded plane
+    # of local stone, not a continuous cartoon ink border.
+    facet(stone,silhouette)
+    facet(mix(stone,palette.edge,.74),
+          (silhouette[0],silhouette[1],silhouette[2],silhouette[3],
+           (.53,.25),(.29,.23),(.16,.40)))
+    facet(mix(stone,palette.shadow,.45),
+          (silhouette[3],silhouette[4],silhouette[5],silhouette[6],
+           silhouette[7],silhouette[8],(.34,.78),(.63,.59),(.69,.37)))
     facet(mix(stone,palette.edge,.26),((.16,.40),(.29,.23),(.53,.25),(.69,.37),
                   (.63,.59),(.34,.78),(.24,.61)))
     pg.draw.lines(surface,mix(stone,palette.shadow,.45),False,
