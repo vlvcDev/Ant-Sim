@@ -63,6 +63,7 @@ class FlashFlood:
     displacement: dict = field(default_factory=dict)
     crossed: dict = field(default_factory=dict)
     burst_at: int | None = None
+    elevation: object = field(default=None,repr=False,compare=False)
     fluid: object = field(default=None,init=False,repr=False,compare=False)
     hold_ticks = HOLD
     drain_ticks = DRAIN
@@ -172,7 +173,7 @@ def flood_step(match):
         if MIN_TICK <= match.tick <= LAST_TICK and match.tick % POLL_TICKS == 0:
             lane = choose_spill(match)
             if lane is not None:
-                match.flash_flood = FlashFlood(lane,match.tick)
+                match.flash_flood = FlashFlood(lane,match.tick,elevation=getattr(match.map,"floor_elevation",None))
         return
     age = match.tick-event.warned_at-WARNING
     if age < 0 or match.tick-event.warned_at >= event.duration:
@@ -226,7 +227,7 @@ def flood_step(match):
         # slide() still prevents movement through rock.
         dx,dy = event.fluid.direction(point,flow,event.current[point])
         sx,sy = -dy,dx
-        speed = .19 + .52*left/PUSH_TICKS
+        speed = (.19 + .52*left/PUSH_TICKS)*event.fluid.carry_strength(point,flow)
         x,y = ant.x,ant.y
         xx,yy = match.map.slide(x,y,x+speed*(dx+.18*turn*sx),y+speed*(dy+.18*turn*sy))
         ant.x,ant.y = xx,yy

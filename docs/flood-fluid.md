@@ -9,25 +9,33 @@ pond outlet, whereas acid uses a thicker, slowly settling liquid.
 A deterministic preselected spillway defines only the eligible connected
 cave floor and the event time budget. The reservoir at the pond mouth is
 the sole source. A depth contour with wet/dry hysteresis (0.18/0.065) follows
-the pressure-driven face flux into initially dry cells. Each face uses
+the pressure-driven face flux into initially dry cells. Every WarMap has a
+reusable lazy elevation field: seeded broad shelves, clearance-derived
+chamber depressions and several lower basins. It is rendered independently
+of cave art and remains stable when a boulder becomes a solid obstacle. Each face uses
 equal and opposite volume transfers with a donor limit preventing negative
-depths. Rock and new boulders stop flow. Each tile's recorded first actual
+depths. Rock and new boulders stop flow. Incoming normal momentum
+reflects from an impermeable bank at 75% restitution while tangential flow
+continues. A passive foam tracer follows the exact signed face transfers,
+with spray emitted at recorded impact faces. Acid retains its original
+solver parameters; it can use the elevation field in a later experiment. Each tile's recorded first actual
 wetting time controls the gameplay and art; a disconnected cell never
 receives a scripted film or magically becomes wet. Once supply stops, water
 drains and only the actual wetted floor remains dark. Source and drainage
 mass are explicitly accounted for.
 
 The actual calculated velocity bends the movement of ants being carried
-by the flood. The original downstream impulse, carry speed, drowning
+by the flood. The original downstream impulse, carry speed envelope, drowning
 damage, source selection and connectivity constraints remain in
-place. The first wetting time and retreat of the physical water now set
+place, with a depth/current-dependent carry strength boost up to 45%.
+The first wetting time and retreat of the physical water now set
 the carry/damage start and end. Match RNG is unchanged; outcomes can change. Neither fog nor rendering controls the physics.
 
 The surface retains the original pond-tinted cave texture with
 stable opacity, broad low-contrast swells following the physical arrival
 coordinate, and spatially fixed foamy crest shoulders and wall-contact
 eddies. Depth and current shading use a causal seven-tick filter of cached
-physics frames; they cannot change wave phase. Small directional wakes
+physics frames; they cannot change wave phase. Impact foam visibly washes back from the wall without random shimmer. Small directional wakes
 remain around swept ants, tied to their actual interpolated sprite positions.
 Carry/submersion records for externally removed ants are pruned at the end
 of each simulation tick; rendering additionally checks live membership.

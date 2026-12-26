@@ -3,6 +3,7 @@ from random import Random
 from math import atan2, sin
 
 import pygame as pg
+import numpy as np
 
 from reel_flash_flood import CARDINAL, WARNING, HOLD, DRAIN
 from reel_pool import tint_pool_floor
@@ -87,6 +88,25 @@ def spray_packets(event, cell, frame, tick):
             px,py=(a+(b-a)*along for a,b in zip(start,end))
             packets.append((tick,x,y,dx,dy,px,py,rng.uniform(.35,1.15),
                             rng.uniform(-.85,.85),rng.uniform(1.7,3.3),rng.randrange(1,4)))
+    # Actual incoming wall flux drives reflected spray away from the
+    # rock, not a decorative particle at every boundary pixel.
+    if frame.impacts is not None:
+        hits=[]
+        for x,y in wet:
+            j,i=y-field.top,x-field.left
+            for n,(dx,dy) in enumerate(((-1,0),(1,0),(0,-1),(0,1))):
+                force=float(frame.impacts[n,j,i])
+                if force>.05:
+                    hits.append((force,x,y,dx,dy))
+        for force,x,y,dx,dy in sorted(hits,reverse=True)[:9]:
+            start,end=edge_line(x,y,dx,dy,cell)
+            for _ in range(min(5,2+int(force*8))):
+                along=rng.uniform(.08,.92)
+                px,py=(a+(b-a)*along for a,b in zip(start,end))
+                packets.append((tick,x,y,-dx,-dy,px-dx,py-dy,
+                                rng.uniform(.8,1.55)+min(.8,force*.5),
+                                rng.uniform(-1.1,1.1),rng.uniform(2.1,4.2),
+                                rng.randrange(1,4)))
     return tuple(packets)
 
 
@@ -205,7 +225,7 @@ class FloodPainter:
                 # Foam has a narrow white edge and a rough pressure-driven
                 # shoulder. Strong, fast cells kick up thicker froth.
                 lay=pg.Surface((cell,cell),pg.SRCALPHA)
-                max_depth=max(2,min(cell//2,round(2+pressure*.45+impulse*3)))
+                max_depth=max(2,min(cell-1,round(3+pressure*.58+impulse*5)))
                 for k in range(cell):
                     jitter=.50+.50*sin(k*.53+x*.8+y*.73)
                     w=max(1,round(max_depth*(.42+.58*jitter)))
@@ -216,29 +236,31 @@ class FloodPainter:
                         lay.set_at((px,py),(*FOAM,alpha))
                 s.blit(lay,(x*cell,y*cell))
                 draw_crest(s,edge,cell,bend,min(1.,(wave-first)/4.))
-        # Where the pressure front hits rock, small attached eddies boil
-        # at the actual collision face rather than outlining every shore.
-        if wave<event.crest+14:
+        # Bank splash uses measured normal momentum, and leaves an
+        # attached pale shoulder behind while the surface tracer rebounds.
+        if flow.impacts is not None:
             for x,y in sorted(wet):
                 if not open_tile(x,y):continue
                 j,i=y-field.top,x-field.left
-                u,v=float(smooth_u[j,i]),float(smooth_v[j,i])
-                h=float(smooth_depth[j,i])
-                if h<.3:continue
-                for dx,dy in CARDINAL:
+                hits=flow.impacts[:,j,i].copy()
+                for tick in range(max(0,int(wave)-4),int(wave)):
+                    if tick<len(field.frames):
+                        hits=np.maximum(hits,field.frames[tick].impacts[:,j,i]*(.78**(wave-tick)))
+                lay=pg.Surface((cell,cell),pg.SRCALPHA)
+                for n,(dx,dy) in enumerate(((-1,0),(1,0),(0,-1),(0,1))):
+                    force=float(hits[n])
+                    if force<.035:continue
                     tx,ty=x+dx,y+dy
                     if not (0<=ty<len(cave) and 0<=tx<len(cave[ty]) and cave[ty][tx]):continue
-                    force=max(0.,dx*u+dy*v)*h
-                    if force<.035:continue
-                    start,end=edge_line(x,y,dx,dy,cell)
-                    t=x*.33+y*.71
-                    center=(round(start[0]+(end[0]-start[0])*(.5+.30*sin(t)))-dx,
-                            round(start[1]+(end[1]-start[1])*(.5+.30*sin(t)))-dy)
-                    r=2
-                    lay=pg.Surface((cell,cell),pg.SRCALPHA)
-                    pg.draw.circle(lay,(*FOAM,round(min(105,force*240)*fade)),
-                                   (center[0]-x*cell,center[1]-y*cell),r)
-                    s.blit(lay,(x*cell,y*cell))
+                    width=min(cell-1,max(2,round(2+force*14)))
+                    for k in range(cell):
+                        shape=.70+.30*sin(k*.53+x*.73+y*.41)
+                        length=max(1,round(width*shape))
+                        for d in range(length):
+                            px,py=((cell-1-d if dx>0 else d),k) if dx else (k,(cell-1-d if dy>0 else d))
+                            alpha=round(min(220,force*950)*(1-d/(length+.5))*fade)
+                            lay.set_at((px,py),(*FOAM,alpha))
+                s.blit(lay,(x*cell,y*cell))
         if self.spray:
             # Each solver tick produces a deterministic set, independent
             # of video frame rate and whether the camera is slowed down.

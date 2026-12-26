@@ -9,8 +9,10 @@ import numpy as np
 
 
 class LiquidField:
-    def __init__(self,mask,bed,depth,flow_x=None,flow_y=None,*,gravity=.11,drag=.88,max_transfer=.78):
+    def __init__(self,mask,bed,depth,flow_x=None,flow_y=None,*,gravity=.11,drag=.88,max_transfer=.78,restitution=0.):
         self.gravity,self.drag,self.max_transfer=gravity,drag,max_transfer
+        self.restitution=float(restitution)
+        self.impacts=None
         self.mask=np.asarray(mask,bool).copy()
         self.bed=np.asarray(bed,np.float32)
         self.depth=np.maximum(0,np.asarray(depth,np.float32))*self.mask
@@ -32,13 +34,33 @@ class LiquidField:
         self.qx*=self.edge_x
         self.qy*=self.edge_y
 
-    def step(self,retention=1.):
+    def step(self,retention=1.,solid_faces=None):
         # Accelerate downhill along each shared face and damp by viscosity.
         # The free surface, not just depth, balances in depressions.
         h=self.depth
         level=h+self.bed
         x=(self.drag*self.qx+self.gravity*(level[:,:-1]-level[:,1:]))*self.edge_x
         y=(self.drag*self.qy+self.gravity*(level[:-1,:]-level[1:,:]))*self.edge_y
+        if self.restitution and solid_faces is not None:
+            # A face transfer arriving in a cell against a solid bank
+            # reverses its normal momentum on that open face. Tangential
+            # flux is unaffected. The usual donor limit remains in force.
+            left,right,up,down=solid_faces
+            incoming_r=np.maximum(self.qx,0)*right[:,1:]*self.edge_x
+            incoming_l=np.maximum(-self.qx,0)*left[:,:-1]*self.edge_x
+            incoming_d=np.maximum(self.qy,0)*down[1:,:]*self.edge_y
+            incoming_u=np.maximum(-self.qy,0)*up[:-1,:]*self.edge_y
+            correction=self.drag+self.restitution
+            x+=correction*(incoming_l-incoming_r)
+            y+=correction*(incoming_u-incoming_d)
+            # Actual normal impacts, recorded at their wall-facing cell.
+            self.impacts=np.zeros((4,*h.shape),np.float32)
+            self.impacts[0,:,:-1]=incoming_l
+            self.impacts[1,:,1:]=incoming_r
+            self.impacts[2,:-1,:]=incoming_u
+            self.impacts[3,1:,:]=incoming_d
+        else:
+            self.impacts=None
         outgoing=np.zeros_like(h)
         outgoing[:,:-1]+=np.maximum(x,0)
         outgoing[:,1:]+=np.maximum(-x,0)

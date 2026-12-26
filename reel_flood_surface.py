@@ -62,12 +62,25 @@ class FloodSurface:
         current=np.clip(self._sample(np.hypot(u,v))*1.8,0.,1.)
         wave=swell*live*(.72+.28*current)
         deep=np.clip(h*.24,0,1)
-        r=32+12*wave-5*deep
-        g=86+21*wave-8*deep
-        b=101+21*wave-6*deep
+        # Impact foam is carried back along the solver's actual reflected
+        # flow. A short temporal filter keeps it from becoming sparkly.
+        foam=np.zeros_like(depth)
+        if frame.foam is not None:
+            foam=frame.foam.copy()
+            total=1.
+            for tick in range(min(int(age)-1,len(self.flow.frames)-1),max(-1,int(age)-4),-1):
+                past=self.flow.frames[tick]
+                if past.foam is not None:
+                    w=.78**(age-tick)
+                    foam+=past.foam*w;total+=w
+            foam/=total
+        rebound=np.clip(self._sample(foam)*2.6,0,1)
+        r=32+12*wave-5*deep+43*rebound
+        g=86+21*wave-8*deep+52*rebound
+        b=101+21*wave-6*deep+49*rebound
         # Fixed stable base opacity plus a slow depth/wave accent. Avoid
         # high-contrast individual cells breathing with the raw solver.
-        opacity=(105+18*deep+18*wave)*fade*np.clip(.45+.55*h/.42,0,1)
+        opacity=(105+18*deep+18*wave+25*rebound)*fade*np.clip(.45+.55*h/.42,0,1)
         mask=np.repeat(np.repeat(frame.wet,self.res,axis=0),self.res,axis=1)
         rgba=np.stack((r,g,b,opacity),axis=-1).clip(0,255).astype(np.uint8)
         rgba[~mask]=0

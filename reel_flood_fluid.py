@@ -14,8 +14,8 @@ from reel_shallow_water import LiquidField
 
 WET_DEPTH=.18
 DRY_DEPTH=.065
-SOURCE_HEAD=7.0
-SOURCE_RATE=4.0
+SOURCE_HEAD=11.5
+SOURCE_RATE=7.2
 SUBSTEPS=1
 
 
@@ -27,10 +27,12 @@ class FloodFrame:
     flux: np.ndarray
     wet: np.ndarray
     arrival: np.ndarray | None = None
+    impacts: np.ndarray | None = None
+    foam: np.ndarray | None = None
 
 
 class FloodFlow:
-    def __init__(self,lane,arrivals,crest,hold,drain):
+    def __init__(self,lane,arrivals,crest,hold,drain,elevation=None):
         self.lane=lane
         self.crest,self.hold,self.drain=crest,hold,drain
         self.cells=tuple(sorted(set(arrivals)|{lane.source}))
@@ -49,12 +51,17 @@ class FloodFlow:
         yy,xx=np.indices(mask.shape,dtype=np.float32)
         dx,dy=lane.flow
         along=(xx-self.source[1])*dx+(yy-self.source[0])*dy
-        # A gentle gradient away from the spill plus irregular bed heights.
-        bed=-.024*along-.036*route+.07*np.sin(xx*.79+yy*.53)+.05*np.sin(xx*1.29-yy*.91)
+        # Standalone fixtures have a gentle bed. Real maps supply their
+        # shared, seeded terrain elevations; no renderer-only direction.
+        if elevation is None:
+            bed=-.024*along-.036*route+.07*np.sin(xx*.79+yy*.53)+.05*np.sin(xx*1.29-yy*.91)
+        else:
+            bed=np.array(elevation[self.top:self.top+self.height,self.left:self.left+self.width],dtype=np.float32,copy=True)
         self.field=LiquidField(np.zeros(mask.shape,bool),bed,np.zeros(mask.shape,np.float32),
-                               gravity=.25,drag=.91,max_transfer=.65)
+                               gravity=.32,drag=.91,max_transfer=.78,restitution=.75)
         self.frames=[]
         self.wet=np.zeros(mask.shape,bool)
+        self.foam_mass=np.zeros(mask.shape,np.float32)
         self.supplied=0.
         self.drained=0.
 
@@ -62,25 +69,33 @@ class FloodFlow:
         i=max(0,min(self.crest+self.hold+self.drain-1,int(age)))
         if len(self.frames)<=i:
             floor_mask=np.zeros_like(self.legal)
-            for x,y,j,k in self.local:floor_mask[j,k]=open_tile(x,y)
+            solid=np.zeros((4,*self.legal.shape),bool)
+            for x,y,j,k in self.local:
+                floor_mask[j,k]=open_tile(x,y)
+                for n,(dx,dy) in enumerate(((-1,0),(1,0),(0,-1),(0,1))):
+                    solid[n,j,k]=not open_tile(x+dx,y+dy)
             for tick in range(len(self.frames),i+1):
                 active=self.legal&floor_mask
-                before=float(self.field.depth.sum())
+                before=float(self.field.depth.sum(dtype=np.float64))
                 self.field.set_mask(active)
-                self.drained+=max(0.,before-float(self.field.depth.sum()))
+                self.drained+=max(0.,before-float(self.field.depth.sum(dtype=np.float64)))
                 sy,sx=self.source
                 draining=tick>self.crest+self.hold
                 if not draining and active[sy,sx]:
                     inflow=min(SOURCE_RATE,max(0.,SOURCE_HEAD-float(self.field.depth[sy,sx])))
+                    before_source=float(self.field.depth[sy,sx])
                     self.field.depth[sy,sx]+=inflow
-                    self.supplied+=inflow
-                before=float(self.field.depth.sum())
+                    self.supplied+=float(self.field.depth[sy,sx])-before_source
+                before=float(self.field.depth.sum(dtype=np.float64))
                 for _ in range(SUBSTEPS):
+                    old_depth=self.field.depth.copy()
                     if draining:
                         self.field.depth[sy,sx]*=.72
-                        self.field.step(.916)
-                    else:self.field.step()
-                self.drained+=max(0.,before-float(self.field.depth.sum()))
+                        self.field.step(.916,solid_faces=solid)
+                    else:self.field.step(solid_faces=solid)
+                    self._advect_foam(old_depth)
+                if draining:
+                    self.drained+=max(0.,before-float(self.field.depth.sum(dtype=np.float64)))
                 # The wet/dry front is a depth contour with hysteresis, not
                 # an activation clock. Track the first physical arrival for
                 # synchronized damage, foam, and persistent wet-floor art.
@@ -90,8 +105,24 @@ class FloodFlow:
                 self.arrival[first]=tick
                 u,v=self.field.velocity()
                 self.frames.append(FloodFrame(h.copy(),u,v,self.field.velocity_strength(),
-                                              self.wet.copy(),self.arrival.copy()))
+                                              self.wet.copy(),self.arrival.copy(),self.field.impacts.copy(),
+                                              np.clip(self.foam_mass/np.maximum(h,.18),0,1)))
         return self.frames[i]
+
+    def _advect_foam(self,prior_depth):
+        # The impact foam is a passive conserved tracer transported by
+        # the exact same signed transfers as the rebounding water.
+        mass=self.foam_mass
+        mass*=self.field.mask
+        concentration=np.clip(mass/np.maximum(prior_depth,.05),0,1)
+        qx,qy=self.field.qx,self.field.qy
+        x=qx*np.where(qx>=0,concentration[:,:-1],concentration[:,1:])
+        y=qy*np.where(qy>=0,concentration[:-1,:],concentration[1:,:])
+        mass[:,:-1]-=x;mass[:,1:]+=x
+        mass[:-1,:]-=y;mass[1:,:]+=y
+        mass*=.91
+        mass+=self.field.impacts.sum(axis=0)*2.2
+        np.clip(mass,0,self.field.depth*.86,out=mass)
 
     def sample(self,age,open_tile):
         lo=max(0,int(age));a=self.frame(lo,open_tile)
@@ -100,7 +131,7 @@ class FloodFlow:
         if age<=lo or lo+1>=len(self.frames):return a
         b=self.frames[lo+1];t=age-lo
         return FloodFrame(*(x+(y-x)*t for x,y in zip((a.depth,a.u,a.v,a.flux),
-                                                      (b.depth,b.u,b.v,b.flux))),a.wet,a.arrival)
+                                                      (b.depth,b.u,b.v,b.flux))),a.wet,a.arrival,a.impacts,a.foam)
 
     def arrival_at(self,point,frame=None):
         x,y=point
@@ -123,18 +154,24 @@ class FloodFlow:
         u,v=float(frame.u[j,i]),float(frame.v[j,i])
         length=hypot(u,v)
         if length<.025:return nominal
-        # Actual water momentum bends the carry direction. The existing
-        # event's downstream impulse prevents back-and-forth jitter at a
-        # stagnant edge; current speed, damage and exposure times stay bounded.
+        # At strong flow, follow actual velocity including reflected
+        # momentum. At stagnation retain a little downstream inertia.
         dx,dy=nominal
-        weight=.53 if u*dx+v*dy>=0 else .32
+        weight=min(.92,.35+length*2.2)
         x,y=dx*(1-weight)+weight*u/length,dy*(1-weight)+weight*v/length
         norm=hypot(x,y)
         return (x/norm,y/norm) if norm else nominal
+
+    def carry_strength(self,point,frame):
+        x,y=point
+        i,j=x-self.left,y-self.top
+        h=float(frame.depth[j,i])
+        speed=hypot(float(frame.u[j,i]),float(frame.v[j,i]))
+        return 1.+min(.45,.16*h+.40*speed)
 
 
 def flow_for(event,age,open_tile):
     if event.fluid is None:
         event.fluid=FloodFlow(event.lane,event.arrivals,
-                             event.crest,event.hold_ticks,event.drain_ticks)
+                             event.crest,event.hold_ticks,event.drain_ticks,event.elevation)
     return event.fluid.sample(age,open_tile)

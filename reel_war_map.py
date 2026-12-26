@@ -1,7 +1,7 @@
 """Seeded cave geometry and wall-aware motion for Ant War."""
 
 from collections import deque
-from functools import lru_cache
+from functools import lru_cache, cached_property
 from math import ceil, hypot
 from random import Random
 
@@ -66,6 +66,7 @@ class WarMap:
         elif fortress_layout not in FORTRESS_LAYOUTS:
             raise ValueError(f"Unknown fortress layout: {fortress_layout!r}")
         self.fortress_layout = fortress_layout
+        self.elevation_seed = seed
         rng = Random(f"ant-arena/war-cave/v3/{seed}")
         self.revision = 0
         self.routes = {}
@@ -117,6 +118,11 @@ class WarMap:
             for x, y in centers:
                 for col, row in _disk(x, y, radius):
                     tiles[row][col] = 0
+
+    @cached_property
+    def floor_elevation(self):
+        from reel_cave_elevation import cave_elevation
+        return cave_elevation(self.tiles,self.elevation_seed)
 
     @staticmethod
     def _largest_component(floor):

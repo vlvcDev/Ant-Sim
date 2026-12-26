@@ -24,6 +24,42 @@ class FloodFluidTests(unittest.TestCase):
         cave[4][5]=1
         return event,cave
 
+    def test_seeded_cave_elevation_has_coherent_basins(self):
+        from reel_cave_elevation import cave_elevation
+        cave=np.ones((30,30),bool)
+        cave[1:-1,1:-1]=False
+        a=cave_elevation(cave,7)
+        b=cave_elevation(cave,7)
+        np.testing.assert_array_equal(a,b)
+        self.assertFalse(np.array_equal(a,cave_elevation(cave,8)))
+        self.assertFalse(a.flags.writeable)
+        self.assertGreater(float(np.ptp(a[~cave])),2.)
+        self.assertLess(float(a[10:20,10:20].mean()),float(a[1:3,1:-1].mean()))
+
+    def test_water_prefers_low_basin_and_uses_shared_elevation(self):
+        elevation=np.zeros((7,7),np.float32)
+        elevation[:,4:]=4
+        event=FlashFlood(Spillway((3,3),(1,0),(((2,3),(4,3)),((1,3),(5,3)))),100,
+                         elevation=elevation)
+        frame=flow_for(event,2,lambda x,y:True)
+        field=event.fluid
+        left=frame.depth[3-field.top,1-field.left:3-field.left].sum()
+        right=frame.depth[3-field.top,4-field.left:6-field.left].sum()
+        self.assertGreater(left,right)
+        self.assertEqual(float(field.field.bed[0,4-field.left]),4.)
+
+    def test_reflection_reverses_normal_flux_without_water_through_rock(self):
+        mask=np.array([[True,True,False]])
+        h=np.array([[2.,2.,0.]],np.float32)
+        field=LiquidField(mask,np.zeros_like(h),h,flow_x=np.array([[.8,0.]],np.float32),
+                          restitution=.75,gravity=.25,drag=.9,max_transfer=.78)
+        solid=np.zeros((4,1,3),bool);solid[1,0,1]=True
+        field.step(solid_faces=solid)
+        self.assertLess(float(field.qx[0,0]),0.)
+        self.assertGreater(float(field.impacts[1,0,1]),.7)
+        self.assertEqual(float(field.depth[0,2]),0.)
+        self.assertAlmostEqual(float(field.depth.sum()),4.,places=5)
+
     def test_face_flux_has_exact_antisymmetric_volume_transfer(self):
         h=np.zeros((9,11),np.float32)
         h[4,2]=13
@@ -121,7 +157,7 @@ class FloodFluidTests(unittest.TestCase):
         event,cave=self.fixture()
         frame=flow_for(event,18,lambda x,y:not cave[y][x])
         skin=FloodSurface(event.fluid,10)
-        reverse=FloodFrame(frame.depth,-frame.u,-frame.v,frame.flux,frame.wet,frame.arrival)
+        reverse=FloodFrame(frame.depth,-frame.u,-frame.v,frame.flux,frame.wet,frame.arrival,frame.impacts,frame.foam)
         a=pg.surfarray.array3d(skin.surface(frame,18,1)).astype(int)
         b=pg.surfarray.array3d(skin.surface(reverse,18,1)).astype(int)
         self.assertLessEqual(np.max(np.abs(a-b)),6)
