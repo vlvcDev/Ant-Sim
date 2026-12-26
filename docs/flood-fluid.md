@@ -22,8 +22,11 @@ place. Match RNG is unchanged; match outcomes can change due to the local
 current. Neither fog nor rendering controls the physics.
 
 The surface retains the original pond-tinted cave texture with
-depth-dependent opacity, moving pressure highlights, local foamy crest
-shoulders, wall eddies, and small directional wakes around swept ants.
+stable opacity, broad low-contrast swells following the spillway arrival
+coordinate, and spatially fixed foamy crest shoulders and wall-contact
+eddies. Depth and current shading use a causal seven-tick filter of cached
+physics frames; they cannot change wave phase. Small directional wakes
+remain around swept ants. This avoids noisy per-tick velocity highlights.
 Foam and droplets are clipped to revealed floor. The local grid uses
 NumPy, so GPU access is not necessary. The effect is the regular flash
 flood implementation, still controlled by the existing seeded roll or

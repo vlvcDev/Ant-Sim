@@ -85,6 +85,26 @@ class FloodFluidTests(unittest.TestCase):
                 if not b.wet[y,x]:self.assertFalse(alpha[x*10:x*10+10,y*10:y*10+10].any())
         self.assertFalse(pg.surfarray.array_alpha(skin.surface(b,16,0)).any())
 
+    def test_visual_filter_has_no_render_order_dependency(self):
+        event,cave=self.fixture()
+        opened=lambda x,y:not cave[y][x]
+        early=flow_for(event,18,opened)
+        skin=FloodSurface(event.fluid,10)
+        a=pg.image.tobytes(skin.surface(early,18,1),"RGBA")
+        flow_for(event,36,opened)
+        skin.surface(event.fluid.frames[36],36,1)
+        self.assertEqual(a,pg.image.tobytes(skin.surface(early,18,1),"RGBA"))
+
+    def test_surface_does_not_flicker_if_current_reverses(self):
+        from reel_flood_fluid import FloodFrame
+        event,cave=self.fixture()
+        frame=flow_for(event,18,lambda x,y:not cave[y][x])
+        skin=FloodSurface(event.fluid,10)
+        reverse=FloodFrame(frame.depth,-frame.u,-frame.v,frame.flux,frame.wet)
+        a=pg.surfarray.array3d(skin.surface(frame,18,1)).astype(int)
+        b=pg.surfarray.array3d(skin.surface(reverse,18,1)).astype(int)
+        self.assertLessEqual(np.max(np.abs(a-b)),6)
+
     def test_carry_direction_responds_to_flow(self):
         event,cave=self.fixture()
         wave=flow_for(event,16,lambda x,y:not cave[y][x])

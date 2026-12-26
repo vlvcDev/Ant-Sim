@@ -146,7 +146,9 @@ class FloodPainter:
         flow=flow_for(event,wave,lambda x,y:0<=y<len(cave) and 0<=x<len(cave[y]) and not cave[y][x])
         if self.skin is None:self.skin=FloodSurface(event.fluid,cell)
         field=event.fluid
-        shading=self.skin.surface(flow,wave,fade)
+        filtered=self.skin.filtered_fields(flow,wave)
+        smooth_depth,smooth_u,smooth_v=filtered
+        shading=self.skin.surface(flow,wave,fade,filtered)
         for (x,y),depth in event.arrivals.items():
             if depth > layers_wet or not open_tile(x,y):
                 continue
@@ -155,11 +157,10 @@ class FloodPainter:
                 tile = terrain.subsurface((x*cell,y*cell,cell,cell)).copy()
                 tint_pool_floor(tile)
                 self.tiles[x,y] = tile
-            j,i=y-field.top,x-field.left
-            h=float(flow.depth[j,i])
-            # Even a newly wetted shallow cell is visible when the game
-            # starts carrying ants. Deep current gains the opaque pond tint.
-            alpha=round((141+84*min(1.,h*.80))*fade)
+            # A stable tint keeps the whole surge visually connected.
+            # The first film settles rapidly; the solver never pumps opacity.
+            settled=min(1.,max(0.,(wave-depth*FRONT_TICKS)/5.))
+            alpha=round((180+52*settled)*fade)
             tile.set_alpha(alpha)
             s.blit(tile,(x*cell,y*cell))
             area=pg.Rect(x*cell,y*cell,cell,cell)
@@ -189,14 +190,14 @@ class FloodPainter:
             if open_tile(x,y) and open_tile(x+dx,y+dy):
                 bend = bend_side(edge,event.current[x,y],cave)
                 j,i=y-field.top,x-field.left
-                pressure=float(flow.depth[j,i])
-                impulse=abs(float(flow.u[j,i])*dx+float(flow.v[j,i])*dy)
+                pressure=float(smooth_depth[j,i])
+                impulse=abs(float(smooth_u[j,i])*dx+float(smooth_v[j,i])*dy)
                 # Foam has a narrow white edge and a rough pressure-driven
                 # shoulder. Strong, fast cells kick up thicker froth.
                 lay=pg.Surface((cell,cell),pg.SRCALPHA)
-                max_depth=max(2,min(cell//2,round(2+pressure*.72+impulse*6)))
+                max_depth=max(2,min(cell//2,round(2+pressure*.45+impulse*3)))
                 for k in range(cell):
-                    jitter=.50+.50*sin(k*1.47+x*.8+y*.73+wave*.66)
+                    jitter=.50+.50*sin(k*.53+x*.8+y*.73)
                     w=max(1,round(max_depth*(.42+.58*jitter)))
                     for n in range(1,w):
                         if dx:px,py=(cell-1-n if dx>0 else n),k
@@ -211,22 +212,22 @@ class FloodPainter:
             for (x,y),depth in event.arrivals.items():
                 if depth>layers_wet or not open_tile(x,y):continue
                 j,i=y-field.top,x-field.left
-                u,v=float(flow.u[j,i]),float(flow.v[j,i])
-                h=float(flow.depth[j,i])
+                u,v=float(smooth_u[j,i]),float(smooth_v[j,i])
+                h=float(smooth_depth[j,i])
                 if h<.3:continue
                 for dx,dy in CARDINAL:
                     tx,ty=x+dx,y+dy
                     if not (0<=ty<len(cave) and 0<=tx<len(cave[ty]) and cave[ty][tx]):continue
                     force=max(0.,dx*u+dy*v)*h
-                    if force<.12:continue
+                    if force<.035:continue
                     start,end=edge_line(x,y,dx,dy,cell)
-                    t=wave*.65+x*.33+y*.71
+                    t=x*.33+y*.71
                     center=(round(start[0]+(end[0]-start[0])*(.5+.30*sin(t)))-dx,
                             round(start[1]+(end[1]-start[1])*(.5+.30*sin(t)))-dy)
-                    r=max(1,min(3,round(force*3)))
+                    r=2
                     lay=pg.Surface((cell,cell),pg.SRCALPHA)
-                    pg.draw.circle(lay,(*FOAM,round(min(178,force*390)*fade)),
-                                   (center[0]-x*cell,center[1]-y*cell),r,1)
+                    pg.draw.circle(lay,(*FOAM,round(min(105,force*240)*fade)),
+                                   (center[0]-x*cell,center[1]-y*cell),r)
                     s.blit(lay,(x*cell,y*cell))
         if self.packets and wave < event.crest + SPRAY_LIFE:
             draw_spray(s,self.packets,wave,cell,open_tile)

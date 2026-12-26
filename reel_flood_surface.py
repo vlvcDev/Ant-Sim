@@ -1,10 +1,15 @@
-"""Pixel-art surface shading for the shared shallow-water field."""
+"""Art-directed, temporally coherent shading over the real flood field."""
 import numpy as np
 import pygame as pg
 
 
 class FloodSurface:
-    """Interpolate the field at native chunky pixels, not the video resolution."""
+    """Broad downstream swells; no instantaneous velocity/normal sparkling.
+
+    The arrival clock gives an obstacle-aware, continuous phase coordinate.
+    It follows the spillway around bends rather than resetting a sine pattern
+    with each changing velocity. Physics is read-only; the wet mask is exact.
+    """
     def __init__(self,flow,cell):
         self.flow=flow
         self.cell=cell
@@ -18,40 +23,49 @@ class FloodSurface:
         fx,fy=gx-ix,gy-iy
         self.coords=((iy,ix),(iy,jx),(jy,ix),(jy,jx))
         self.weights=tuple(np.asarray(q,np.float32) for q in ((1-fx)*(1-fy),fx*(1-fy),(1-fx)*fy,fx*fy))
-        self.x,self.y=xx,yy
+        # Invalid cells must not introduce bogus arrival times at banks.
+        weights=tuple(w*flow.legal[p] for p,w in zip(self.coords,self.weights))
+        total=sum(weights)
+        self.weights=tuple(np.divide(w,total,out=np.zeros_like(w),where=total>0) for w in weights)
+        self.arrival=self._sample(np.where(flow.legal,flow.arrival,0).astype(np.float32))
 
     def _sample(self,a):
         return sum(a[p]*w for p,w in zip(self.coords,self.weights))
 
-    def surface(self,frame,age,fade):
-        h=self._sample(frame.depth)
-        u,v=self._sample(frame.u),self._sample(frame.v)
-        speed=np.sqrt(u*u+v*v)
-        q=self._sample(frame.flux)
-        # Free-surface slopes refract the green-blue pond tint. The ripple
-        # pattern travels with the actual current, rather than looping in
-        # screen coordinates. It is very subdued away from the surge.
-        gx=np.zeros_like(h);gy=np.zeros_like(h)
-        gx[:,1:]=h[:,1:]-h[:,:-1]
-        gy[1:,:]=h[1:,:]-h[:-1,:]
-        wet=1-np.exp(-h*1.1)
-        current=np.clip(speed*3.2,0,1)
-        flow_x=self.x-u*age*.35
-        flow_y=self.y-v*age*.35
-        grain=.60*np.sin(flow_x*.39+flow_y*.52)+.40*np.sin(flow_x*.88-flow_y*.71)
-        pressure=np.clip((abs(gx)+abs(gy))*1.90+q*.30,0,1)
-        normals=np.clip(-gx*.64-gy*.48,-.30,.56)
-        shine=np.clip(normals+pressure*.55+grain*.22*current,0,1)*wet
-        deep=np.clip(h*.30,0,1)
-        # No uniform white lines through the body; the pale foam belongs
-        # to the separate advancing crest and actual wall collisions.
-        # Raised liquid should read distinctly from the static pond,
-        # especially in dark Ember caves. Keep the pond's cool hue and let
-        # the stronger depth visibly change chroma and body opacity.
-        r=26+82*shine+10*wet-5*deep
-        g=78+105*shine+24*wet-12*deep
-        b=92+114*shine+26*wet-9*deep
-        opacity=(76+72*wet+42*shine+28*current)*wet*fade
+    def filtered_fields(self,frame,age):
+        """Finite causal filter of cached solver frames, independent of render order."""
+        fields=np.stack((frame.depth,frame.u,frame.v))
+        weight=frame.wet.astype(np.float32)
+        result=fields*weight
+        start=min(int(age)-1,len(self.flow.frames)-1)
+        for tick in range(start,max(-1,start-7),-1):
+            past=self.flow.frames[tick]
+            w=past.wet.astype(np.float32)*(.75**(age-tick))
+            result+=np.stack((past.depth,past.u,past.v))*w
+            weight+=w
+        return np.divide(result,weight,out=np.zeros_like(result),where=weight>0)
+
+    def surface(self,frame,age,fade,filtered=None):
+        depth,u,v=self.filtered_fields(frame,age) if filtered is None else filtered
+        h=self._sample(depth)
+        # Opaque pond-colored body, with only low-contrast broad swells
+        # moving along the connected route (about five tiles per period).
+        # Each crest leaves a broad trough, then fades out behind the surge.
+        lag=np.maximum(0.,age-self.arrival)
+        phase=lag*(2*np.pi/22.)
+        swell=(.5+.5*np.cos(phase-2.2))**2
+        live=np.clip(1.-lag/64.,0.,1.)
+        # Momentum influences amplitude, not phase. It cannot make the
+        # entire texture jump when local velocities change sign.
+        current=np.clip(self._sample(np.hypot(u,v))*1.8,0.,1.)
+        wave=swell*live*(.72+.28*current)
+        deep=np.clip(h*.24,0,1)
+        r=32+12*wave-5*deep
+        g=86+21*wave-8*deep
+        b=101+21*wave-6*deep
+        # Fixed stable base opacity plus a slow depth/wave accent. Avoid
+        # high-contrast individual cells breathing with the raw solver.
+        opacity=(105+18*deep+18*wave)*fade
         mask=np.repeat(np.repeat(frame.wet,self.res,axis=0),self.res,axis=1)
         rgba=np.stack((r,g,b,opacity),axis=-1).clip(0,255).astype(np.uint8)
         rgba[~mask]=0
