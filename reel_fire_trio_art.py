@@ -202,6 +202,15 @@ class FireTrioPainter:
                 layer.blit(mask,(0,0),special_flags=pg.BLEND_RGBA_MULT)
         return self._tiles
 
+    def _prepare_fluid(self,race,event,cell):
+        if self._fluid is None:
+            self._fluid_box,mask,sight=fire_domain(race,self._fans,self._box,cell)
+            self._fluid=FluidBurst(self._fans,self._fluid_box,mask,event.tick*37+event.team,
+                                   cell=cell,lane_visibility=sight)
+            print("Fire fluid solver:",self._fluid.backend,"grid",mask.shape)
+        if self._victims is None:
+            self._victims=FireVictims(event,race.cave,cell,wind=self._fluid.velocity)
+
     def ground(self, surface, race, tick, cell, *, visible=None, view=None, pools=()):
         event = getattr(race,"fire_trio",None)
         if event is None:
@@ -215,7 +224,7 @@ class FireTrioPainter:
             _masked_blit(surface,solid,self._box,tiles,cell,clip,visible,wet)
             age = tick-event.fired_at
             if self._victims is None:
-                self._victims=FireVictims(event,race.cave,cell)
+                self._prepare_fluid(race,event,cell)
             self._victims.ground(surface,race.cave,age,clip,visible)
             if age < 76:
                 glow = embers.copy()
@@ -244,11 +253,10 @@ class FireTrioPainter:
         clip = _clip(surface,view)
         age = tick-event.fired_at if event.fired_at is not None else -1
         if 0 <= age < FIRE_FRAMES:
-            if self._fluid is None:
-                self._fluid_box,mask,sight=fire_domain(race,self._fans,self._box,cell)
-                self._fluid=FluidBurst(self._fans,self._fluid_box,mask,event.tick*37+event.team,
-                                       cell=cell,lane_visibility=sight)
-                print("Fire fluid solver:",self._fluid.backend,"grid",mask.shape)
+            self._prepare_fluid(race,event,cell)
+            # Smoke and incandescent gas naturally obscure the dense debris.
+            # Never composite a charcoal silhouette over the hot core.
+            self._victims.before_plume(surface,race.cave,race.teams,age,clip,visible)
             pixels=self._fluid.frame(age)
             if age < HOT_FRAMES:
                 # Light the cave, ordinary ants, ore and forts, before
@@ -272,7 +280,7 @@ class FireTrioPainter:
                 sparks.blit(self._alpha_mask,(0,0),special_flags=pg.BLEND_RGBA_MULT)
                 _masked_blit(surface,sparks,self._box,self._tiles,cell,clip,visible)
         if self._victims is not None:
-            self._victims.air(surface,race.cave,race.teams,age,clip,visible,looks)
+            self._victims.after_plume(surface,race.cave,age,clip,visible)
         if age >= FIRE_FRAMES and self._fluid is not None:
             self._fluid.close()
             self._fluid = None

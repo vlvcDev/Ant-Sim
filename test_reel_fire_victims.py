@@ -31,8 +31,9 @@ class FireVictimTests(unittest.TestCase):
         p=FireVictims(self.event,self.cave,10)
         other=self.target.copy()
         baseline=pg.image.tobytes(self.target,"RGB")
-        p.air(self.target,self.cave,self.teams,5,self.target.get_rect(),lambda x,y:x<8)
-        p.air(other,self.cave,self.teams,5,other.get_rect(),lambda x,y:x<8)
+        for surface in (self.target,other):
+            p.before_plume(surface,self.cave,self.teams,5,surface.get_rect(),lambda x,y:x<8)
+            p.after_plume(surface,self.cave,5,surface.get_rect(),lambda x,y:x<8)
         self.assertEqual(pg.image.tobytes(self.target,"RGB"),pg.image.tobytes(other,"RGB"))
         self.assertNotEqual(pg.image.tobytes(self.target,"RGB"),baseline)
         self.assertTrue(all(self.target.get_at((x,y))==(45,32,22,255) for x in range(80,160) for y in range(120)))
@@ -59,6 +60,41 @@ class FireVictimTests(unittest.TestCase):
         blocked=ash_grains(wall,10,100,0,self.dead)
         self.assertTrue(all(0<=x<50 for g in blocked for x,y,z in g.positions))
         self.assertEqual(ash_grains(self.cave,10,100,0,self.alive),())
+
+    def test_ash_is_entrained_by_gas_without_crossing_walls(self):
+        wind=lambda age,x,y:(2.,1.5)
+        plain=ash_grains(self.cave,10,100,0,self.dead)
+        carried=ash_grains(self.cave,10,100,0,self.dead,wind)
+        self.assertEqual(carried,ash_grains(self.cave,10,100,0,self.dead,wind))
+        self.assertGreater(sum(g.positions[-1][1] for g in carried)/len(carried),
+                           sum(g.positions[-1][1] for g in plain)/len(plain)+8.)
+        wall=[row.copy() for row in self.cave]
+        for row in wall:row[5]=1
+        blocked=ash_grains(wall,10,100,0,self.dead,wind)
+        self.assertTrue(all(x<50 for g in blocked for x,y,z in g.positions))
+
+    def test_hot_plume_occludes_non_emissive_debris(self):
+        from unittest.mock import patch
+        import numpy as np
+        from reel_fire_trio_art import FireTrioPainter
+        painter=FireTrioPainter()
+        box=pg.Rect(0,0,20,10)
+        pixels=np.array([[[255,160,40,255],[120,120,130,128]]],dtype=np.uint8)
+        painter._fluid_box=box
+        painter._fluid=NS(frame=lambda age:pixels,illumination=lambda age:np.zeros((1,2)))
+        painter._victims=NS(before_plume=lambda surface,*a:surface.fill((70,30,30),box),
+                            after_plume=lambda surface,*a:None)
+        painter._fans=()
+        e=NS(base=(0.,0.),fired_at=100,team=0,retreat_tick=200,tick=30,
+             charge=lambda tick:0.,positions=lambda tick:())
+        race=NS(fire_trio=e,cave=[[0,0]],teams=self.teams)
+        # Exercise the real painter's compositing, not a separate mock blend.
+        with patch.object(painter,"_prepare"),patch.object(painter,"_prepare_fluid"), \
+             patch("reel_fire_trio_art.HOT_FRAMES",0):
+            painter.air(self.target,race,105,10)
+        self.assertEqual(self.target.get_at((5,5))[:3],(255,160,40))
+        self.assertNotEqual(self.target.get_at((15,5))[:3],(70,30,30))
+        self.assertLess(self.target.get_at((15,5)).r,120)
 
     def test_ash_pixel_opacity_is_capped_at_quarter(self):
         p=FireVictims(self.event,self.cave,10)

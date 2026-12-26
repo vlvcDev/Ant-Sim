@@ -35,6 +35,17 @@ class FireFluidTests(unittest.TestCase):
         self.assertTrue(np.array_equal(a.frame(10),c.frame(10)))
         self.assertTrue(np.isfinite(a.solver.read()).all())
         a.close();c.close()
+    def test_velocity_sampling_uses_cached_flow_and_world_coordinates(self):
+        f,b,m=self.fixture()
+        a=FluidBurst(f,b,m,42,"cpu",cell=CELL)
+        a.frame(10)
+        u,v=a.velocity(10,55.,55.)
+        np.testing.assert_allclose((u,v),a.velocity_frames[10][5,5]*CELL,atol=1e-5)
+        self.assertGreater(abs(u)+abs(v),.01)
+        a.frame(30)
+        self.assertEqual(a.velocity(10,55.,55.),(u,v))
+        self.assertEqual(a.velocity(10,-100.,-100.),(0.,0.))
+        a.close()
     def test_actual_tile_domain_has_cave_not_fan_boundaries(self):
         cave=[[0]*32 for _ in range(24)]
         cave[8][11]=1

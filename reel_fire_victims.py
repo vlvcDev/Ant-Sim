@@ -55,7 +55,7 @@ class AshGrain:
         return tuple(a+(b-a)*(q-i) for a,b in zip(self.positions[i],self.positions[j]))
 
 
-def ash_grains(cave,cell,event_tick,index,v):
+def ash_grains(cave,cell,event_tick,index,v,wind=None):
     """A short directional gust, drag and settling: never cross solid rock."""
     if not v.fatal:return ()
     rng=Random(f"fire-ash/{event_tick}/{index}/{v.team}")
@@ -77,6 +77,12 @@ def ash_grains(cave,cell,event_tick,index,v):
         z,vz=0.,rng.uniform(.6,1.7)*cell/10.
         path=[(x,y,z)]
         for tick in range(1,ASH_DRIFT_TICKS):
+            # The initial gust carries ash away from the nozzle; drag then
+            # entrains it in the actual moving gas instead of a parallel overlay.
+            if wind is not None:
+                wx,wy=wind(delay+tick-1,x,y)
+                vx+=.18*(wx-vx)
+                vy+=.18*(wy-vy)
             # Subpixel sweeps permit sliding along a wall, but a particle
             # cannot jump through even one solid tile in a high-speed step.
             steps=max(1,ceil(max(abs(vx),abs(vy))))
@@ -124,14 +130,14 @@ def burn_body(v,team_color,cell,age):
 
 
 class FireVictims:
-    def __init__(self,event,cave,cell):
+    def __init__(self,event,cave,cell,wind=None):
         self.cell=cell
         self.birth=event.fired_at
         self.impacts=tuple(event.burns)
         self.embers=tuple(droplets(cave,cell,event.tick*41+i,event.fired_at,
                                     (v.x,v.y),v.direction,damage=6,fatal=v.fatal)
                           for i,v in enumerate(self.impacts))
-        self.ash=tuple(ash_grains(cave,cell,event.tick,i,v)
+        self.ash=tuple(ash_grains(cave,cell,event.tick,i,v,wind)
                        for i,v in enumerate(self.impacts))
     def ground(self,surface,cave,age,clip,visible=None):
         if not 0<=age<ASH_TICKS:return
@@ -162,7 +168,7 @@ class FireVictims:
                           cave,self.cell,clip,visible)
 
     def air_ash(self,surface,cave,age,clip,visible=None):
-        # Above the flame for the short gust only, then back under live ants.
+        # Within the plume for the short gust, then back under live ants.
         if not 0<=age<ASH_DRIFT_TICKS+ASH_MAX_DELAY:return
         for grains in self.ash:
             for grain in grains:
@@ -173,11 +179,11 @@ class FireVictims:
                 color=blend((115,79,46),(80,73,80),q)
                 self._ash_pixel(surface,cave,clip,visible,grain,x,y-z,color,.82-.25*q)
 
-    def air(self,surface,cave,teams,age,clip,visible=None,looks=None):
+    def before_plume(self,surface,cave,teams,age,clip,visible=None):
         self.air_ash(surface,cave,age,clip,visible)
         if not 0<=age<BODY_TICKS:return
         cell=self.cell
-        for i,(v,particles) in enumerate(zip(self.impacts,self.embers)):
+        for v in self.impacts:
             cx,cy=round(v.x*cell),round(v.y*cell)
             if not clip.inflate(45,45).collidepoint(cx,cy) or not _floor(cave,cell,cx,cy,visible):
                 continue
@@ -187,10 +193,17 @@ class FireVictims:
                 rect=layer.get_rect(center=(round(cx+v.direction[0]*knock),
                                             round(cy+v.direction[1]*knock)))
                 _sprite_mask_blit(surface,layer,rect,cave,cell,clip,visible)
+    def after_plume(self,surface,cave,age,clip,visible=None):
+        """Only emissive sparks appear above the optically thick gas."""
+        if not 0<=age<18:return
+        cell=self.cell
+        for v,particles in zip(self.impacts,self.embers):
+            cx,cy=round(v.x*cell),round(v.y*cell)
+            if not clip.inflate(45,45).collidepoint(cx,cy) or not _floor(cave,cell,cx,cy,visible):
+                continue
             # All real hits throw incandescent fragments; survivors do not
             # receive a corpse or ash stain. The same ballistic integration
             # as ordinary hits keeps fragments from traversing solid walls.
-            if age>=18:continue
             for j,drop in enumerate(particles[:4]):
                 x,y,z=drop.at(age)
                 if not _floor(cave,cell,x,y,visible):continue

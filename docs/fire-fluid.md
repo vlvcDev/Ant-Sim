@@ -9,10 +9,13 @@ no light. The camera widens to fit the complete longer jet. Actual fire hits
 emit incandescent fragments; fatalities briefly show a shrinking worker dot
 or warrior diamond at the regular battlefield scale and leave ash rather
 than the generic blood splat. Ash drifts along the actual incoming jet's
-direction, loses momentum, slides against solid cave walls and settles
-downwind. Individual ash grains and contact residue have a 25% alpha cap;
-body silhouettes and sparks keep their previous opacity. Survivors receive sparks only. These are render-only records, not
-additional damage.
+direction, is entrained by the actual cached fluid velocity, slides against
+solid cave walls and settles downwind. Ash and charcoal silhouettes are
+composited beneath the gas so hot flame occludes them and thinning smoke
+reveals them naturally; only incandescent sparks render above the plume.
+Individual ash grains and contact residue have a 25% alpha cap; body
+silhouettes and sparks keep their previous opacity. Survivors receive sparks
+only. These are render-only records, not additional damage.
 
 One fluid cell equals one 10-by-10 logical cave tile (20-by-20 at 1080p before
 camera enlargement). The local grid extends eight tiles beyond the original

@@ -328,6 +328,8 @@ class FluidBurst:
     """Replay-safe integer-tick cache; half-speed frames never double-step."""
     def __init__(self, fans, box, mask, seed, backend=None, *, cell=1, lane_visibility=None):
         self.mask=np.asarray(mask,dtype=bool)
+        self.box=box.copy()
+        self.cell=cell
         self.source=source_fields(fans,box,self.mask,seed,cell=cell,lane_visibility=lane_visibility)
         # Antialias only the inside boundary, without touching blocked cells.
         # The underlying grid still uses a hard obstacle mask.
@@ -339,6 +341,7 @@ class FluidBurst:
         self.backend=self.solver.backend
         self.frames=[]
         self.light_frames=[]
+        self.velocity_frames=[]
     def frame(self,age):
         index=max(0,min(FIRE_FRAMES-1,int(age)))
         while len(self.frames)<=index:
@@ -348,9 +351,27 @@ class FluidBurst:
             state=self.solver.read()
             self.frames.append(colorize(state,self.mask,f,self.edge))
             self.light_frames.append(flame_emission(state,f)*self.mask)
+            self.velocity_frames.append(state[...,:2].copy())
         return self.frames[index]
     def illumination(self,age):
         self.frame(age)
         return self.light_frames[max(0,min(FIRE_FRAMES-1,int(age)))]
+    def velocity(self,age,x,y):
+        """Bilinear local air velocity in world pixels per tick, excluding rock."""
+        self.frame(age)
+        field=self.velocity_frames[max(0,min(FIRE_FRAMES-1,int(age)))]
+        gx=(x-self.box.x)/self.cell-.5
+        gy=(y-self.box.y)/self.cell-.5
+        ix,iy=int(np.floor(gx)),int(np.floor(gy))
+        fx,fy=gx-ix,gy-iy
+        u=v=total=0.
+        for tx,ty,w in ((ix,iy,(1-fx)*(1-fy)),(ix+1,iy,fx*(1-fy)),
+                        (ix,iy+1,(1-fx)*fy),(ix+1,iy+1,fx*fy)):
+            if 0<=ty<self.mask.shape[0] and 0<=tx<self.mask.shape[1] and self.mask[ty,tx]:
+                u+=float(field[ty,tx,0])*w
+                v+=float(field[ty,tx,1])*w
+                total+=w
+        if not total:return 0.,0.
+        return u*self.cell/total,v*self.cell/total
     def close(self):
         self.solver.close()
