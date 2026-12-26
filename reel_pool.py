@@ -2,7 +2,7 @@
 from collections import deque
 from dataclasses import dataclass
 from heapq import heappop, heappush
-from math import atan2, hypot
+from math import hypot
 from random import Random
 
 import pygame as pg
@@ -10,9 +10,8 @@ import pygame as pg
 from reel_event_light import clear_path, HERO_RADIUS
 from reel_timing import FPS
 from reel_pond_wake import (LOCAL_WAKE_SPACING, MAX_PER_TICK, MAX_WAKES, STEP_TICKS,
-                            WAKE_TICKS, draw_wake, draw_wake_head)
+                            WAKE_TICKS, draw_ripple)
 
-RIPPLE_TICKS = 4*FPS//5
 RIPPLE_SPACING = FPS//6
 MAX_RIPPLES = 7
 POOL_TILE_TARGET = 52
@@ -271,7 +270,6 @@ class MineralPool:
         self.directional_wakes = directional_wakes
         self.wakes = deque(maxlen=MAX_WAKES) if directional_wakes else None
         self.waders = {}
-        self.wake_heads = ()
         self.wake_bins = {}
         self.inside = set()
         self.tick = -1
@@ -309,7 +307,6 @@ class MineralPool:
         inside = set()
         waders = {} if self.directional_wakes else None
         emitted = 0
-        heads = []
         if self.wakes is not None:
             while self.wakes and race.tick-self.wakes[0][0]>WAKE_TICKS:
                 self.wakes.popleft()
@@ -323,23 +320,20 @@ class MineralPool:
                 ax,ay=ant.x*self.cell-ox,ant.y*self.cell-oy
                 prior=self.waders.get(ant)
                 if prior is None:
-                    facing,last,moving = getattr(ant,"angle",0.), -STEP_TICKS, ant not in self.inside
+                    last,moving = -STEP_TICKS, ant not in self.inside
                 else:
                     px,py,last=prior
                     dx,dy=ax-px,ay-py
                     moving=hypot(dx,dy)>=self.cell*.055
-                    facing=atan2(dy,dx) if moving else 0.
                 # Only ants sharing a small patch compete for a ripple; ants
                 # crossing different parts of the pond can emit together.
                 patch = (int(ax/(self.cell*.85)),int(ay/(self.cell*.85)))
                 prior_patch = self.wake_bins.get(patch,-LOCAL_WAKE_SPACING)
                 if (moving and race.tick-last>=STEP_TICKS and emitted<MAX_PER_TICK
                         and race.tick-prior_patch>=LOCAL_WAKE_SPACING):
-                    self.wakes.append((race.tick,ax,ay,facing))
+                    self.wakes.append((race.tick,ax,ay))
                     self.wake_bins[patch] = last = race.tick
                     emitted += 1
-                if moving and 0 <= race.tick-last < 9 and len(heads)<MAX_PER_TICK:
-                    heads.append((last,ax,ay,facing))
                 waders[ant]=(ax,ay,last)
             elif ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
                 self.ripples.append((race.tick,x,y))
@@ -347,7 +341,6 @@ class MineralPool:
         self.inside = inside
         if waders is not None:
             self.waders = waders
-            self.wake_heads = tuple(heads)
 
     def draw(self,surface,race,visual_tick,*,animate=True,event_lighting=False,visible=None,reflections=()):
         covered = {(x,y) for x,y in self.cells if not dry_bank(race.cave,x,y)}
@@ -370,24 +363,13 @@ class MineralPool:
                         continue
                     draw_reflection(self.motion,sprite,x,y)
             if self.wakes is not None:
-                for then,x,y,heading in self.wakes:
+                for then,x,y in self.wakes:
                     if not visible_source(x,y):
                         continue
-                    draw_wake(self.motion,x,y,heading,visual_tick-then)
-                for then,x,y,heading in self.wake_heads:
-                    if visible_source(x,y):
-                        draw_wake_head(self.motion,x,y,heading,visual_tick-then)
+                    draw_ripple(self.motion,x,y,visual_tick-then,self.cell)
             for then,x,y in self.ripples:
-                age = max(0,visual_tick-then)
-                if age >= RIPPLE_TICKS:
-                    continue
-                width = 4+round(age*1.34)
-                height = 3+round(age*.60)
-                alpha = round(202*(1-age/RIPPLE_TICKS)**1.2)
-                rx,ry = width//2,height//2
-                ring = ((x-rx,y),(x-rx//2,y-ry),(x+rx//2,y-ry),(x+rx,y),
-                        (x+rx//2,y+ry),(x-rx//2,y+ry))
-                pg.draw.lines(self.motion,(159,226,226,alpha),True,ring)
+                if visible_source(x,y):
+                    draw_ripple(self.motion,x,y,visual_tick-then,self.cell)
             arrival = getattr(race,"hero_arrival",None)
             if event_lighting and arrival:
                 when,_,fort,*_ = arrival

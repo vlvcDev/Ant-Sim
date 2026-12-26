@@ -1058,9 +1058,9 @@ def main():
     parser.set_defaults(hero_foot_dust=None)
     wakes = parser.add_mutually_exclusive_group()
     wakes.add_argument("--directional-pond-wakes", dest="directional_pond_wakes",
-                       action="store_true", help="directional footstep wakes in Ore Siege ponds (default)")
+                       action="store_true", help="continuous circular footstep ripples in Ore Siege ponds (default)")
     wakes.add_argument("--no-directional-pond-wakes", dest="directional_pond_wakes",
-                       action="store_false", help="use the old entry ripples")
+                       action="store_false", help="use entry-only circular ripples")
     reflections = parser.add_mutually_exclusive_group()
     reflections.add_argument("--pond-ant-reflections", dest="pond_ant_reflections",
                              action="store_true", help="faint ant reflections in Ore Siege pond close-ups (default)")

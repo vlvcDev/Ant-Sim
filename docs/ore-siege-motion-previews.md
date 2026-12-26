@@ -27,17 +27,16 @@ matched controls. `--flash-flood` can preview a flood on a seed with a valid spi
 
 ## Pond wakes and ant reflections
 
-Moving ants leave an open crest paired with a trough and a softer second ripple, oriented
-opposite travel. A short V follows the ant before the wake spreads. The wake starts at half
-its usual span from tip to tip and eases outward over nine ticks. Stroke
-thickness stays the same. The wake fades out over 20 ticks. The crest, trough, and
-tips fade into the underlying water rather than ending in a hard outline. Multiple patches
-can ripple at once, with per-ant and local spacing to avoid clutter. Faint mirrors of
+Moving ants emit one translucent circular ripple from each spaced footfall.
+The ring expands from a small radius, softly feathers into the surrounding
+water and fades out over 20 ticks. It stays at its original position.
+There are no bow arcs, directional V trails or detached crescents. Multiple
+patches can ripple at once, with per-ant and local spacing to avoid clutter. Faint mirrors of
 the ant sprites sit beneath their feet in pond close-ups only. Both effects are clipped
 to explored water and do not affect the simulation.
 
 Both are on by default in Ore Siege with ponds enabled. Use `--no-directional-pond-wakes`
-or `--no-pond-ant-reflections` to compare against the previous ripples or omit reflections.
+or `--no-pond-ant-reflections` to use entry-only ripples or omit reflections.
 
 ## Close-up ore and ant lighting
 

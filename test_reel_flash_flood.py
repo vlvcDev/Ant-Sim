@@ -283,7 +283,7 @@ class FloodArtTests(unittest.TestCase):
         self.assertTrue(sample(SINK_TICKS)==clean)
         self.assertTrue(sample(4,lambda x,y:False)==clean)
 
-    def test_flood_wake_only_draws_for_a_living_ant_at_its_render_pose(self):
+    def test_flood_ripples_emit_only_for_living_ants_at_render_pose(self):
         import pygame as pg
         from reel_flood_art import FloodPainter
         start=100+WARNING
@@ -295,17 +295,21 @@ class FloodArtTests(unittest.TestCase):
         painter=FloodPainter()
         tick=start+8
         absent=terrain.copy()
-        with patch("reel_flood_art.draw_wake_head") as wake:
-            painter.draw(absent,event,tick,10,terrain,cave,ants=[])
-            wake.assert_not_called()
-        # The game's current pose is in tile 4; the sprite's interpolated
-        # pose is still in tile 3. The wake must follow the latter.
+        painter.draw(absent,event,tick,10,terrain,cave,ants=[])
+        self.assertFalse(painter.ripples)
+        # Source must be at the same interpolated pose as the live sprite.
         live=terrain.copy()
         painter.draw(live,event,tick,10,terrain,cave,ants=[a],ant_poses={a:(3.5,3.5)})
         self.assertNotEqual(pg.image.tobytes(absent,"RGB"),pg.image.tobytes(live,"RGB"))
-        with patch("reel_flood_art.draw_wake_head",wraps=__import__("reel_flood_art").draw_wake_head) as wake:
-            painter.draw(terrain.copy(),event,tick,10,terrain,cave,ants=[a],ant_poses={a:(2.5,3.5)})
-            wake.assert_not_called()  # Render position outside flood, even if current ant is wet.
+        self.assertEqual(list(painter.ripples),[(8,35.,35.)])
+        # Repeated fractional frames don't emit duplicates or move existing rings.
+        painter.draw(terrain.copy(),event,tick+.5,10,terrain,cave,ants=[a],ant_poses={a:(3.7,3.5)})
+        self.assertEqual(list(painter.ripples),[(8,35.,35.)])
+        painter.draw(terrain.copy(),event,tick+1,10,terrain,cave,ants=[])
+        self.assertEqual(list(painter.ripples),[(8,35.,35.)])
+        self.assertNotIn(a,painter.ripple_last)
+        painter.draw(terrain.copy(),event,tick+2,10,terrain,cave,ants=[a],ant_poses={a:(2.5,3.5)})
+        self.assertEqual(list(painter.ripples),[(8,35.,35.)])
 
     def test_flood_tiles_use_the_same_tint_as_the_pond(self):
         import pygame as pg

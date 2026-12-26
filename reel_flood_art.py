@@ -1,6 +1,7 @@
 """Pond-colored floodwater, with foam only between wet and advancing tiles."""
+from collections import deque
 from random import Random
-from math import atan2, sin
+from math import sin
 
 import pygame as pg
 import numpy as np
@@ -9,7 +10,8 @@ from reel_flash_flood import CARDINAL, WARNING
 from reel_pool import tint_pool_floor
 from reel_flood_fluid import flow_for
 from reel_flood_surface import FloodSurface
-from reel_pond_wake import draw_wake_head
+from reel_pond_wake import (LOCAL_WAKE_SPACING, MAX_PER_TICK, MAX_WAKES,
+                            STEP_TICKS, WAKE_TICKS, ripple_stamp)
 
 FOAM = (179, 232, 226)
 SPRAY_LIFE = 15
@@ -141,6 +143,9 @@ class FloodPainter:
         self.packets = []
         self.spray_tick = -1
         self.skin = None
+        self.ripples = deque(maxlen=MAX_WAKES)
+        self.ripple_last = {}
+        self.ripple_bins = {}
 
     def draw(self,s,event,visual_tick,cell,terrain,cave,visible=None,*,ants=(),ant_poses=None):
         age = visual_tick-event.warned_at
@@ -164,6 +169,9 @@ class FloodPainter:
             self.packets = []
             self.spray_tick=-1
             self.skin = None
+            self.ripples.clear()
+            self.ripple_last.clear()
+            self.ripple_bins.clear()
         wave = age-WARNING
         # Actual depth and recession replace the old synchronized fade.
         fade=1.
@@ -252,27 +260,40 @@ class FloodPainter:
                 self.packets.extend(spray_packets(event,cell,field.frames[tick],tick))
                 self.spray_tick=tick
             draw_spray(s,self.packets,wave,cell,open_tile)
-        # Actual ants being swept along the current leave small local bow
-        # waves and foam behind them, under the sprite. Limit to one per
-        # tile so a crowded army never becomes a large white patch.
-        touched=set()
-        # Render only authoritative living actors. Use precisely the same
-        # interpolated pose as the sprite, including fractional slow-mo.
+        # Footfall-like circular pulses originate at actual living, carried
+        # ants. A pulse stays at its water position rather than following its
+        # ant; old pulses fade even if the ant dies or moves away.
+        tick=int(wave)
+        while self.ripples and wave-self.ripples[0][0]>=WAKE_TICKS:
+            self.ripples.popleft()
         carried=event.carried
         live=set(ants) if carried else ()
+        self.ripple_last={a:t for a,t in self.ripple_last.items()
+                          if a in live and a in carried}
+        self.ripple_bins={p:t for p,t in self.ripple_bins.items()
+                          if tick-t<LOCAL_WAKE_SPACING}
+        emitted=sum(when==tick for when,_,_ in self.ripples)
         for ant in carried:
-            if ant not in live:continue
+            if emitted>=MAX_PER_TICK:break
+            if ant not in live or tick-self.ripple_last.get(ant,-STEP_TICKS)<STEP_TICKS:
+                continue
             ax,ay=ant_poses.get(ant,(ant.x,ant.y)) if ant_poses is not None else (ant.x,ant.y)
             x,y=int(ax),int(ay)
-            if (x,y) in touched or (x,y) not in event.arrivals or not open_tile(x,y):continue
+            if (x,y) in self.ripple_bins or (x,y) not in wet or not open_tile(x,y):
+                continue
             j,i=y-field.top,x-field.left
-            if not flow.wet[j,i] or flow.depth[j,i]<.25:continue
-            touched.add((x,y))
-            dx,dy=field.direction((x,y),flow,event.current[x,y])
-            stamp=pg.Surface((cell*4,cell*4),pg.SRCALPHA)
-            draw_wake_head(stamp,cell*2,cell*2,atan2(dy,dx),2)
-            stamp.set_alpha(round(124*fade))
-            rect=stamp.get_rect(center=(int(ax*cell),int(ay*cell)))
+            if flow.depth[j,i]<.25:continue
+            self.ripples.append((tick,ax*cell,ay*cell))
+            self.ripple_last[ant]=tick
+            self.ripple_bins[x,y]=tick
+            emitted+=1
+        for when,px,py in self.ripples:
+            if (int(px//cell),int(py//cell)) not in wet or not open_tile(int(px//cell),int(py//cell)):
+                continue
+            result=ripple_stamp(wave-when,cell)
+            if result is None:continue
+            stamp,extent=result
+            rect=stamp.get_rect(topleft=(round(px)-extent,round(py)-extent))
             for ty in range(rect.top//cell,(rect.bottom-1)//cell+1):
                 for tx in range(rect.left//cell,(rect.right-1)//cell+1):
                     if (tx,ty) not in wet or not open_tile(tx,ty):continue
