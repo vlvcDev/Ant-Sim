@@ -39,7 +39,8 @@ gray ash continues flowing and fades to zero by 5.5 seconds. The fluid cache
 preserves repeated/skipped ticks without modifying simulation state or RNG.
 The Fire Trio close-up now plays at normal speed rather than the previous
 0.62x slow motion, so the tile flow updates once per picture. Other event
-slow motion is unchanged. The Fire Trio event remains opt-in.
+slow motion is unchanged. Fire Trio rolls by default in Ore Siege (25%
+chance to attempt); `--no-fire-ant` disables it.
 
 References: Jos Stam, *Stable Fluids* (SIGGRAPH 1999); Mark Harris,
 [Fast Fluid Dynamics Simulation on the GPU](https://developer.nvidia.com/gpugems/gpugems/part-vi-beyond-triangles/chapter-38-fast-fluid-dynamics-simulation-gpu).

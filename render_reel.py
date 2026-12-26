@@ -53,6 +53,7 @@ from reel_cutscene import (ACID_CUTAWAY_LEAD, BULLET_CUTAWAY_LEAD, FIRE_CUTAWAY_
                            first_playback_frames, insert_soundtrack)
 from reel_bullet_audio import bullet_ant_cue
 from reel_fire_audio import FIRE_TRIO_CUES, fire_trio_cue
+from reel_fire_trio import fire_trio_enabled
 from reel_acid_audio import ACID_CUES, acid_cue
 from reel_war_pace import (ORE_SIEGE_OT_SPEED, PaceProbe, closeup_slow_windows,
                            full_match_frames, playback_ticks)
@@ -178,7 +179,7 @@ def war_match_length(seed, *, starting_ants=None, siege_cues=None,
                      ore_follow_shots=None, exact_finish=False, cave_layout="classic", hero_strike_ticks=None,
                      home_muster=False, capture_ore_cooldown=False, capture_garrison=False,
                      bullet_ant=False, bullet_ant_force=False, bullet_cutscene_events=None,
-                     fire_trio=False, fire_trio_force=False, fire_cutscene_events=None,
+                     fire_trio=None, fire_trio_force=False, fire_cutscene_events=None,
                      acid_volley=False, acid_volley_force=False, acid_cutscene_events=None):
     """Preplay until one colony wins, leaving a second to see the final capture."""
     trial = (OreSiege(seed, fortress_layout=fortress_layout, fort_workers=fort_workers,
@@ -402,7 +403,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
            hero_strike_animation=None, hero_foot_dust=None, flood_wet_floor=None, flood_spray=None, directional_wakes=None, pond_ant_reflections=None,
            ore_pickup_art=None, ant_cave_lighting=None, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False,
            two_small_shafts=False, no_light_shafts=False, shaft_temperature=None, home_muster=False, capture_ore_cooldown=None, capture_garrison=None,
-           bullet_ant=False, bullet_ant_force=False, fire_trio=False, fire_trio_force=False,
+           bullet_ant=False, bullet_ant_force=False, fire_trio=None, fire_trio_force=False,
            acid_volley=False, acid_volley_force=False, music="auto", ant_hats=None, lossless=False, preview_encode=False):
     cave = select_palette(seed, theme)
     if mode not in ("ore", "war", "ore-siege"):
@@ -480,8 +481,10 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         invader_kind = None
         acid_volley_force = True
     bullet_ant = bullet_ant or bullet_ant_force
-    fire_trio = fire_trio or fire_trio_force
     acid_volley = acid_volley or acid_volley_force
+    fire_trio = fire_trio_enabled(fire_trio,hybrid=hybrid,
+                                  other_species=bullet_ant or acid_volley or invader_kind is not None,
+                                  force=fire_trio_force)
     if (bullet_ant or fire_trio or acid_volley) and not hybrid:
         raise ValueError("Species events only apply to Ore Siege.")
     if sum((bullet_ant, fire_trio, acid_volley, invader_kind is not None)) > 1:
@@ -1010,7 +1013,10 @@ def main():
                         help="Ore Siege: bypass the Bullet Ant seed roll for a showcase")
     fire = parser.add_mutually_exclusive_group()
     fire.add_argument("--fire-ant", action="store_true",
-                      help="Ore Siege: enable the seeded one-shot Fire Ant Trio event")
+                      help="Ore Siege: enable the seeded one-shot Fire Ant Trio event (default)")
+    fire.add_argument("--no-fire-ant", action="store_false", dest="fire_ant",
+                      help="Ore Siege: disable the Fire Ant Trio roll")
+    parser.set_defaults(fire_ant=None)
     fire.add_argument("--fire-ant-preview", action="store_true",
                       help="Ore Siege: bypass the Fire Ant Trio seed roll for a showcase")
     acid = parser.add_mutually_exclusive_group()

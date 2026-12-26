@@ -50,6 +50,28 @@ class FireTrioEditTests(unittest.TestCase):
         self.assertEqual(edited[:splice],original[:splice])
         self.assertEqual(edited[splice+2*len(mix):],original[splice:])
 
+    def test_natural_fire_roll_and_disable_use_the_real_preplay(self):
+        from render_reel import war_match_length
+        from reel_cave_layouts import select_cave_layout
+        seed=12190208
+        for flag in (None,False):
+            edits=CutawayEvents()
+            playback,shots,cues=[],[],[]
+            war_match_length(seed,hybrid=True,exact_finish=True,hero_event=True,cave_in_event=True,
+                             capture_ore_cooldown=True,capture_garrison=True,
+                             cave_layout=select_cave_layout(seed,"auto",ore_siege=True),
+                             playback=playback,closeups=shots,event_ticks=cues,
+                             **({} if flag is None else {"fire_trio":False}),
+                             **edits.preplay())
+            if flag is None:
+                fire,=edits.fires
+                self.assertIsNotNone(fire.fired_at)
+                self.assertIn((fire.fired_at,"fire-trio-fire"),cues)
+                self.assertEqual(edits.select(shots,first_playback_frames(playback),seed=seed).kind,"fire-trio")
+            else:
+                self.assertFalse(edits.fires)
+                self.assertFalse(any(kind.startswith("fire-trio") for _,kind in cues))
+
     def test_actual_preplay_protects_gameplay_fire_return_and_camera(self):
         from render_reel import war_match_length, FIELD, CELL
 

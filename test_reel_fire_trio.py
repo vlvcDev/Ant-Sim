@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 import unittest
 
 from reel_fire_trio import (DAMAGE, EMERGE_TICKS, FIRST_TICK, LAST_TICK,
-                            FireTrioEvent, REACH, _formation, advance_fire_trio, fan_ground, opening_tick)
+                            FireTrioEvent, REACH, _formation, advance_fire_trio, fan_ground, opening_tick, fire_trio_enabled)
 
 
 class FireTrioTests(unittest.TestCase):
@@ -117,13 +117,49 @@ class FireTrioTests(unittest.TestCase):
         self.assertIsNone(m._fire_trio_opening)
         self.assertIsNone(m.fire_trio)
 
-    def test_default_off_and_preview_bypasses_only_the_seed_roll(self):
+    def test_roll_off_and_preview_bypasses_only_the_seed_roll(self):
         self.assertTrue(all(opening_tick(seed,False) is None for seed in range(100)))
         seq = [opening_tick(seed,True) for seed in range(100)]
         self.assertEqual(seq,[opening_tick(seed,True) for seed in range(100)])
         self.assertTrue(any(t is None for t in seq))
         self.assertTrue(any(t is not None for t in seq))
         self.assertEqual(opening_tick(1,False,force=True),FIRST_TICK)
+
+    def test_regular_match_default_and_explicit_species_overrides(self):
+        from reel_hybrid import OreSiege
+        seed=next(s for s in range(100) if opening_tick(s,True) is not None)
+        self.assertTrue(fire_trio_enabled())
+        self.assertFalse(fire_trio_enabled(hybrid=False))
+        self.assertFalse(fire_trio_enabled(other_species=True))
+        self.assertFalse(fire_trio_enabled(False))
+        self.assertTrue(fire_trio_enabled(force=True))
+        self.assertEqual(OreSiege(seed)._fire_trio_opening,opening_tick(seed,True))
+        self.assertIsNone(OreSiege(seed,fire_trio=False)._fire_trio_opening)
+        self.assertIsNone(OreSiege(seed,bullet_ant_force=True)._fire_trio_opening)
+        self.assertIsNone(OreSiege(seed,acid_volley=True)._fire_trio_opening)
+        self.assertIsNone(OreSiege(seed,invader_kind="acid")._fire_trio_opening)
+
+    def test_cli_and_renderer_use_same_default_as_preplay(self):
+        from unittest.mock import patch
+        from render_reel import main, render
+        from pathlib import Path
+        for args,expected in (([],None),(["--fire-ant"],True),(["--no-fire-ant"],False)):
+            with patch("sys.argv",["render_reel.py","--mode","ore-siege",*args]), \
+                 patch("render_reel.render",return_value=[]) as preview:
+                main()
+                self.assertIs(preview.call_args.kwargs["fire_trio"],expected)
+        for kwargs,expected in (({},True),({"fire_trio":False},False),
+                                ({"bullet_ant_force":True},False),
+                                ({"acid_volley_force":True},False),
+                                ({"invader_kind":"fire"},True)):
+            with patch("render_reel.war_match_length",side_effect=ValueError("preplay")) as preplay:
+                with self.assertRaisesRegex(ValueError,"preplay"):
+                    render(Path("unused.mp4"),12190225,mode="ore-siege",**kwargs)
+                self.assertIs(preplay.call_args.kwargs["fire_trio"],expected)
+        with patch("render_reel.war_match_length",side_effect=ValueError("preplay")) as preplay:
+            with self.assertRaisesRegex(ValueError,"preplay"):
+                render(Path("unused.mp4"),12190225,mode="war")
+            self.assertFalse(preplay.call_args.kwargs["fire_trio"])
 
 
 if __name__ == "__main__":

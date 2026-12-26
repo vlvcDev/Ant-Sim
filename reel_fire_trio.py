@@ -22,6 +22,13 @@ HALF_WIDTH = 2.45
 _AIM = tuple(i * pi / 24. for i in range(48))
 
 
+def fire_trio_enabled(enabled=None, *, hybrid=True, other_species=False, force=False):
+    """Regular Ore Siege rolls for Fire Trio, except for explicit species showcases."""
+    if enabled is None:
+        enabled=hybrid and not other_species
+    return bool(enabled or force)
+
+
 def opening_tick(seed, enabled, force=False):
     """A private roll does not perturb the existing game RNG streams."""
     if not enabled and not force:

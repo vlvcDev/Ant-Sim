@@ -382,12 +382,12 @@ hits and ore deliveries do not compete with the music. Use `--silent`
 for a reel without music or event sounds.
 
 
-## Experimental Ore Siege reinforcements
+## Ore Siege species events
 
 ### Fire Ant Trio: one burst
 
-Enable `--fire-ant` to give an Ore Siege match a seeded chance of a Fire Ant
-Trio event. Three ants step out of one fort, plant themselves in a fan, then
+Regular Ore Siege matches have a 25% seeded chance to attempt a Fire Ant
+Trio event; no extra option is needed. Three ants step out of one fort, plant themselves in a fan, then
 fire once and retreat. The overlapping flame fans deal one hit per enemy
 and stop at cave walls. Their own colony and active truce partners are safe.
 The cinematic reveal uses the mid-match cutaway; the burst plays live.
@@ -400,8 +400,9 @@ python render_reel.py --mode ore-siege --seed 12180130 \
   --fire-ant-preview --no-flash-flood --output fire-preview.mp4
 ```
 
-Like the Bullet Ant, the Fire Ant Trio is off by default and is not used
-in scheduled reels.
+Fire Ant Trio is enabled by default in regular and scheduled Ore Siege
+reels. Use `--no-fire-ant` to disable it. Selecting an explicit Bullet Ant or
+Acid Spitter showcase suppresses the default Fire Ant roll.
 
 ### Acid Spitters: one volley
 
