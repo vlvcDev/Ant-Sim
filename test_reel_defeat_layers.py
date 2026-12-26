@@ -61,7 +61,8 @@ class DefeatLayerTests(unittest.TestCase):
 
     def test_cave_in_splat_is_also_below_a_survivor(self):
         # Isolate the death marker from the separately drawn flying rubble.
-        with patch("reel_art.cave_in_mark"):
+        with (patch("reel_art.cave_in_mark"),patch("reel_art._landed_boulder"),
+              patch("reel_art.draw_rubble"),patch("reel_art._boulder_dust")):
             no_mark = self.render_pixel()
             self.match.cave_in = CaveIn(((24, 50),), 60, fell_at=80)
             self.match.cave[50][24] = 1
@@ -90,6 +91,17 @@ class DefeatLayerTests(unittest.TestCase):
         s = pg.Surface(SIZE)
         _landed_boulder(s,box,self.art.palette,12,lambda x,y: x >= 12)
         self.assertEqual(s.get_at((11*CELL+CELL//2,box.centery))[:3],(0,0,0))
+        self.assertNotEqual(s.get_at(box.center)[:3],(0,0,0))
+
+    def test_landed_boulder_does_not_paint_over_still_walkable_corners(self):
+        s=pg.Surface(SIZE)
+        box=pg.Rect(10*CELL,10*CELL,5*CELL,5*CELL)
+        cave=[[0]*54 for _ in range(100)]
+        cells=tuple((x,y) for x in range(10,15) for y in range(10,15)
+                    if (x,y)!=(10,11))
+        for x,y in cells:cave[y][x]=1
+        _landed_boulder(s,box,self.art.palette,12,None,cave=cave,cells=cells)
+        self.assertEqual(s.get_at((10*CELL+5,11*CELL+5))[:3],(0,0,0))
         self.assertNotEqual(s.get_at(box.center)[:3],(0,0,0))
 
     def test_boulder_spray_uses_victim_colors_and_expires(self):

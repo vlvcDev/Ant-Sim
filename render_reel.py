@@ -454,6 +454,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
         cave_in_event = hybrid
     if boulder_cave_in and not (hybrid and cave_in_event):
         raise ValueError("--boulder-cave-in requires Ore Siege cave-ins.")
+    boulder_cave_in = bool(hybrid and cave_in_event)
     if ore_follow is None:
         ore_follow = hybrid
     if hero_strike_animation is None:
@@ -774,7 +775,7 @@ def render(output, seed, *, silent=False, layout="auto", duration=DEFAULT_DURATI
                             if cutscene.kind == "acid-volley":
                                 hit_tick = cutaways.acids[0].impact_tick
                                 impact_frame = INTRO*FPS + (hit_tick if retime is None else retime[hit_tick])-1
-                            if cutscene.kind == "cave-in" and boulder_cave_in:
+                            if cutscene.kind == "cave-in":
                                 hit_tick = cutaways.caves[0].fell_at
                                 impact_frame = INTRO*FPS + (hit_tick if retime is None else retime[hit_tick])-1
                                 label, beat_name = "Boulder cutaway", "Boulder impact"
@@ -924,7 +925,7 @@ def main():
                             help="Ore Siege: disable cave-ins")
     parser.set_defaults(hero_event=None,cave_in_event=None)
     parser.add_argument("--boulder-cave-in", action="store_true",
-                        help="preview a single large falling boulder instead of tunnel cave-ins")
+                        help="legacy alias: cave-ins always drop a large boulder")
     truce = parser.add_mutually_exclusive_group()
     truce.add_argument("--truce-event", dest="truce_event", action="store_true",
                        help="Ore Siege: always allow a truce if the armies qualify")
@@ -944,7 +945,7 @@ def main():
                      help="Ore Siege: show the entire cave from the start")
     parser.set_defaults(discovery_fog=None)
     parser.add_argument("--settling-rubble", action="store_true",
-                        help="Ore Siege: prototype bouncing and settling cave-in rocks")
+                        help="Ore Siege: legacy alias: boulder debris physics is always enabled")
     pools = parser.add_mutually_exclusive_group()
     pools.add_argument("--shallow-pool", dest="shallow_pool", action="store_true",
                        help="Ore Siege: roll zero to four decorative pools (default)")

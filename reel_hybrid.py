@@ -16,8 +16,8 @@ from reel_species_rotation import species_rotation
 from reel_bullet_ant import advance_bullet_ant, opening_tick as bullet_ant_opening
 from reel_cave_shelves import add_shelf_chamber
 from reel_war_map import BOTTOM, CAMP_CLEAR, FORTRESS_CLEAR, LEFT, RIGHT, TOP, _disk
-from reel_cave_in import (BOULDER_MIN_TRAFFIC, CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, OPENING, POLL,
-                          WARNING, boulder_sites, busy_span, junctions, large_roll, safe_to_close, spans)
+from reel_cave_in import (BOULDER_MIN_TRAFFIC, CaveIn, OPENING, POLL,
+                          WARNING, boulder_sites, busy_span, safe_to_close)
 from reel_layout import HEIGHT, WIDTH
 from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
@@ -242,11 +242,10 @@ class OreSiege(War):
         self._spillways = ()
         self.living_bridge = None
         self.bridge_gaps = tuple(bridge_gaps(self.map,self.forts)) if living_bridge else ()
-        self.boulder_cave_in = bool(cave_in_event and boulder_cave_in)
-        self._cave_in_spans = spans(self.map, self.forts, self.food) if cave_in_event and not self.boulder_cave_in else ()
-        self._cave_in_junctions = (junctions(self.map, self.forts, self.food)
-                                   if cave_in_event and not self.boulder_cave_in and large_roll(seed) else ())
-        self._boulder_sites = boulder_sites(self.map,self.forts,self.food) if self.boulder_cave_in else ()
+        # All enabled cave-ins now drop a single large boulder.
+        # The former preview flag is accepted for existing CLI scripts.
+        self.boulder_cave_in = bool(cave_in_event)
+        self._boulder_sites = boulder_sites(self.map,self.forts,self.food) if cave_in_event else ()
         self.maps = [np.zeros((HEIGHT, WIDTH), dtype=np.float32) for _ in self.teams]
         self.ore_delivered = [0] * len(self.teams)
         self.last_ore = [-DELIVERY_PULSE] * len(self.teams)
@@ -854,28 +853,20 @@ class OreSiege(War):
             flood_step(self)
         if self.bridge_gaps:
             bridge_step(self)
-        if not (self._cave_in_spans or self._cave_in_junctions or self._boulder_sites) or self.tick < OPENING:
+        if not self._boulder_sites or self.tick < OPENING:
             return
         event = self.cave_in
         if event is None:
             if self.tick % POLL == 0:
-                cells = None
-                if self._boulder_sites:
-                    cells = busy_span(self.map,self._boulder_sites,self.ants,minimum=BOULDER_MIN_TRAFFIC)
-                if self._cave_in_junctions:
-                    cells = busy_span(self.map, self._cave_in_junctions, self.ants,
-                                      minimum=LARGE_MIN_TRAFFIC)
-                if (cells is None and
-                        (not self._cave_in_junctions or self.tick >= OPENING + LARGE_GRACE)):
-                    cells = busy_span(self.map, self._cave_in_spans, self.ants)
+                cells = busy_span(self.map,self._boulder_sites,self.ants,minimum=BOULDER_MIN_TRAFFIC)
                 bridge = self.living_bridge
                 if (cells and (bridge is None or bridge.closed_at is not None
                                or bridge.gap.footprint.isdisjoint(cells))):
-                    self.cave_in = CaveIn(cells, self.tick, boulder=self.boulder_cave_in)
+                    self.cave_in = CaveIn(cells,self.tick)
             return
         if event.fell_at is not None or self.tick != event.warned_at+WARNING:
             return
-        if event.boulder and not safe_to_close(self.map,event.cells):
+        if not safe_to_close(self.map,event.cells):
             self.cave_in = None
             return
         blocked = set(event.cells)

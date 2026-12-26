@@ -34,41 +34,24 @@ class SiegeEffectTests(unittest.TestCase):
         stand_ring(s, fort, cave, 18, (240, 140, 90))
         self.assertEqual(s.get_at(east)[:3], (0,0,0))
 
-    def test_cave_in_warning_is_a_rectangle_without_interior_marks(self):
-        s = pg.Surface(FIELD.size)
-        floor = (37, 48, 57)
-        s.fill(floor)
-        event = CaveIn(((4, 4), (5, 4), (6, 4), (4, 5), (5, 5), (6, 5)), 100)
-        box = cave_in_bounds(event)
-        outline = box.inflate(8, 8)
-        border = outline.inflate(4, 4)
-        # At the first beat of the warning no physical chips have fallen yet.
-        cave_in_mark(s, event, 101, PALETTES["moss"])
-        self.assertNotEqual(s.get_at(outline.topleft)[:3], floor)
-        fill = s.get_at(box.center)[:3]
-        self.assertNotEqual(fill, floor)
-        self.assertTrue(all(s.get_at((x, y))[:3] == fill
-                            for x in range(box.left, box.right)
-                            for y in range(box.top, box.bottom)))
-        scan = border.inflate(26, 12)
-        self.assertTrue(all(s.get_at((x, y))[:3] == floor
-                            for x in range(scan.left, scan.right)
-                            for y in range(scan.top, scan.bottom)
-                            if not border.collidepoint(x, y)))
-
-    def test_ceiling_shakes_off_staggered_chips_before_the_actual_drop(self):
-        s = pg.Surface(FIELD.size)
-        event = CaveIn(((4, 4), (5, 4), (6, 4)), 100)
-        with patch("reel_art.rock_chunk") as chip:
-            cave_in_mark(s, event, 101, PALETTES["moss"])
-            chip.assert_not_called()
-            cave_in_mark(s, event, 105, PALETTES["moss"])
-            self.assertEqual(chip.call_count, 2)
-            early = chip.call_args_list[0].args[2]
-            chip.reset_mock()
-            cave_in_mark(s, event, 112, PALETTES["moss"])
-            self.assertGreater(chip.call_count, 2)
-            self.assertGreater(chip.call_args_list[0].args[2], early)
+    def test_cave_in_warning_is_a_rectangle_before_the_boulder_falls(self):
+        s=pg.Surface(FIELD.size)
+        floor=(37,48,57);s.fill(floor)
+        event=CaveIn(tuple((x,y) for x in range(4,9) for y in range(4,9)),100)
+        box=cave_in_bounds(event)
+        outline=box.inflate(6,6)
+        cave_in_mark(s,event,101,PALETTES["moss"])
+        self.assertNotEqual(s.get_at(outline.topleft)[:3],floor)
+        self.assertEqual(s.get_at((box.left-8,box.top-8))[:3],floor)
+        with patch("reel_art._boulder") as rock:
+            cave_in_mark(s,event,105,PALETTES["moss"])
+            rock.assert_not_called()
+            cave_in_mark(s,event,106,PALETTES["moss"])
+            early=rock.call_args.args[3]
+            cave_in_mark(s,event,117,PALETTES["moss"])
+            late=rock.call_args.args[3]
+            self.assertGreater(early,late)
+            self.assertGreater(late,0)
 
     def test_splats_fade_and_overlapping_marks_never_stack(self):
         teams = [SimpleNamespace(color=(220, 120, 80))]

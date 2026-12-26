@@ -102,14 +102,14 @@ class CutsceneTests(unittest.TestCase):
         frames = {96: 100, 100: 105, 120: 134}
         cut = choose_cutscene([self.event], [self.shot, shot], frames, collapse=collapse,
                               preferred="cave-in")
-        self.assertEqual(cut, Cutscene("cave-in", INTRO * FPS + 133, 3, 0))
+        self.assertEqual(cut, Cutscene("cave-in", INTRO * FPS + 104, 3, 0))
         self.assertEqual(choose_cutscene([self.event], [self.shot], frames, collapse=collapse).kind,
                          "trapped-nest")
         self.assertIsNone(choose_cutscene([], [shot], {100: 105}, collapse=collapse))
         self.assertIsNone(choose_cutscene([], [shot], frames, collapse=CaveIn((), 100)))
         empty = CaveIn(((5, 9),), 100, 120)
         self.assertEqual(choose_cutscene([], [shot], frames, collapse=empty),
-                         Cutscene("cave-in", INTRO * FPS + 133, None, None))
+                         Cutscene("cave-in", INTRO * FPS + 104, None, None))
 
     def test_boulder_scene_splices_at_warning_before_the_live_drop(self):
         event = CaveIn(((5,9),),100,120,boulder=True)

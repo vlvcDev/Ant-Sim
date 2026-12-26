@@ -279,19 +279,15 @@ or a close-up, the replay gives its banner, fort pulse, and chime one later
 beat together. The alliance itself still starts on the original tick, and
 a truce that ends before there is room to show it is not announced late.
 
-Ore Siege reels enable cave-ins by default. Use `--no-cave-in-event` to disable them. From 16 seconds in,
-a narrow tunnel with at least six ants in the collapse zone can crack.
-After two-thirds of a second, falling rock crushes any ants still inside
-and permanently blocks the shortcut. A selected close-up starts before the warning and holds through impact; falling rubble and
-colony-colored fragments show the losses without changing the simulation.
-The event picks by traffic, not the score, and only closes a route if
-all remaining walkable tiles can still reach each other. Forts and ore
-sites are protected. At most one collapse can happen per match; some
-maps or matches never qualify. A separate seeded roll makes one quarter of
-cave-in-enabled matches eligible for a larger 3×5 collapse at a junction.
-It requires at least 12 ants in the zone and the same connectivity check.
-Eligible maps give the larger event an eight-second head start before
-ordinary cave-ins can trigger.
+Ore Siege reels enable boulder cave-ins by default. Use
+`--no-cave-in-event` to disable them. From 16 seconds in, a large boulder
+can fall wherever at least six ants cross a suitable landing zone.
+It spans up to 21 floor tiles in a chamber and can wedge into a narrower
+passage. After two-thirds of a second it crushes any ants still in its
+footprint and permanently blocks that route. Its collision footprint
+must leave every remaining floor tile connected, protecting forts and ore.
+Only one boulder can fall per match. A rigid impact, bouncing angular
+fragments, rolling dust and colony-colored splashes accompany the landing.
 
 Discovery fog is on by default in Ore Siege. Its pixel-stepped edge fades on
 the explored side without light spilling into undiscovered passages. Ants reveal nearby passages
@@ -314,9 +310,10 @@ a site is captured, the attacker's color takes over the inlaid bands and
 capture ring; the ring briefly brightens at the moment of capture. Ant War
 keeps its separate fort artwork.
 
-Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
-that bounce off the tunnel walls and settle beneath the ants. This is
-visual only and off by default, including for automated renders.
+Boulder fragments bounce off tunnel walls and settle beneath ants by
+default. The secondary fragments are cosmetic; only the main boulder
+changes terrain. The previous `--boulder-cave-in` and `--settling-rubble`
+flags remain accepted for older scripts.
 
 Ore Siege rolls 0–4 decorative pools by default, each 50–264 tiles.
 Rolls that do not fit are skipped. A dry tile separates water from walls

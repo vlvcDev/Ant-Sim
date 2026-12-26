@@ -20,15 +20,15 @@ from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
 from reel_fort_art import draw_carved_site
 from reel_trapped_nest_art import BLAST_FRAMES, blast as trap_blast, ruin as trap_ruin
-from reel_event_light import EventLight, fall_light
+from reel_event_light import EventLight
 from reel_discovery_fog import DiscoveryFog
 from reel_bullet_ant_art import BulletAntPainter
 from reel_fire_trio_art import FireTrioPainter
 from reel_acid_volley_art import AcidVolleyPainter
-from reel_rubble import draw_rubble, make_rubble
+from reel_rubble import draw_rubble, make_rubble, make_dust, draw_dust as _boulder_dust
 from reel_stone_veins import stone_layers, mineral_tint, stone_look
 from reel_pool import MineralPool
-from reel_cave_in import DUST as CAVE_DUST, WARNING as CAVE_WARNING
+from reel_cave_in import WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
 from reel_hybrid import HERO_BURST_FRAMES, HERO_IMPACT_FRAMES, STAND_WAVE_FLASH, STAND_WAVE_FRINGE
 from reel_siege_fx import (DefeatHistory, SPLAT_FRAMES, ORE_FLASH_FRAMES, fort_ripple,
@@ -331,18 +331,11 @@ def stand_ring(surface, fort, cave, age, team_color, *, visible=None):
             surface.blit(edge, cell, cell.move(-x, -y))
 
 
-def rock_chunk(surface, x, y, r, light, dark):
-    corners = ((x-r, y-r//3), (x-r//2, y-r), (x+r//3, y-r),
-               (x+r, y-r//4), (x+r//2, y+r), (x-r//2, y+r//2))
-    pg.draw.polygon(surface, dark, corners)
-    pg.draw.lines(surface, light, False, corners[:4], max(1, r//4))
-
-
-def _boulder(surface, box, palette, lift=0, squash=0):
+def _boulder(surface, box, palette, lift=0, fracture=0.):
     """Draw one faceted stone, its resting silhouette inside the collision tiles."""
     def xy(x,y):
         return (round(box.left + x*box.w),
-                round(box.top + (y+(1.-y)*squash)*box.h - lift))
+                round(box.top + y*box.h - lift))
 
     def facet(color, points):
         pg.draw.polygon(surface,color,[xy(x,y) for x,y in points])
@@ -363,26 +356,56 @@ def _boulder(surface, box, palette, lift=0, squash=0):
     pg.draw.lines(surface,mix(stone,palette.shadow,.45),False,
                   [xy(a,b) for a,b in ((.53,.26),(.44,.39),(.49,.48),(.35,.58))],2)
     pg.draw.line(surface,mix(stone,palette.edge,.51),xy(.12,.44),xy(.23,.63),2)
+    # Impact opens jagged fault lines in the same rigid stone face, while
+    # the silhouette remains substantial enough to permanently seal it.
+    if fracture>0:
+        for crack in (((.52,.26),(.62,.39),(.57,.52),(.77,.64),(.82,.78)),
+                      ((.49,.48),(.32,.62),(.24,.81),(.15,.86)),
+                      ((.57,.52),(.50,.69),(.56,.87))):
+            total=(len(crack)-1)*min(1.,fracture)
+            count=int(total)
+            pts=[xy(a,b) for a,b in crack[:count+1]]
+            if count<len(crack)-1:
+                a,b=crack[count],crack[count+1]
+                q=total-count
+                pts.append(xy(a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q))
+            if len(pts)>1:
+                pg.draw.lines(surface,mix(stone,palette.shadow,.73),False,pts,2)
+                pg.draw.lines(surface,mix(stone,palette.edge,.40),False,
+                              [(x+1,y+1) for x,y in pts],1)
 
 
-def _landed_boulder(surface, box, palette, age, visible):
-    hop = round(max(0.,4.-abs(age-3.)*2))
-    squash = max(0.,.09*(1.-age/3.))
-    if visible is None:
-        _boulder(surface,box,palette,hop,squash)
+def _boulder_rebound(age,height):
+    """Rigid-body bounce from the warning's gravitational impact speed."""
+    duration=max(1,CAVE_WARNING-6)
+    g=2*height*1.65/(duration*duration)
+    velocity=g*duration*.19
+    t=max(0.,age)
+    for _ in range(2):
+        flight=2*velocity/g
+        if t<=flight:return max(0.,velocity*t-.5*g*t*t)
+        t-=flight
+        velocity*=.19
+    return 0.
+
+
+def _landed_boulder(surface,box,palette,age,visible,*,cave=None,cells=()):
+    hop=round(_boulder_rebound(age,box.h))
+    fracture=min(1.,age/6+.12)
+    if visible is None and cave is None:
+        _boulder(surface,box,palette,hop,fracture)
         return
-    # The rock now draws after floor stains, which are already fog-clipped.
-    # Clip the sprite to revealed tiles too, rather than revealing its edges.
-    bounds = box.move(0,-hop).clip(surface.get_clip())
-    if not bounds:
-        return
-    sprite = pg.Surface(box.size,pg.SRCALPHA)
-    _boulder(sprite,sprite.get_rect(),palette,squash=squash)
+    bounds=box.move(0,-hop).clip(surface.get_clip())
+    if not bounds:return
+    sprite=pg.Surface(box.size,pg.SRCALPHA)
+    _boulder(sprite,sprite.get_rect(),palette,fracture=fracture)
     for ty in range(bounds.top//CELL,(bounds.bottom-1)//CELL+1):
         for tx in range(bounds.left//CELL,(bounds.right-1)//CELL+1):
-            if visible(tx,ty):
-                dest = bounds.clip((tx*CELL,ty*CELL,CELL,CELL))
-                surface.blit(sprite,dest,dest.move(-box.left,hop-box.top))
+            if visible is not None and not visible(tx,ty):continue
+            if cave is not None and hop==0 and 0<=ty<len(cave) and 0<=tx<len(cave[0]):
+                if not cave[ty][tx] and (tx,ty) not in cells:continue
+            dest=bounds.clip((tx*CELL,ty*CELL,CELL,CELL))
+            surface.blit(sprite,dest,dest.move(-box.left,hop-box.top))
 
 
 def _boulder_warning(surface, box, palette, age):
@@ -396,25 +419,6 @@ def _boulder_warning(surface, box, palette, age):
     if age >= 6:
         falling = min(1.,(age-6)/(CAVE_WARNING-6))
         _boulder(surface,box,palette,round(box.h*1.65*(1.-falling**2)))
-
-
-def _boulder_dust(surface, box, palette, age, visible):
-    if not 0 <= age < 37:
-        return
-    cx,cy = box.center
-    travel = 1.-max(0.,1.-age/32.)**2
-    for j in range(43):
-        # A golden-angle scatter avoids rows and repeating dust streaks.
-        angle = j*2.39996323
-        radius = .26 + ((j*19)%43)/43 * (.15+.86*travel)
-        x = round(cx+cos(angle)*box.w*radius)
-        y = round(cy+sin(angle)*box.h*radius*.86)
-        if visible is not None and not visible(x//CELL,y//CELL):
-            continue
-        fade = (1.-age/37.) * (.55+(j%7)/15)
-        color = mix(palette.rock,(247,216,177),fade)
-        size = max(1,round((2+j%4)*(1.-age/43.)))
-        pg.draw.rect(surface,color,(x,y,size,size if j%5 else size+1))
 
 
 def _boulder_splash(surface, box, event, age, teams, visible):
@@ -453,76 +457,13 @@ def _boulder_splash(surface, box, event, age, teams, visible):
                 pg.draw.rect(surface,mix(color,WHITE,.24*fade),(x,y-1,2,1))
 
 
-def cave_in_mark(surface, event, tick, palette, *, event_lighting=False, dust_visible=None, settling_rubble=False):
-    box = cave_in_bounds(event)
-    cx, cy = box.center
-    amber = (255, 199, 101)
-    chalk = (255, 231, 186)
-    boulder = getattr(event,"boulder",False)
-    if boulder:
-        if dust_visible is not None and not dust_visible(cx//CELL,cy//CELL):
-            return
-        if event.fell_at is None:
-            _boulder_warning(surface,box,palette,tick-event.warned_at)
-            return
-        impact_age = max(0,tick-event.fell_at)
-        _boulder_dust(surface,box,palette,impact_age,dust_visible)
-        return
-    if event.fell_at is None:
-        age = tick-event.warned_at
-        progress = min(1, age/CAVE_WARNING)
-        halo = pg.Surface((box.w+22, box.h+22), pg.SRCALPHA)
-        pg.draw.rect(halo, (*amber, 50+round(75*progress)), (11, 11, box.w, box.h))
-        surface.blit(halo, (box.x-11, box.y-11))
-        glow = mix(amber, chalk, progress)
-        outline = box.inflate(8, 8)
-        pg.draw.rect(surface, INK, outline.inflate(4, 4), 3)
-        pg.draw.rect(surface, glow, outline, 2)
-        # A few angular chips break off the ceiling and accelerate downward.
-        # Each has one staggered fall, rather than looping sparkle streaks.
-        for i in range(min(6, len(event.cells)+2)):
-            delay = 2 + i*2
-            t = (age-delay) / max(1, CAVE_WARNING-delay)
-            if not 0 <= t <= 1:
-                continue
-            x = round(box.left + box.w*(i+1)/(min(6, len(event.cells)+2)+1)
-                      + (i%3-1)*4*t)
-            y = round(box.top-12 + (box.h*.80+12)*t*t)
-            rock_chunk(surface, x, y, 2+i%3, glow, palette.shadow)
-        return
-
-    age = max(0, tick-event.fell_at)
-    if age >= CAVE_DUST+FPS//2:
-        return
-    fade = 1-age/(CAVE_DUST+FPS//2)
-    if age < 9:
-        radius = 9+age*3
-        pg.draw.circle(surface, mix(palette.floor, chalk, .92-age*.075),
-                       (cx, cy), radius, 3 if age < 5 else 2)
-    extra = max(0, len(event.cells)-8)
-    spread = 1 + .06*extra
-    dust_light = fall_light(age) if event_lighting else 0.
-    for j in range(28 + 3*extra):
-        # Pixel clumps burst outward and settle; keep the initial impact localized.
-        travel = min(1, age/24)
-        dx, dy = (j*13) % 39-19, (j*19) % 31-15
-        xx = cx+round(dx*(.48+1.75*travel)*spread)
-        yy = cy+round(dy*(.42+1.35*travel)*spread)
-        size = max(1, round((3+j % 5)*fade))
-        dust = mix(palette.rock, chalk, .75*fade)
-        if dust_light and (dust_visible is None or dust_visible(xx//CELL, yy//CELL)):
-            near = max(0., 1-hypot(xx-cx, yy-cy)/(CELL*12))
-            dust = mix(dust, (255, 209, 142), .82*near*dust_light)
-        pg.draw.rect(surface, dust, (xx, yy, size, size))
-    if settling_rubble:
-        return
-    for i, (x, y) in enumerate(event.cells):
-        r = 5+i % 3
-        px, py = x*CELL+CELL//2, y*CELL+CELL//2
-        # Drop the larger chunks down into the blocked tiles, with a short bounce.
-        lift = max(0, 26-age*6) + (max(0, 9-abs(age-7)*3) if age >= 5 else 0)
-        if age < 15:
-            rock_chunk(surface, px, py-lift, r, mix(palette.edge, chalk, fade*.78), palette.shadow)
+def cave_in_mark(surface,event,tick,palette,*,event_lighting=False,dust_visible=None,settling_rubble=False):
+    # Impact debris and airborne dust are separately cached from the
+    # physical boulder collision. The warning never shows a rubble shower.
+    if event.fell_at is not None:return
+    box=cave_in_bounds(event)
+    if dust_visible is not None and not dust_visible(box.centerx//CELL,box.centery//CELL):return
+    _boulder_warning(surface,box,palette,tick-event.warned_at)
 
 
 HERO_GOLD = (255, 213, 114)
@@ -598,6 +539,7 @@ class Art:
         self.cave_in_painted = False
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
         self.rubble = ()
+        self.boulder_dust = ()
         self.atmosphere = getattr(race, "ore_siege", False)
         self.cave_depth = self.atmosphere and cave_depth
         self.ant_cave_lighting = self.atmosphere and ant_cave_lighting
@@ -771,14 +713,8 @@ class Art:
         subject = ore_follow.subject_at(race.tick) if ore_follow is not None else None
         if collapse and collapse.fell_at is not None and not self.cave_in_painted:
             self._repaint_terrain(race, collapse.cells)
-            for i, (x, y) in enumerate(() if collapse.boulder else collapse.cells):
-                px, py = x*CELL+CELL//2, y*CELL+CELL//2
-                rock_chunk(self.terrain, px, py, 4, mix(self.palette.edge, (225, 184, 133), .4),
-                           self.palette.shadow)
-                if i % 2 == 0:
-                    pg.draw.rect(self.terrain, self.palette.edge, (px+2, py+3, 2, 1))
-            if self.settling_rubble and not collapse.boulder:
-                self.rubble = make_rubble(race.cave, collapse.cells, self.seed, CELL)
+            self.rubble=make_rubble(race.cave,collapse.cells,self.seed,CELL)
+            self.boulder_dust=make_dust(race.cave,collapse.cells,self.rubble,self.seed,CELL)
             self.cave_in_painted = True
         fog = self.discovery_fog if show_deliveries else None
         if fog is not None:
@@ -836,9 +772,6 @@ class Art:
                         (px,py,1,CELL), (px+CELL-1,py,1,CELL))
                 for edge in lips:
                     s.fill(mix(shade,(96,172,178),.62), edge)
-        if self.rubble and show_deliveries:
-            draw_rubble(s, self.rubble, max(0, art_tick-collapse.fell_at), self.palette, CELL,
-                        lit=self.event_light is not None, visible=terrain_visible)
         if self.motes and show_deliveries:
             draw_dust(s, race, trails, self.motes, CELL, self.wall_tint)
         if fog is not None:
@@ -931,15 +864,17 @@ class Art:
             else:
                 for mark in race.capture_marks:
                     capture_flash(s, mark, race.tick - mark.tick, race.teams)
-        if collapse and collapse.boulder and collapse.fell_at is not None:
+        if collapse and collapse.fell_at is not None:
             box = cave_in_bounds(collapse)
             if terrain_visible is None or terrain_visible(box.centerx//CELL,box.centery//CELL):
                 age = max(0,art_tick-collapse.fell_at)
                 if show_deliveries:
                     _boulder_splash(s,box,collapse,age,race.teams,terrain_visible)
+                    draw_rubble(s,self.rubble,age,self.palette,CELL,
+                                lit=self.event_light is not None,visible=terrain_visible,cave=race.cave)
                 # Ground stains and the new spray both sit behind the rock
                 # during the bounce and after it settles.
-                _landed_boulder(s,box,self.palette,age,terrain_visible)
+                _landed_boulder(s,box,self.palette,age,terrain_visible,cave=race.cave,cells=collapse.cells)
         if getattr(race, "ore_siege", False):
             for tick, owner, position in reversed(race.hero_impacts):
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
@@ -1120,6 +1055,9 @@ class Art:
             cave_in_mark(s, collapse, max(event_start, art_tick), self.palette,
                          event_lighting=self.event_light is not None and show_deliveries,
                          dust_visible=terrain_visible, settling_rubble=self.settling_rubble)
+            if show_deliveries and collapse.fell_at is not None:
+                _boulder_dust(s,self.boulder_dust,max(0,art_tick-collapse.fell_at),
+                              self.palette,CELL,race.cave,terrain_visible)
         if show_deliveries and getattr(race, "bullet_ant", None) is not None:
             self.bullet_ant_painter.air(s, race, art_tick, CELL, visible=terrain_visible,
                                         view=view, looks=self.ant_looks)
