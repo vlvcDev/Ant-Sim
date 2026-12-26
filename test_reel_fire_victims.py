@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace as NS
 import pygame as pg
 from reel_fire_trio import BurnImpact
-from reel_fire_victims import FireVictims, ASH_TICKS, BODY_TICKS, BODY_OPACITY, burn_body
+from reel_fire_victims import FireVictims, ASH_TICKS, BODY_TICKS, BODY_OPACITY, burn_body, ash_grains
 from reel_hit_spray import HitSpray
 
 class FireVictimTests(unittest.TestCase):
@@ -45,6 +45,20 @@ class FireVictimTests(unittest.TestCase):
             self.assertLessEqual(max(initial.get_size()),limit)
             self.assertLess(cooled.get_width(),initial.get_width())
             self.assertLess(cooled.get_height(),initial.get_height())
+
+    def test_ash_drifts_downwind_and_stops_at_rock(self):
+        from dataclasses import replace
+        a=ash_grains(self.cave,10,100,0,self.dead)
+        b=ash_grains(self.cave,10,100,0,replace(self.dead,direction=(-1.,0.)))
+        self.assertEqual(a,ash_grains(self.cave,10,100,0,self.dead))
+        self.assertGreater(sum(g.positions[-1][0]-40 for g in a)/len(a),12)
+        self.assertGreater(sum(40-g.positions[-1][0] for g in b)/len(b),12)
+        self.assertTrue(all(g.positions[-1][2]==0 for g in a))
+        wall=[row.copy() for row in self.cave]
+        for row in wall:row[5]=1
+        blocked=ash_grains(wall,10,100,0,self.dead)
+        self.assertTrue(all(0<=x<50 for g in blocked for x,y,z in g.positions))
+        self.assertEqual(ash_grains(self.cave,10,100,0,self.alive),())
 
     def test_generic_blood_spray_is_not_added_for_fire_contacts(self):
         hit=NS(tick=169,contact=(4.,5.),displaced=(4.,5.),team=0,direction=(1.,0.),damage=6,fatal=True)
