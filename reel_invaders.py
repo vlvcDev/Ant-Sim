@@ -77,6 +77,7 @@ def sting(match, victim, damage, push, origin):
         dx, dy = 1., 0.
     victim.hp -= damage
     victim.hit_at = match.tick
+    match.note_external_damage(victim, damage, (dx,dy))
     if victim.hp <= 0:
         owner = victim.colony["id"]
         match.last_loss[owner] = match.tick

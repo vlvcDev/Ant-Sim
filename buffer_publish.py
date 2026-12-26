@@ -200,27 +200,35 @@ def render_candidates(day, slot):
 
 
 def choose_seed(candidates):
-    from reel_cutscene import SECONDS as CUTAWAY_SECONDS, choose_cutscene, first_playback_frames
+    from reel_cave_layouts import select_cave_layout
+    from reel_cutscene import CutawayEvents, SECONDS as CUTAWAY_SECONDS, first_playback_frames
     from reel_flash_flood import flood_roll
-    from render_reel import INTRO, REVEAL, FPS, war_match_length
+    from render_reel import (INTRO, REVEAL, FPS, ORE_SIEGE_CAPTURE_COOLDOWN,
+                             ORE_SIEGE_CAPTURE_GARRISON, war_match_length)
     best = None
     for seed,theme in candidates:
-        frames, cues, shots, tunnel, truce, cutaway_events = [], [], [], [], [], []
+        frames, cues, shots, tunnel, truce = [], [], [], [], []
+        cutaways = CutawayEvents()
+        ore_follow_shots = []
         flood = flood_roll(seed)
         try:
             war_match_length(seed, hybrid=True, hero_event=True, cave_in_event=True,
+                             capture_ore_cooldown=ORE_SIEGE_CAPTURE_COOLDOWN,
+                             capture_garrison=ORE_SIEGE_CAPTURE_GARRISON,
+                             cave_layout=select_cave_layout(seed),
                              flash_flood=flood, pool_sites=[] if flood else None,
                              playback=frames, event_ticks=cues, closeups=shots,
-                             tunnel_ticks=tunnel, truce_cues=truce, cutscene_events=cutaway_events)
+                             tunnel_ticks=tunnel, truce_cues=truce, ore_follow_shots=ore_follow_shots,
+                             exact_finish=True, **cutaways.preplay())
         except ValueError:
             continue
-        length = INTRO+len(frames)//FPS+REVEAL
-        if cutaway_events and choose_cutscene(cutaway_events, shots, first_playback_frames(frames)):
+        length = INTRO+len(frames)/FPS+REVEAL
+        if cutaways.select(shots,first_playback_frames(frames),seed=seed):
             length += CUTAWAY_SECONDS
         if not 35 <= length <= 88:
             continue
         kinds = {kind for _,kind in cues+tunnel}
-        highlight = len(kinds & {"collapse", "hero-rises", "last-stand", "truce-start", "save", "flash-flood", "trapped-nest"})
+        highlight = len(kinds & {"collapse", "hero-rises", "last-stand", "truce-start", "save", "flash-flood", "trapped-nest", "fire-trio-fire", "acid-volley-splash"})
         if not highlight:
             continue
         score = (highlight, len(shots), -abs(length-60))
@@ -238,7 +246,7 @@ def render(path, seed, theme):
     env = {k:v for k,v in os.environ.items()
            if not k.startswith("BUFFER_") and k != "CREDENTIALS_DIRECTORY"}
     subprocess.run([sys.executable,str(ROOT/"render_reel.py"), "--mode","ore-siege",
-                    "--seed",str(seed),"--theme",theme,"--hero-event","--cave-in-event",
+                    "--seed",str(seed),"--theme",theme,
                     "--output",str(path)], cwd=ROOT, env=env, check=True, timeout=390)
 
 

@@ -4,9 +4,10 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from reel_art import CELL, FIELD, cave_in_mark, stand_ring
+from reel_art import CELL, FIELD, cave_in_bounds, cave_in_mark, stand_ring
 from reel_cave_in import CaveIn
 from reel_palette import PALETTES
+from reel_timing import FPS
 from reel_hybrid import ORE_FLASH_SPACING, OreSiege, Truce
 from reel_siege_fx import (DefeatHistory, DEFEAT_BURST_FRAMES, FORT_RIPPLE_FRAMES, ORE_FLASH_FRAMES, SPLAT_FRAMES, TRUCE_PULSE_FRAMES,
                            fort_ripple, ground_splats, ore_flash, recent_transfers,
@@ -33,19 +34,24 @@ class SiegeEffectTests(unittest.TestCase):
         stand_ring(s, fort, cave, 18, (240, 140, 90))
         self.assertEqual(s.get_at(east)[:3], (0,0,0))
 
-    def test_ceiling_shakes_off_staggered_chips_before_the_actual_drop(self):
-        s = pg.Surface(FIELD.size)
-        event = CaveIn(((4, 4), (5, 4), (6, 4)), 100)
-        with patch("reel_art.rock_chunk") as chip:
-            cave_in_mark(s, event, 101, PALETTES["moss"])
-            chip.assert_not_called()
-            cave_in_mark(s, event, 105, PALETTES["moss"])
-            self.assertEqual(chip.call_count, 2)
-            early = chip.call_args_list[0].args[2]
-            chip.reset_mock()
-            cave_in_mark(s, event, 112, PALETTES["moss"])
-            self.assertGreater(chip.call_count, 2)
-            self.assertGreater(chip.call_args_list[0].args[2], early)
+    def test_cave_in_warning_is_a_rectangle_before_the_boulder_falls(self):
+        s=pg.Surface(FIELD.size)
+        floor=(37,48,57);s.fill(floor)
+        event=CaveIn(tuple((x,y) for x in range(4,9) for y in range(4,9)),100)
+        box=cave_in_bounds(event)
+        outline=box.inflate(6,6)
+        cave_in_mark(s,event,101,PALETTES["moss"])
+        self.assertNotEqual(s.get_at(outline.topleft)[:3],floor)
+        self.assertEqual(s.get_at((box.left-8,box.top-8))[:3],floor)
+        with patch("reel_art._boulder") as rock:
+            cave_in_mark(s,event,105,PALETTES["moss"])
+            rock.assert_not_called()
+            cave_in_mark(s,event,106,PALETTES["moss"])
+            early=rock.call_args.args[3]
+            cave_in_mark(s,event,117,PALETTES["moss"])
+            late=rock.call_args.args[3]
+            self.assertGreater(early,late)
+            self.assertGreater(late,0)
 
     def test_splats_fade_and_overlapping_marks_never_stack(self):
         teams = [SimpleNamespace(color=(220, 120, 80))]
@@ -62,6 +68,22 @@ class SiegeEffectTests(unittest.TestCase):
         self.assertGreater(bright[0], faint[0])
         self.assertGreater(faint[0], floor[0])
         self.assertEqual(finished, floor)
+
+    def test_ground_stain_is_translucent_and_lasts_twenty_five_seconds(self):
+        self.assertEqual(SPLAT_FRAMES, 25*FPS)
+        floor, pigment = (24,20,35), (220,120,80)
+        s = pg.Surface((40,40))
+        teams = [SimpleNamespace(color=pigment)]
+        red = []
+        for age in (DEFEAT_BURST_FRAMES, 5*FPS, 20*FPS, 25*FPS):
+            s.fill(floor)
+            ground_splats(s, [(100,2,2,0)], 100+age, teams, 10)
+            red.append(s.get_at((20,20)).r)
+        self.assertEqual(red[0], round(floor[0]+(pigment[0]-floor[0])*.67))
+        self.assertGreater(red[0], red[1])
+        self.assertGreater(red[1], red[2])
+        self.assertGreater(red[2], red[3])
+        self.assertEqual(red[3], floor[0])
 
     def test_bright_pixels_scatter_then_leave_only_the_ground_splat(self):
         teams = [SimpleNamespace(color=(220, 120, 80))]
@@ -101,7 +123,7 @@ class SiegeEffectTests(unittest.TestCase):
             with self.subTest(convert=convert):
                 match = OreSiege(47, convert_survivors=convert)
                 victims = [ant for ant in match.ants if ant.colony["id"] == 1]
-                victims[0].hero_until = 200  # Heroes never defect.
+                victims[0].is_hero = True  # Heroes never defect.
                 expected = victims[:1] if convert else victims
                 match.tick = 101
                 match._resolve_fallen_ants({0, 2, 3}, {1: 0})
@@ -111,21 +133,25 @@ class SiegeEffectTests(unittest.TestCase):
                 if convert:
                     self.assertTrue(all(ant in match.ants for ant in victims[1:]))
 
-    def test_hero_expiry_marks_once_and_is_pruned(self):
-        match = OreSiege(47)
-        match._spawn(0, guard=False)
+    def test_hero_falls_once_when_its_colony_is_eliminated(self):
+        match = OreSiege(47,convert_survivors=True)
+        match._spawn(0,guard=False)
         hero = match.hero_unit = match.ants[-1]
-        hero.hero_until = 101
-        match.tick = 100
+        hero.is_hero = True
+        match.tick = 1100
 
         def advance():
             match.tick += 1
+            if match.tick == 1101:
+                match.forts[0].owner = 1
+                match._resolve_fallen_ants({1,2,3},{0:1})
 
-        with patch("reel_hybrid.War.step", side_effect=advance):
+        with patch("reel_hybrid.War.step",side_effect=advance):
             match.step()
             match.step()
-            self.assertEqual(list(match.noncombat_defeats), [(101, hero.x, hero.y, 0)])
-            self.assertNotIn(hero, match.ants)
+            self.assertEqual(list(match.noncombat_defeats),[(1101,hero.x,hero.y,0)])
+            self.assertEqual(match.hero_exit,(1101,0,(hero.x,hero.y)))
+            self.assertNotIn(hero,match.ants)
             for _ in range(SPLAT_FRAMES):
                 match.step()
         self.assertFalse(match.noncombat_defeats)

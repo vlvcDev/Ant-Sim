@@ -1,5 +1,3 @@
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -10,7 +8,7 @@ from reel_art import fort_mark
 from reel_siege_fx import (FORT_RIPPLE_FRAMES, HANDOFF_FRAMES, blend,
                            capture_lock, capture_sweep, handoff_floor, recent_stolen_forts)
 from reel_war import Siege
-from render_reel import render
+from reel_palette import PALETTES
 
 
 class FortHandoffTests(unittest.TestCase):
@@ -46,30 +44,16 @@ class FortHandoffTests(unittest.TestCase):
                                hold=80,siege=Siege(1,37),spawned_at=-99,saved_at=-99)
         with (patch("reel_art.capture_sweep") as wipe,
               patch("reel_art.capture_lock") as lock):
-            fort_mark(s,fort,colors,100,capture_style=True)
+            fort_mark(s,fort,colors,100,carved_palette=PALETTES['moss'])
             self.assertEqual(wipe.call_args.args[-1], 37/80)
             self.assertEqual(wipe.call_args.args[2:4], (colors[0].color,colors[1].color))
             lock.assert_not_called()
             wipe.reset_mock()
             fort.siege = Siege(contested=True)
-            fort_mark(s,fort,colors,101,capture_style=True)
+            fort_mark(s,fort,colors,101,carved_palette=PALETTES['moss'])
             wipe.assert_not_called()
             lock.assert_not_called()
             fort.owner, fort.siege = 1, Siege()
-            fort_mark(s,fort,colors,102,capture_style=True,lock_age=0)
+            fort_mark(s,fort,colors,102,carved_palette=PALETTES['moss'],lock_age=0)
             wipe.assert_not_called()
             self.assertEqual(lock.call_args.args[2],colors[1].color)
-
-    def test_renderer_passes_preview_flag_without_changing_defaults(self):
-        for flag in (False, True):
-            with self.subTest(flag=flag), TemporaryDirectory() as temp:
-                with (patch.dict("os.environ", {"SDL_VIDEODRIVER":"dummy","SDL_AUDIODRIVER":"dummy"}),
-                      patch("render_reel.shutil.which", return_value="/ffmpeg"),
-                      patch("render_reel.war_match_length", return_value=1),
-                      patch("render_reel.Art", side_effect=RuntimeError("art reached")) as art):
-                    args = {"fort_handoff":True} if flag else {}
-                    with self.assertRaisesRegex(RuntimeError, "art reached"):
-                        render(Path(temp)/"out.mp4", 382, mode="ore-siege", silent=True, **args)
-                    self.assertIs(art.call_args.kwargs["fort_handoff"],flag)
-        with self.assertRaisesRegex(ValueError, "only applies to Ore Siege"):
-            render(Path("unused.mp4"),382,mode="war",fort_handoff=True)

@@ -44,25 +44,26 @@ def paint_depth_tile(surface, cave, x, y, cell, rim):
         surface.fill(highlight, (px,py+trim,1,cell-trim), special_flags=pg.BLEND_RGB_ADD)
 
 
-@lru_cache(maxsize=2)
-def contact_stamp(hero):
+@lru_cache(maxsize=4)
+def contact_stamp(hero, subtle=False):
     """A stepped silhouette mask, offset a few pixels down from the ant."""
-    size = (20, 9) if hero else (11, 5)
+    size = ((16, 7) if hero else (12, 5)) if subtle else ((20, 9) if hero else (11, 5))
     shadow = pg.Surface(size)
     shadow.fill((255,)*3)
-    pg.draw.ellipse(shadow, (192,)*3, shadow.get_rect())
-    pg.draw.ellipse(shadow, (145,)*3, shadow.get_rect().inflate(-4,-2))
+    pg.draw.ellipse(shadow, (221 if subtle else 192,)*3, shadow.get_rect())
+    pg.draw.ellipse(shadow, (176 if subtle else 145,)*3, shadow.get_rect().inflate(-4,-2))
     return shadow
 
 
-def paint_contacts(surface, mask, cave, positions, cell, *, visible=None):
+def paint_contacts(surface, mask, cave, positions, cell, *, visible=None, subtle=False):
     """Draw one multiply layer beneath the whole swarm, clipped to open ground."""
     mask.fill((255,)*3)
     width, height = len(cave[0]), len(cave)
     bounds = mask.get_rect()
     for x,y,hero in positions:
-        stamp = contact_stamp(hero)
-        box = stamp.get_rect(center=(x+2, y+(7 if hero else 4)))
+        stamp = contact_stamp(hero, subtle)
+        center = (x+1, y+(3 if hero else 2)) if subtle else (x+2, y+(7 if hero else 4))
+        box = stamp.get_rect(center=center)
         region = box.clip(bounds)
         if not region:
             continue

@@ -8,7 +8,8 @@ import pygame as p
 
 from reel_art import CELL, FIELD, ORE, nest_icon
 from reel_event_cues import TRUCE_LABEL_FRAMES
-from reel_portraits import ant_portrait
+from reel_ant_gen import ant_look
+from reel_portraits import FEELER_POSES, ant_portrait, layered_portrait
 from reel_war import OVERTIME_TICK, RALLY_ANTS
 from reel_timing import FPS
 
@@ -82,7 +83,8 @@ def ticket(s,x,y,w,h,c,fill=INK):
     p.draw.polygon(s,c,poly,2)
 
 class ReelUI:
-    def __init__(self):
+    def __init__(self, *, ant_looks=None):
+        self.ant_looks = ant_looks
         self.open_background = None
         self.top_scrim = self._scrim(230, 175, 4)
         self.siege_scrim = self._scrim(174, 136, 6)
@@ -95,7 +97,7 @@ class ReelUI:
                        (0, y, FIELD.width, 1))
         return scrim
 
-    def opening(self, s, race, seconds):
+    def opening(self, s, race, seconds, *, frame=0):
         if self.open_background is None:
             self.open_background = p.transform.smoothscale(
                 p.transform.smoothscale(s, (32, 57)), s.get_size())
@@ -115,7 +117,13 @@ class ReelUI:
         for i, team in enumerate(race.teams):
             cx = 144 + (i % 2) * 211
             top = 345 + (i // 2) * 211
-            s.blit(ant_portrait(i, team.color), (cx-84, top))
+            if hybrid:
+                pose = (frame//5+2*i)%len(FEELER_POSES)
+                look = self.ant_looks[i] if self.ant_looks is not None else ant_look(team.name)
+                portrait = layered_portrait(i,team.color,pose,look=look)
+            else:
+                portrait = ant_portrait(i,team.color)
+            s.blit(portrait, (cx-84, top))
             txt(s, team.name, cx, top+180, 23, team.color, align="center", max_width=206)
         ticket(s, 36, 804, 150, 46, PAPER)
         txt(s, f"Starts in {seconds}", 49, 810, 26, max_width=128)
@@ -194,9 +202,8 @@ class ReelUI:
             team = war.teams[owner]
             events.append((tick, f"HERO RISES: {team.callsign}", team.color))
         if hybrid and war.hero_exit:
-            tick, owner, _, reason = war.hero_exit
-            label = "HERO FADES" if reason == "expired" else "HERO FALLS"
-            events.append((tick, f"{label}: {war.teams[owner].callsign}", war.teams[owner].color))
+            tick, owner, _ = war.hero_exit
+            events.append((tick, f"HERO FALLS: {war.teams[owner].callsign}", war.teams[owner].color))
         bridge = getattr(war, "living_bridge", None)
         if bridge and bridge.opened_at is not None:
             events.append((bridge.opened_at, "LIVING BRIDGE", war.teams[bridge.team].color))
@@ -220,9 +227,14 @@ class ReelUI:
             if war.tick - tick < 60:
                 title, color = label, tint
         flood = getattr(war, "flash_flood", None)
-        if flood and 0 <= war.tick-flood.warned_at < 78:
-            title = "FLASH FLOOD" if flood.burst_at is not None else "POND OVERFLOW"
-            color = (149, 223, 230)
+        if flood:
+            drowned = flood.drowned
+            if 0 <= war.tick-flood.warned_at < 78 or (drowned and war.tick-drowned[-1][0] < 45):
+                if drowned:
+                    title = f"FLASH FLOOD · {len(drowned)} DROWNED"
+                else:
+                    title = "FLASH FLOOD" if flood.burst_at is not None else "POND OVERFLOW"
+                color = (149, 223, 230)
         if truce_label is not None:
             title, color = truce_label, PAPER
         if war.rallies and war.tick - war.rallies[-1].tick < 50:
@@ -233,10 +245,12 @@ class ReelUI:
         collapse = getattr(war, "cave_in", None)
         if collapse:
             if collapse.fell_at is None:
-                title, color = "TUNNEL CRACKING", (255, 201, 117)
+                title, color = ("BOULDER FALLING" if getattr(collapse,"boulder",False)
+                                else "TUNNEL CRACKING"), (255, 201, 117)
             elif war.tick-collapse.fell_at < 5*FPS//2:
                 lost = len(collapse.losses)
-                title = f"CAVE-IN · {lost} CRUSHED" if lost else "CAVE-IN · ROUTE BLOCKED"
+                name = "BOULDER" if getattr(collapse,"boulder",False) else "CAVE-IN"
+                title = f"{name} · {lost} CRUSHED" if lost else f"{name} · ROUTE BLOCKED"
                 color = (255, 201, 117)
         invader = getattr(war, "invader", None)
         if invader is not None and invader.start <= war.tick < invader.end:
@@ -248,6 +262,18 @@ class ReelUI:
         if traps and 0 <= war.tick-traps[-1].tick < 80:
             lost = traps[-1].losses
             title, color = f"TRAPPED NEST · {lost} LOST", (255, 181, 83)
+        fire_trio = getattr(war, "fire_trio", None)
+        if fire_trio is not None and fire_trio.positions(war.tick):
+            # The shot owns this headline. Don't label the visible flames
+            # as a Hero entrance or Last Stand that happens at the same fort.
+            owner = war.teams[fire_trio.team]
+            title, color = f"{owner.callsign}: FIRE ANTS", owner.color
+        acid = getattr(war, "acid_volley", None)
+        # Reserve the headline for the volley, not the entire lingering hazard.
+        if acid is not None and (acid.positions(war.tick) or
+                                 (acid.fired_at is not None and war.tick < acid.impact_tick+4*FPS)):
+            owner = war.teams[acid.team]
+            title, color = f"{owner.callsign}: ACID SPITTERS", owner.color
         clock = f"OT {int(elapsed)}s" if war.overtime else f"{int(elapsed)}s"
         txt(s, title, 30, 64-offset, 30, color, style="Black", max_width=353)
         txt(s, clock, 472, 67-offset, 27, ORE if war.overtime else PAPER, align="right")

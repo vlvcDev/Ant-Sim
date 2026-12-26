@@ -1,6 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -81,7 +81,7 @@ class FlashFloodTests(unittest.TestCase):
         self.assertEqual(len(lane.cells),sum(map(len,lane.layers)))
         self.assertTrue(lane.cells.isdisjoint(pond.cells))
 
-    def test_crest_pushes_both_sides_once_without_damage_or_wall_crossing(self):
+    def test_crest_pushes_both_sides_without_crossing_walls(self):
         cave = [[0]*60 for _ in range(100)]
         for y in range(100):
             cave[y][28] = 1
@@ -98,14 +98,94 @@ class FlashFloodTests(unittest.TestCase):
             flood_step(r)
         self.assertAlmostEqual(a.x,24.5)
         self.assertFalse(r.flash_flood.crossed)
-        for r.tick in range(100+WARNING,100+r.flash_flood.duration):
-            flood_step(r)
+        # Isolate the movement/geometry rule from the newer physical
+        # submersion and impact lethality. Those have their own tests.
+        with patch("reel_flash_flood.dangerous_water",return_value=False), patch("reel_flash_flood.wall_contact",return_value=None):
+            for r.tick in range(100+WARNING,100+r.flash_flood.duration):
+                flood_step(r)
         self.assertEqual({team for team,_ in r.flash_flood.crossed.values()},{0,1})
         self.assertGreater(a.x,26)
         self.assertLess(max(a.x,b.x),28)
         self.assertEqual([a.hp,b.hp],hp)
         self.assertEqual(len(r.ants),2)
         self.assertEqual(cave[40][28],1)
+
+    def test_exposure_drowns_pinned_ants_but_leaving_the_current_stops_damage(self):
+        # Hold the three actors against an obstruction to exercise the timed
+        # submersion rule, without the rest of the match moving them.
+        world = SimpleNamespace(open=lambda x, y: True, slide=lambda x,y,tx,ty: (x,y))
+        worker = WarAnt(24.5,40.5,{"id":0},False,0.,.1,0,worker=True,hp=3)
+        warrior = WarAnt(24.5,40.5,{"id":1},False,0.,.1,0,hp=6)
+        escapee = WarAnt(24.5,40.5,{"id":2},False,0.,.1,0,hp=6)
+        shallow = WarAnt(26.5,42.5,{"id":3},False,0.,.1,0)
+        lane = Spillway((23,40),(1,0),tuple(tuple((x,y) for y in range(38,43))
+                                           for x in range(24,27)))
+        match = SimpleNamespace(map=world, ants=[worker,warrior,escapee,shallow],
+                                flash_flood=FlashFlood(lane,100), noncombat_defeats=[],
+                                last_loss={}, external_hits=[])
+        match.note_external_damage = MethodType(OreSiege.note_external_damage, match)
+        start = 100+WARNING
+        for match.tick in range(start, start+36):
+            if match.tick == start+1:
+                self.assertEqual(escapee.hp, 2)
+                escapee.x = 23.5  # Dry side of the spillway.
+            flood_step(match)
+
+        self.assertEqual(match.ants, [escapee])
+        self.assertEqual(escapee.hp,2)
+        self.assertLessEqual(shallow.hp,0)
+        self.assertEqual([row[3] for row in match.flash_flood.drowned], [0,1,3])
+        self.assertEqual(match.noncombat_defeats, match.flash_flood.drowned)
+        self.assertEqual(match.last_loss[0],start)
+        self.assertEqual(match.last_loss[1],start+1)
+        self.assertGreater(match.last_loss[3],start)
+        self.assertFalse(match.flash_flood.carried)
+        self.assertFalse(match.flash_flood.submerged)
+        self.assertEqual([hit.team for hit in match.external_hits if hit.fatal], [0,1,3])
+        self.assertTrue(all(hit.damage > 0 for hit in match.external_hits))
+        self.assertIn(3, {hit.team for hit in match.external_hits})
+
+    def test_actual_depth_and_velocity_determine_submersion_risk(self):
+        from reel_flash_flood import dangerous_water
+        self.assertFalse(dangerous_water(.12,.5))
+        self.assertFalse(dangerous_water(.25,.02))
+        self.assertTrue(dangerous_water(.25,.18))
+        self.assertTrue(dangerous_water(.4,0.))
+
+    def test_strong_flood_wall_contact_is_fatal_but_not_drowning(self):
+        cave=[[0]*60 for _ in range(100)]
+        for y in range(100):cave[y][28]=1
+        world=WarMap.__new__(WarMap);world.tiles=cave
+        a=WarAnt(27.8,40.5,{"id":0},False,0.,.1,0,hp=8)
+        event=FlashFlood(Spillway((26,40),(1,0),(((27,40),),)),100)
+        match=SimpleNamespace(map=world,ants=[a],flash_flood=event,
+                              tick=100+WARNING,noncombat_defeats=[],last_loss={},external_hits=[])
+        match.note_external_damage=MethodType(OreSiege.note_external_damage,match)
+        flood_step(match)
+        self.assertFalse(match.ants)
+        self.assertEqual(len(event.crushed),1)
+        self.assertFalse(event.drowned)
+        self.assertFalse(event.sinking)
+        self.assertEqual(event.crushed[0].rock,(28,40))
+        self.assertTrue(match.external_hits[-1].fatal)
+        self.assertFalse(event.carried)
+        self.assertFalse(event.tumbles)
+
+    def test_external_removal_prunes_only_live_flood_motion(self):
+        a=WarAnt(24.5,40.5,{"id":0},False,0.,.1,0)
+        b=WarAnt(24.5,40.5,{"id":1},False,0.,.1,0)
+        event=FlashFlood(Spillway((23,40),(1,0),(((24,40),),)),100)
+        event.carried={a:(20,1,1,0),b:(20,1,1,0)}
+        event.submerged={a:3,b:2}
+        event.crossed={a:(0,True),b:(1,True)}
+        from reel_flood_tumble import Tumble
+        event.tumbles={a:Tumble.catch(a,100,1),b:Tumble.catch(b,100,-1)}
+        event.prune_carried([b])
+        self.assertNotIn(a,event.tumbles)
+        self.assertIn(b,event.tumbles)
+        self.assertEqual(event.carried,{b:(20,1,1,0)})
+        self.assertEqual(event.submerged,{b:2})
+        self.assertIn(a,event.crossed)  # Flood statistics still count casualties.
 
     def test_dry_map_never_triggers(self):
         match = OreSiege(900)
@@ -118,8 +198,8 @@ class FloodArtTests(unittest.TestCase):
     def test_foam_traces_only_the_leading_edge(self):
         from reel_flood_art import foam_edges
         arrivals = {(4,5): 0,(5,5): 1,(5,6): 2,(6,5): 2}
-        self.assertEqual(set(foam_edges(arrivals,1)),{(5,5,0,1),(5,5,1,0)})
-        self.assertEqual(set(foam_edges(arrivals,2)),set())
+        self.assertEqual(set(foam_edges({(4,5),(5,5)},arrivals)),{(5,5,0,1),(5,5,1,0)})
+        self.assertEqual(set(foam_edges(set(arrivals),arrivals)),set())
 
     def test_crest_widens_only_where_it_turns_against_a_wall(self):
         import pygame as pg
@@ -170,15 +250,66 @@ class FloodArtTests(unittest.TestCase):
         terrain = pg.Surface((60,60))
         terrain.fill((42,69,53))
         painter = FloodPainter()
-        point = (39,37)
+        point = (39,39)
         before = terrain.copy()
-        painter.draw(before,event,start+2,10,terrain,cave)
+        painter.draw(before,event,start,10,terrain,cave)
         self.assertEqual(before.get_at(point)[:3], FOAM)
         for tick,visible in ((start+FRONT_TICKS,None),
-                             (start+2,lambda x,y: (x,y)!=(3,4))):
+                             (start,lambda x,y: (x,y)!=(3,4))):
             out = terrain.copy()
             painter.draw(out,event,tick,10,terrain,cave,visible=visible)
             self.assertNotEqual(out.get_at(point)[:3], FOAM)
+
+    def test_sinking_body_and_bubbles_are_brief_and_fog_gated(self):
+        import pygame as pg
+        from reel_flood_deaths import SinkingAnt
+        from reel_flood_death_art import draw_flood_deaths,SINK_TICKS
+        from reel_flood_fluid import flow_for
+        start=100+WARNING
+        event=FlashFlood(Spillway((2,3),(1,0),tuple(((x,3),) for x in range(3,15))),100)
+        terrain=pg.Surface((180,80));terrain.fill((42,69,53))
+        cave=[[0]*18 for _ in range(8)]
+        flow_for(event,30,lambda x,y:True)
+        event.sinking.append(SinkingAnt(start,3.5,3.5,0,True,False,0.,.5,(1.,0.)))
+        teams=[SimpleNamespace(color=(180,210,90))]
+        def sample(age,visible=None):
+            s=terrain.copy()
+            draw_flood_deaths(s,event,start+age,10,cave,visible,teams,[None],True)
+            return pg.image.tobytes(s,"RGB")
+        clean=pg.image.tobytes(terrain,"RGB")
+        self.assertTrue(sample(4)!=clean)
+        self.assertTrue(sample(4)!=sample(17))
+        self.assertTrue(sample(24)!=clean)
+        self.assertTrue(sample(SINK_TICKS)==clean)
+        self.assertTrue(sample(4,lambda x,y:False)==clean)
+
+    def test_flood_ripples_emit_only_for_living_ants_at_render_pose(self):
+        import pygame as pg
+        from reel_flood_art import FloodPainter
+        start=100+WARNING
+        event=FlashFlood(Spillway((2,3),(1,0),(((3,3),),((4,3),))),100)
+        cave=[[0]*8 for _ in range(8)]
+        terrain=pg.Surface((80,80));terrain.fill((42,69,53))
+        a=WarAnt(4.5,3.5,{"id":0},False,0.,.1,0)
+        event.carried[a]=(20,1,1,0)
+        painter=FloodPainter()
+        tick=start+8
+        absent=terrain.copy()
+        painter.draw(absent,event,tick,10,terrain,cave,ants=[])
+        self.assertFalse(painter.ripples)
+        # Source must be at the same interpolated pose as the live sprite.
+        live=terrain.copy()
+        painter.draw(live,event,tick,10,terrain,cave,ants=[a],ant_poses={a:(3.5,3.5)})
+        self.assertNotEqual(pg.image.tobytes(absent,"RGB"),pg.image.tobytes(live,"RGB"))
+        self.assertEqual(list(painter.ripples),[(8,35.,35.)])
+        # Repeated fractional frames don't emit duplicates or move existing rings.
+        painter.draw(terrain.copy(),event,tick+.5,10,terrain,cave,ants=[a],ant_poses={a:(3.7,3.5)})
+        self.assertEqual(list(painter.ripples),[(8,35.,35.)])
+        painter.draw(terrain.copy(),event,tick+1,10,terrain,cave,ants=[])
+        self.assertEqual(list(painter.ripples),[(8,35.,35.)])
+        self.assertNotIn(a,painter.ripple_last)
+        painter.draw(terrain.copy(),event,tick+2,10,terrain,cave,ants=[a],ant_poses={a:(2.5,3.5)})
+        self.assertEqual(list(painter.ripples),[(8,35.,35.)])
 
     def test_flood_tiles_use_the_same_tint_as_the_pond(self):
         import pygame as pg

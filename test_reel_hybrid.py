@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import patch
 
 from reel_art import trail_colors
-from reel_hybrid import HERO_HP, HERO_OPENING_DELAY, HERO_TICKS, ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
+from reel_hybrid import HERO_HP, HERO_OPENING_DELAY, ORE_PER_VEIN, SENSOR_TURN, STAND_TICKS, VEINS, VEIN_SPACING, OreSiege, starting_worker_count
+from reel_hybrid import HERO_FEAR_SPEED, HERO_FEAR_TICKS
 from reel_hybrid import TRUCE_LEAD_TICKS, TRUCE_OPENING_DELAY, TRUCE_TICKS, Truce
 from reel_timing import FPS
 from reel_war import MAX_HP, RALLY_HOLD
@@ -218,8 +219,16 @@ class OreSiegeTests(unittest.TestCase):
         fort.siege.ticks = RALLY_HOLD
         before = tuple(match.ants)
         match._last_stands()
-        self.assertEqual(tuple(match.ants), before)
+        self.assertEqual(tuple(match.ants[:-10]), before)
         self.assertEqual(match.last_stands, [(100, 0, 0, 1)])
+        guards = tuple(match.stand_guards)
+        self.assertEqual(len(guards), 10)
+        self.assertEqual(len({(a.x,a.y) for a in guards}), 10)
+        for a in guards:
+            self.assertIn(a,match.ants)
+            self.assertTrue(a.guard and match.map.open(a.x,a.y))
+            self.assertEqual((a.colony["id"],a.garrison,a.hp,a.max_hp),(0,0,4*MAX_HP,4*MAX_HP))
+            self.assertLessEqual(dist((a.x,a.y),fort.center),fort.radius)
         self.assertEqual((fighter.hp, fighter.surge_until), (MAX_HP, 100+STAND_TICKS))
         self.assertEqual(match._strike_damage(fighter), 2)
         self.assertEqual(match._strike_damage(match.ants[-1]), 1)
@@ -253,11 +262,37 @@ class OreSiegeTests(unittest.TestCase):
         self.assertGreater(dist((worker.x, worker.y), (x, y)), fort.radius)
         self.assertEqual((ally.x, ally.y), (x+.1, y))
         self.assertEqual((distant.x, distant.y), distant_position)
-        self.assertEqual((len(match.ants), worker.hp, foe.hp), before)
+        self.assertEqual((len(match.ants), worker.hp, foe.hp), (before[0]+10,*before[1:]))
         self.assertEqual(match.stand_waves, [(100, 0, 0, 2, 2)])
         match.tick += 1
         match._last_stands()
         self.assertEqual(len(match.stand_waves), 1)
+
+    def test_last_stand_guards_stay_beyond_the_buff_with_current_health(self):
+        match = OreSiege(89,starting_workers=16)
+        fort = match.forts[0]
+        fort.siege.owner = 1
+        match.tick = 100
+        match._spawn_stand_guards(0)
+        guards = set(match.stand_guards)
+        wounded = next(iter(guards))
+        wounded.hp = 9
+        match.tick = 101+STAND_TICKS
+        match.step()
+        self.assertTrue(guards.issubset(match.ants))
+        self.assertEqual(set(match.stand_guards),guards)
+        self.assertEqual((wounded.hp,wounded.max_hp),(9,4*MAX_HP))
+        self.assertFalse(match.noncombat_defeats)
+
+    def test_stand_guards_are_removed_normally_when_killed(self):
+        match = OreSiege(89,starting_workers=16)
+        match.forts[0].siege.owner = 1
+        match._spawn_stand_guards(0)
+        dead = next(iter(match.stand_guards))
+        match.ants.remove(dead)
+        match.step()
+        self.assertNotIn(dead,match.stand_guards)
+        self.assertEqual(len(match.stand_guards),9)
 
     def test_last_stand_wave_does_not_push_through_a_wall(self):
         match = OreSiege(89, starting_workers=16)
@@ -455,21 +490,105 @@ class OreSiegeTests(unittest.TestCase):
         match._maybe_spawn_hero()
         hero = match.ants[-1]
         self.assertEqual(match.hero_arrival, (match.tick, 0, 0, 0, 10))
-        self.assertEqual((hero.hp, hero.hero_until), (HERO_HP, match.tick+HERO_TICKS))
+        self.assertEqual(hero.hp,HERO_HP)
+        self.assertIs(hero.is_hero,True)
         self.assertFalse(hero.worker)
         self.assertAlmostEqual(hero.speed, .297)
         self.assertFalse(match.births)
         match._maybe_spawn_hero()
-        self.assertEqual(sum(bool(a.hero_until) for a in match.ants), 1)
-        match.tick = hero.hero_until-1
-        terminal = (hero.x, hero.y)
+        self.assertEqual(sum(bool(a.is_hero) for a in match.ants), 1)
+        # Pass the old lifetime with no combat kill in play. Hero identity,
+        # current wounds, and the once-per-match gate all survive the clock.
+        match.ants[:] = [a for a in match.ants if a.worker or a is hero]
+        hero.hp = 11
+        match.tick += 18*FPS
         match.step()
-        self.assertNotIn(hero, match.ants)
-        self.assertEqual(match.hero_exit, (hero.hero_until, 0, terminal, "expired"))
-        match.step()
-        self.assertEqual(match.hero_exit, (hero.hero_until, 0, terminal, "expired"))
+        self.assertIn(hero,match.ants)
+        self.assertIsNone(match.hero_exit)
+        self.assertEqual((hero.hp,hero.max_hp,match._strike_damage(hero)),(11,HERO_HP,4))
         match._maybe_spawn_hero()
-        self.assertFalse(any(a.hero_until for a in match.ants))
+        self.assertEqual(sum(a.is_hero for a in match.ants),1)
+
+    def test_hero_panics_both_colonies_once_and_resumes_after_three_seconds(self):
+        match = OreSiege(89, hero_event=True, last_stand=False)
+        fort = match.forts[0]
+        cx, cy = fort.center
+        match.tick = HERO_OPENING_DELAY
+        fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+        for _ in range(10):
+            match._spawn(1, guard=False)
+        attacker = match.ants[-1]
+        attacker.x, attacker.y, attacker.ready = cx+1, cy, 0
+        worker = next(a for a in match.ants if a.worker and a.colony["id"] == 0)
+        worker.x, worker.y, worker.cargo = cx, cy-.2, True
+        outsider = match.ants[-2]
+        outsider.x, outsider.y = cx+fort.radius+.01, cy
+        match._maybe_spawn_hero()
+        spawn = match.tick
+        hero = match.hero_unit
+
+        self.assertIn(attacker, match.hero_fear_routes)
+        self.assertIn(worker, match.hero_fear_routes)
+        self.assertNotIn(outsider, match.hero_fear_routes)
+        self.assertNotIn(hero, match.hero_fear_routes)
+        self.assertEqual(match.hero_fear_until-spawn, 3*FPS)
+        self.assertEqual(match._siege_occupants(fort), {0})
+        attacker.x = cx+.6
+        self.assertFalse(any(attacker in hitters for hitters in match._select_strikes().values()))
+        match._mine_workers()
+        self.assertTrue(worker.cargo)
+
+        for ant in (attacker, worker):
+            x, y = ant.x, ant.y
+            nx, ny = match._movement(ant, {ant: (x, y)})
+            self.assertGreater(dist((nx, ny), (cx, cy)), dist((x, y), (cx, cy)))
+            self.assertAlmostEqual(dist((nx, ny), (x, y)), ant.speed*HERO_FEAR_SPEED)
+            self.assertTrue(match.map.clear(x, y, nx, ny))
+
+        # Entering after the spawn must not add an ant to the original pulse.
+        outsider.x, outsider.y = fort.center
+        match.tick = spawn + HERO_FEAR_TICKS-1
+        match.step()
+        self.assertIn(attacker, match.hero_fear_routes)
+        self.assertNotIn(outsider, match.hero_fear_routes)
+        match.step()
+        self.assertEqual(match.tick, spawn + HERO_FEAR_TICKS+1)
+        self.assertFalse(match.hero_fear_routes)
+
+    def test_hero_fear_weaves_diverge_and_are_seed_replayable(self):
+        def retreat():
+            match = OreSiege(89, hero_event=True)
+            fort = match.forts[0]
+            cx, cy = fort.center
+            match.tick = HERO_OPENING_DELAY
+            fort.siege.owner, fort.siege.ticks = 1, RALLY_HOLD
+            for _ in range(10):
+                match._spawn(1, guard=False)
+            first, second = match.ants[-2:]
+            for ant in (first, second):
+                ant.x, ant.y, ant.angle, ant.speed = cx+1, cy, 0., .21
+            match._maybe_spawn_hero()
+            self.assertNotEqual(match.hero_fear_weaves[first], match.hero_fear_weaves[second])
+            for ant in (first, second):
+                bends = [match.hero_fear_weaves[ant].turn(age) for age in range(HERO_FEAR_TICKS)]
+                self.assertLess(min(bends), -.35)
+                self.assertGreater(max(bends), .35)
+            result = []
+            for _ in range(25):
+                match.tick += 1
+                poses = []
+                for ant in (first, second):
+                    x, y = ant.x, ant.y
+                    ant.x, ant.y = match._movement(ant, {ant: (x, y)})
+                    self.assertTrue(match.map.clear(x, y, ant.x, ant.y))
+                    poses.append((ant.x, ant.y))
+                result.append(tuple(poses))
+            self.assertGreater(max(dist(a, b) for a, b in result), .70)
+            for x, y in result[-1]:
+                self.assertGreater(dist((x, y), (cx, cy)), 2.)
+            return result
+
+        self.assertEqual(retreat(), retreat())
 
     def test_hero_hits_three_enemies_and_no_more(self):
         match = OreSiege(89, hero_event=True)
@@ -492,7 +611,7 @@ class OreSiegeTests(unittest.TestCase):
         self.assertEqual(list(match.hero_impacts),
                          [(match.tick, 0, (a.x, a.y)) for a in victims[:3]])
 
-    def test_hero_killed_in_combat_records_fallen_not_expired(self):
+    def test_hero_killed_in_combat_records_the_final_position(self):
         match = OreSiege(89, hero_event=True, last_stand=False)
         fort = match.forts[0]
         match.tick = HERO_OPENING_DELAY
@@ -508,7 +627,7 @@ class OreSiegeTests(unittest.TestCase):
         with patch.object(match, "_movement", side_effect=lambda ant, positions, duel: positions[ant]):
             match.step()
         self.assertNotIn(hero, match.ants)
-        self.assertEqual(match.hero_exit, (match.tick, 0, (hero.x, hero.y), "fallen"))
+        self.assertEqual(match.hero_exit, (match.tick, 0, (hero.x, hero.y)))
 
     def test_truce_default_is_seeded_and_has_explicit_overrides(self):
         for seed, expected in ((6, True), (7, False)):

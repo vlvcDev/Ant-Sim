@@ -4,6 +4,7 @@ from math import atan2, cos, hypot, pi, sin
 
 import pygame as pg
 
+from reel_ant_sprites import paint_layered
 from reel_timing import FPS
 
 WARNING = FPS
@@ -130,27 +131,32 @@ def step(match, event, sting):
                 break
 
 
-def _paint_ant(surface, ant, color, cell, tick):
-    ux, uy = cos(ant.heading), sin(ant.heading)
+def _paint_ant(surface, ant, color, cell, tick, motion=None):
+    angle, moving = motion if motion is not None else (ant.heading, True)
+    ux, uy = cos(angle), sin(angle)
     vx, vy = -uy, ux
     px, py = ant.x*cell, ant.y*cell
     size = max(1., cell / 6)
     def at(a, b):
         return round(px + size*(a*ux+b*vx)), round(py + size*(a*uy+b*vy))
-    for side in (-1, 1):
-        for i in (-1, 0, 1):
-            gait = (i+int(tick//4))%2
-            pg.draw.lines(surface, CHAR, False, (at(i,side),at(i,2*side),at(i+gait-.5,3*side)), 2)
-            pg.draw.line(surface, color, at(i,2*side), at(i+gait-.5,3*side))
-    for a,b,rad in ((-2,0,2),(.1,0,1.4),(2,0,1.4)):
-        r=max(1,round(rad*size))
-        pg.draw.circle(surface, CHAR, at(a,b), r+1)
-        pg.draw.circle(surface, color, at(a,b), r)
+    if motion is not None:
+        paint_layered(surface, round(px), round(py), color, "warrior", angle, tick, moving=moving)
+    else:
+        for side in (-1, 1):
+            for i in (-1, 0, 1):
+                gait = (i+int(tick//4))%2
+                pg.draw.lines(surface, CHAR, False, (at(i,side),at(i,2*side),at(i+gait-.5,3*side)), 2)
+                pg.draw.line(surface, color, at(i,2*side), at(i+gait-.5,3*side))
+        for a,b,rad in ((-2,0,2),(.1,0,1.4),(2,0,1.4)):
+            r=max(1,round(rad*size))
+            pg.draw.circle(surface, CHAR, at(a,b), r+1)
+            pg.draw.circle(surface, color, at(a,b), r)
     pg.draw.line(surface, HOT, at(-1.2,1.3), at(2.9,1.3), max(2,round(size*1.4)))
     pg.draw.line(surface, EMBER, at(-1.5,1.4), at(-.6,1.4), max(2,round(size*2)))
     pg.draw.circle(surface, LIGHT, at(3.2,1.3), max(1,round(size*.6)))
-    for side in (-1,1):
-        pg.draw.line(surface, color, at(2.6,side*.7),at(3.5,side*1.5))
+    if motion is None:
+        for side in (-1,1):
+            pg.draw.line(surface, color, at(2.6,side*.7),at(3.5,side*1.5))
 
 
 def _paint_flame(surface, match, cast, age, cell):
@@ -174,7 +180,7 @@ def _paint_flame(surface, match, cast, age, cell):
         pg.draw.circle(surface,LIGHT,muzzle,max(1,round(cell*.14)))
 
 
-def draw(surface, match, event, cell, visual_tick):
+def draw(surface, match, event, cell, visual_tick, *, facings=None):
     if not event.start <= visual_tick < event.end:
         return
     color = match.teams[event.team].color
@@ -191,4 +197,5 @@ def draw(surface, match, event, cell, visual_tick):
         if 0 <= age < 13:
             _paint_flame(surface,match,flame,age,cell)
     for ant in event.units:
-        _paint_ant(surface,ant,color,cell,visual_tick)
+        motion = None if facings is None else facings.get(id(ant), (ant.heading, False))
+        _paint_ant(surface,ant,color,cell,visual_tick,motion)

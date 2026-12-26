@@ -10,16 +10,20 @@ from sys import implementation, platform, version_info
 
 import numpy as np
 
+from reel_acid_volley import SLOW_FACTOR as ACID_VOLLEY_SLOW, advance_acid_volley, opening_tick as acid_volley_opening
+from reel_fire_trio import advance_fire_trio, opening_tick as fire_trio_opening
+from reel_species_rotation import species_rotation
+from reel_bullet_ant import advance_bullet_ant, opening_tick as bullet_ant_opening
 from reel_cave_shelves import add_shelf_chamber
 from reel_war_map import BOTTOM, CAMP_CLEAR, FORTRESS_CLEAR, LEFT, RIGHT, TOP, _disk
-from reel_cave_in import (CaveIn, LARGE_GRACE, LARGE_MIN_TRAFFIC, OPENING, POLL,
-                          WARNING, busy_span, junctions, large_roll, spans)
+from reel_cave_in import (BOULDER_MIN_TRAFFIC, CaveIn, OPENING, POLL,
+                          WARNING, boulder_sites, busy_span, safe_to_close)
 from reel_layout import HEIGHT, WIDTH
 from reel_flash_flood import flood_step, spillways
 from reel_living_bridge import bridge_gaps, bridge_step, cell_at, center
 from reel_roster import siege_names
 from reel_timing import FPS
-from reel_war import MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Siege, War, WarAnt
+from reel_war import MAX_HP, MIN_STARTING_ANTS, RALLY_HOLD, REINFORCEMENTS, SIEGE_WARNING, SPAWN_FLASH, Hit, Siege, War, WarAnt
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 MIN_ROLLED_WORKERS = 16
@@ -30,7 +34,10 @@ TRUCE_TICKS = 12 * FPS
 TRUCE_LEAD_TICKS = 2 * FPS
 TRUCE_OPENING_DELAY = 15 * FPS
 HERO_HP = 24
-HERO_TICKS = 18 * FPS
+HERO_LIFESTEAL_TICKS = 16 * FPS
+HERO_FEAR_TICKS = 3 * FPS
+HERO_FEAR_SPEED = 1.65
+HERO_FEAR_LANE = .48
 HERO_OPENING_DELAY = 15 * FPS
 HERO_RIVAL_MIN = 10
 HERO_BURST_FRAMES = 27
@@ -38,9 +45,14 @@ HERO_IMPACT_FRAMES = 11
 TRAPPED_NEST_CHANCE = .06
 STAND_SECONDS = 8
 STAND_TICKS = STAND_SECONDS * FPS
+STAND_GUARDS = 10
+STAND_GUARD_HP = 4 * MAX_HP
 STAND_WAVE_FLASH = 18
 STAND_WAVE_FRINGE = .9
 WORKER_RESPAWN_TICKS = 4 * FPS
+CAPTURE_ORE_COOLDOWN_TICKS = 8 * FPS
+CAPTURE_GARRISON_TICKS = 10 * FPS
+CAPTURE_GARRISON_LIMIT = 4
 VEINS = 12
 VEIN_SPACING = 5
 MIN_FORT_ORE_DISTANCE = 10
@@ -58,6 +70,18 @@ SCENT_DEPOSIT = 25
 SCENT_MAX = 155
 _TEAM_SETS = tuple(frozenset(i for i in range(4) if mask & (1 << i))
                    for mask in range(16))
+
+
+@dataclass(frozen=True)
+class FearWeave:
+    lane: float
+    phase: float
+    rate: float
+    amplitude: float
+
+    def turn(self, age):
+        # Blend in quickly rather than snapping to a new heading at spawn.
+        return self.amplitude*sin(self.phase + age*self.rate)*min(1., age/5.)
 
 
 def _acceleration_enabled(living_bridge):
@@ -115,13 +139,38 @@ class OreSiege(War):
     def __init__(self, seed, *, fortress_layout="auto", fort_workers=False, convert_survivors=False,
                  last_stand=True, territory_damage=True, stand_shockwave=True,
                  starting_workers=None, hero_event=False, truce_event=None, cave_in_event=False,
-                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True):
+                 shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
+                 cave_layout="classic", boulder_cave_in=False, home_muster=False, capture_ore_cooldown=False,
+                 capture_garrison=False, bullet_ant=False, bullet_ant_force=False,
+                 fire_trio=None, fire_trio_force=False, acid_volley=None, acid_volley_force=False):
+        fire_trio,acid_volley=species_rotation(seed,fire_trio,acid_volley,
+            other_species=bool(bullet_ant or bullet_ant_force or invader_kind),
+            fire_force=fire_trio_force,acid_force=acid_volley_force)
+        if sum((bool(bullet_ant or bullet_ant_force or invader_kind),fire_trio,acid_volley))>1:
+            raise ValueError("Choose only one species showcase.")
+        self.acid_volley = None
+        self._acid_volley_force = acid_volley_force
+        self._acid_volley_opening = acid_volley_opening(seed,acid_volley,acid_volley_force)
+        self.fire_trio = None
+        self._fire_trio_force = fire_trio_force
+        self._fire_trio_opening = fire_trio_opening(seed,fire_trio,fire_trio_force)
+        self.bullet_ant = None
+        self._bullet_ant_force = bullet_ant_force
+        self._bullet_ant_opening = bullet_ant_opening(seed,bullet_ant,bullet_ant_force)
+        self.capture_garrison = capture_garrison
+        self.capture_guards = {}  # warrior -> (fort index, final posted movement tick)
+        self.garrison_assignments = []
+        self.home_muster = home_muster
+        self.capture_ore_cooldown = capture_ore_cooldown
+        self._ore_open_at = {}
+        self._ore_gate_cache = None
         self.trap_rng = Random(f"ant-arena/ore-siege/trapped-nest/v1/{seed}") if trapped_nest else None
         self.trapped_nests = []
         self.invader_kind = invader_kind
         self.invader = None
         self.invader_rules = None
         self.invader_contacts = []
+        self.external_hits = []
         self.invader_slowed_ticks = 0
         if invader_kind is not None:
             from reel_invaders import species
@@ -153,16 +202,23 @@ class OreSiege(War):
         self.last_stands = []
         self.stand_shockwave = stand_shockwave
         self.stand_waves = []
+        self.stand_guards = {}
         self.territory_damage = territory_damage
         self.hero_event = hero_event
         self.hero_arrival = None
         self.hero_unit = None
         self.hero_exit = None
+        self.hero_fear_until = -1
+        self.hero_fear_center = None
+        self.hero_fear_revision = -1
+        self.hero_fear_routes = {}
+        self.hero_fear_weaves = {}
+        self._hero_fear_seed = seed
         self.hero_defeats = []
         self.hero_impacts = deque(maxlen=72)
         self.first_territory_hits = {}
         super().__init__(seed, starting_ants=MIN_STARTING_ANTS, rally=False, strategies=False,
-                         tunnels=False, lifesteal=.25, fortress_layout=fortress_layout)
+                         tunnels=False, lifesteal=.25, fortress_layout=fortress_layout, cave_layout=cave_layout)
         self.shelf_chamber = None
         if shelf_chambers:
             protected = {}
@@ -186,9 +242,10 @@ class OreSiege(War):
         self._spillways = ()
         self.living_bridge = None
         self.bridge_gaps = tuple(bridge_gaps(self.map,self.forts)) if living_bridge else ()
-        self._cave_in_spans = spans(self.map, self.forts, self.food) if cave_in_event else ()
-        self._cave_in_junctions = (junctions(self.map, self.forts, self.food)
-                                   if cave_in_event and large_roll(seed) else ())
+        # All enabled cave-ins now drop a single large boulder.
+        # The former preview flag is accepted for existing CLI scripts.
+        self.boulder_cave_in = bool(cave_in_event)
+        self._boulder_sites = boulder_sites(self.map,self.forts,self.food) if cave_in_event else ()
         self.maps = [np.zeros((HEIGHT, WIDTH), dtype=np.float32) for _ in self.teams]
         self.ore_delivered = [0] * len(self.teams)
         self.last_ore = [-DELIVERY_PULSE] * len(self.teams)
@@ -266,11 +323,29 @@ class OreSiege(War):
                                 0,
                                 hp=3))
 
+    def _ore_dropoff_owners(self):
+        owners = tuple(f.owner for f in self.forts)
+        if not self.capture_ore_cooldown:
+            return owners
+        key = self.tick,owners
+        if self._ore_gate_cache is None or key != self._ore_gate_cache[0]:
+            holdings = Counter(owners)
+            accepting = tuple(owner if owner is None or holdings[owner] == 1
+                              or self.tick >= self._ore_open_at.get(i,0) else None
+                              for i,owner in enumerate(owners))
+            self._ore_gate_cache = key,accepting
+        return self._ore_gate_cache[1]
+
     def _home(self, ant, forts=None):
         x, y = ant.x, ant.y
         team = ant.colony["id"]
         if forts is None:
-            forts = [i for i, f in enumerate(self.forts) if f.owner == team]
+            if self.capture_ore_cooldown:
+                forts = [i for i, owner in enumerate(self._ore_dropoff_owners()) if owner == team]
+            if not forts:
+                # If all held sites are cooling, carry the ore toward a
+                # friendly fort and wait for an actual drop-off to open.
+                forts = [i for i, f in enumerate(self.forts) if f.owner == team]
         if len(forts) == 1:
             return forts[0]
         cell = int(x), int(y)
@@ -333,6 +408,8 @@ class OreSiege(War):
     def _movement(self, ant, positions, duel=False):
         bridge = self.living_bridge
         x, y = positions[ant]
+        if self.hero_fear_routes and ant in self.hero_fear_routes:
+            return self._hero_retreat(ant, x, y)
         if bridge and bridge.closed_at is None and ant in bridge.crew:
             if bridge.active:
                 # Builders lock in place and do not mine or deliver while linked.
@@ -376,10 +453,29 @@ class OreSiege(War):
         ant.recoil_y *= .42
         return point
 
+    def _ore_spawn_site(self, delivery_site):
+        if not self.home_muster:
+            return delivery_site
+        team = self.forts[delivery_site].owner
+        if self.forts[team].owner == team:
+            return team
+        # Among forts still owned, prefer the longest-held current tenure.
+        # A lost and later recaptured fort gets a new tenure, not its old date.
+        held = {i for i, fort in enumerate(self.forts) if fort.owner == team}
+        since = {}
+        for tick, owner, _, index in reversed(self.taken):
+            if index in held and owner == team:
+                since[index] = max(since.get(index,-1),tick)
+        for tick, owner, index, _ in reversed(self.recruited):
+            if index in held and owner == team:
+                since[index] = max(since.get(index,-1),tick)
+        return min(held,key=lambda i: (since.get(i,-1),i))
+
     def _deliver(self, ant, fort_index):
         team = ant.colony["id"]
         fort = self.forts[fort_index]
-        if not ant.cargo or fort.owner != team:
+        if (not ant.cargo or fort.owner != team or
+                (self.capture_ore_cooldown and self._ore_dropoff_owners()[fort_index] != team)):
             return False
         ant.cargo, ant.site = False, None
         ant.angle += pi
@@ -391,7 +487,9 @@ class OreSiege(War):
         if self.tick - self._last_ore_flash.get(fort_index, -ORE_FLASH_SPACING) >= ORE_FLASH_SPACING:
             self.ore_flashes.append((self.tick, fort_index, team, (ant.x, ant.y)))
             self._last_ore_flash[fort_index] = self.tick
-        self._spawn(fort_index, guard=False)
+        muster = self._ore_spawn_site(fort_index)
+        spawn_fort = self.forts[muster]
+        self._spawn(muster, guard=False)
         # Send a few new warriors to secure smaller outposts, then fall back
         # to the usual siege behavior once the objective is held.
         if self.ore_delivered[team] % 3 == 1 and len(self.leaders()) > 2:
@@ -400,17 +498,28 @@ class OreSiege(War):
             if camps:
                 self.ants[-1].camp_target = min(camps, key=lambda i: (
                     self.forts[i].owner is not None,
-                    self.map.path_length(fort.center, self.forts[i].center)))
-        if fort.spawned_at != self.tick:
-            fort.spawned_count = 0
-        fort.spawned_at = self.tick
-        fort.spawned_count += 1
-        self.births.append((self.tick, team, fort_index))
+                    self.map.path_length(spawn_fort.center, self.forts[i].center)))
+        if spawn_fort.spawned_at != self.tick:
+            spawn_fort.spawned_count = 0
+        spawn_fort.spawned_at = self.tick
+        spawn_fort.spawned_count += 1
+        self.births.append((self.tick, team, muster))
         return True
 
     def _resolve_fallen_ants(self, remaining, captors):
         if self._kernels is not None:
             self._kernels.invalidate_economy()
+        if self.capture_garrison and len(remaining) > 1:
+            # Transfer is settled, but defectors and this tick's ore births
+            # haven't been added to the winning army yet.
+            recent = []
+            for when, winner, _, site in reversed(self.taken):
+                if when != self.tick:
+                    break
+                if self.forts[site].owner == winner:
+                    recent.append(site)
+            for site in reversed(recent):
+                self._post_capture_guards(site)
         if not self.convert_survivors:
             return self._remove_fallen_ants(remaining, captors)
         counts = {}
@@ -419,7 +528,7 @@ class OreSiege(War):
             if old in remaining:
                 continue
             victor = captors.get(old)
-            if ant.hero_until or victor not in remaining:
+            if ant.is_hero or victor not in remaining:
                 continue
             ant.colony = self.nests[victor]
             ant.guard, ant.garrison = False, None
@@ -486,21 +595,22 @@ class OreSiege(War):
     def _mine_workers(self):
         workers = [a for a in self.ants if a.worker and (a.cargo or a.site is not None)]
         homes = {}
-        owners = tuple((fort.owner, fort.center) for fort in self.forts)
+        eligible = self._ore_dropoff_owners()
+        owners = tuple((owner,fort.center) for owner,fort in zip(eligible,self.forts))
         if owners != self._delivery_owner_key:
             self._delivery_owner_key = owners
             held = [[] for _ in self.teams]
-            for i, fort in enumerate(self.forts):
-                if fort.owner is not None:
-                    held[fort.owner].append(i)
+            for i, owner in enumerate(eligible):
+                if owner is not None:
+                    held[owner].append(i)
             self._delivery_sites = held
             self._delivery_regions = tuple(
                 {(x, y) for i in sites for cx, cy in (self.forts[i].center,)
                  for x in range(cx-2, cx+2) for y in range(cy-2, cy+2)}
                 for sites in held)
         for ant in workers:
-            if (self.living_bridge and self.living_bridge.closed_at is None
-                    and ant in self.living_bridge.crew):
+            if ant in self.hero_fear_routes or (self.living_bridge
+                    and self.living_bridge.closed_at is None and ant in self.living_bridge.crew):
                 continue
             if ant.cargo:
                 team = ant.colony["id"]
@@ -528,8 +638,14 @@ class OreSiege(War):
                 else:
                     ant.dig_ticks = 0
 
+    def _lifesteal_excluded_ant(self):
+        if (self.hero_arrival is not None
+                and self.tick >= self.hero_arrival[0] + HERO_LIFESTEAL_TICKS):
+            return self.hero_unit
+        return None
+
     def _strike_damage(self, ant):
-        if ant.hero_until:
+        if ant.is_hero:
             return 4
         damage = 2 if 0 < ant.surge_until and self.tick <= ant.surge_until else 1
         owner = ant.colony["id"]
@@ -541,7 +657,7 @@ class OreSiege(War):
         return damage
 
     def _record_defeat(self, attacker, victim):
-        if attacker.hero_until:
+        if attacker.is_hero:
             self.hero_defeats.append((self.tick, victim.colony["id"], not victim.worker))
             self.hero_impacts.append((self.tick, attacker.colony["id"], (victim.x, victim.y)))
 
@@ -552,6 +668,58 @@ class OreSiege(War):
             if result is not None:
                 return result
         return Counter(a.colony["id"] for a in self.ants if not a.worker)
+
+    def _hero_retreat_goal(self, ant):
+        cx, cy = self.hero_fear_center
+        self.map._routes_to((cx, cy))
+        reachable = self.map.distances[cx, cy]
+        here = int(ant.x), int(ant.y)
+        if here not in reachable:
+            # A cave-in can cut this ant off from the original nest.
+            self.map._routes_to(here)
+            reachable = self.map.distances[here]
+        dx, dy = ant.x-cx, ant.y-cy
+        length = hypot(dx, dy)
+        lane = (atan2(dy, dx) if length else ant.angle) + self.hero_fear_weaves[ant].lane
+        ux, uy = cos(lane), sin(lane)
+        # Aim beyond the sprint's reach; prefer the ant's own sector so the
+        # crowd fans out instead of queuing for one exit. Route around rock.
+        reach = max(12., length + ant.speed*HERO_FEAR_SPEED*HERO_FEAR_TICKS + 3.)
+        gx, gy = cx + ux*reach, cy + uy*reach
+        # Nearest walkable destination to the desired point, within the
+        # connected cave. Coordinate tie-breaks agree on both route engines.
+        return min(reachable, key=lambda p: ((p[0]+.5-gx)**2+(p[1]+.5-gy)**2, p[1], p[0]))
+
+    def _hero_retreat(self, ant, x, y):
+        gx, gy = self.hero_fear_routes[ant]
+        if not self.map.open(gx+.5, gy+.5) or hypot(gx+.5-x, gy+.5-y) < .4:
+            gx, gy = self.hero_fear_routes[ant] = self._hero_retreat_goal(ant)
+        tx, ty = self.map.waypoint(x, y, gx+.5, gy+.5)
+        dx, dy = tx-x, ty-y
+        length = hypot(dx, dy)
+        speed = ant.speed * HERO_FEAR_SPEED
+        stride = min(speed, length)
+        heading = atan2(dy, dx) if length else ant.angle
+        age = self.tick - (self.hero_fear_until-HERO_FEAR_TICKS)
+        # Slightly wander across the escape lane. In a tight tunnel the
+        # direct waypoint takes priority over the zigzag.
+        turn = self.hero_fear_weaves[ant].turn(age) * min(1., length/.85)
+        weave = heading+turn
+        rx, ry = ant.recoil_x, ant.recoil_y
+        wx, wy = x+cos(weave)*stride+rx, y+sin(weave)*stride+ry
+        if turn and self.map.clear(x, y, wx, wy):
+            point = wx, wy
+        else:
+            pace = stride/max(.001, length)
+            point = self.map.slide(x, y, x+dx*pace+rx, y+dy*pace+ry)
+        if point != (x, y):
+            ant.angle = atan2(point[1]-y, point[0]-x)
+        ant.recoil_x *= .42
+        ant.recoil_y *= .42
+        return point
+
+    def _select_strikes(self):
+        return super()._select_strikes(excluded=self.hero_fear_routes)
 
     def _maybe_spawn_hero(self):
         if not self.hero_event or self.hero_arrival is not None or self.tick < HERO_OPENING_DELAY:
@@ -576,8 +744,22 @@ class OreSiege(War):
         hero.max_hp = hero.hp = HERO_HP
         hero.speed = .27 * self.movement_scale
         hero.ready = self.tick + 2
-        hero.hero_until = self.tick + HERO_TICKS
+        hero.is_hero = True
         self.hero_unit = hero
+        self.hero_fear_until = self.tick + HERO_FEAR_TICKS
+        self.hero_fear_center = fort.center
+        self.hero_fear_revision = self.map.revision
+        cx, cy = fort.center
+        # This stream gives each ant a different lane and stride rhythm
+        # without using the match's combat or resource random draws.
+        rng = Random(f"ant-arena/hero-fear/v1/{self._hero_fear_seed}/{self.tick}")
+        self.hero_fear_weaves = {
+            ant: FearWeave(rng.uniform(-HERO_FEAR_LANE, HERO_FEAR_LANE),
+                           rng.uniform(0., 2*pi), 2*pi/rng.uniform(21., 36.),
+                           rng.uniform(.40, .68))
+            for ant in self.ants if ant is not hero and hypot(ant.x-cx, ant.y-cy) <= fort.radius
+        }
+        self.hero_fear_routes = {ant: self._hero_retreat_goal(ant) for ant in self.hero_fear_weaves}
 
     def _ally(self, team):
         if self.truce is not None and self.truce_ended is None:
@@ -601,7 +783,11 @@ class OreSiege(War):
 
     def _siege_occupants(self, fort):
         k = self._kernels
-        if k is not None and k.fort_masks is not None and id(fort) in k.fort_indices:
+        if self.hero_fear_routes:
+            x, y = fort.center
+            occupants = {a.colony["id"] for a in self.ants if not a.worker
+                         and a not in self.hero_fear_routes and hypot(a.x-x, a.y-y) <= fort.radius}
+        elif k is not None and k.fort_masks is not None and id(fort) in k.fort_indices:
             mask = int(k.fort_masks[k.fort_indices[id(fort)]])
             occupants = _TEAM_SETS[mask]
         else:
@@ -619,7 +805,7 @@ class OreSiege(War):
         else:
             x, y = fort.center
             nearest = min((hypot(u.x-x, u.y-y), u.colony["id"]) for u in self.ants
-                          if not u.worker and u.colony["id"] in (a, b) and
+                          if not u.worker and u not in self.hero_fear_routes and u.colony["id"] in (a, b) and
                           hypot(u.x-x, u.y-y) <= fort.radius)
             claimant = nearest[1]
         return occupants.difference((a, b)) | {claimant}
@@ -654,6 +840,12 @@ class OreSiege(War):
         self._spillways = tuple(spillways(self.map,ponds))
 
     def _breach_step(self):
+        if self._bullet_ant_opening is not None:
+            advance_bullet_ant(self)
+        if self._fire_trio_opening is not None:
+            advance_fire_trio(self)
+        if self._acid_volley_opening is not None:
+            advance_acid_volley(self)
         if self.invader_rules is not None:
             from reel_invaders import advance
             advance(self)
@@ -661,24 +853,21 @@ class OreSiege(War):
             flood_step(self)
         if self.bridge_gaps:
             bridge_step(self)
-        if not (self._cave_in_spans or self._cave_in_junctions) or self.tick < OPENING:
+        if not self._boulder_sites or self.tick < OPENING:
             return
         event = self.cave_in
         if event is None:
             if self.tick % POLL == 0:
-                cells = None
-                if self._cave_in_junctions:
-                    cells = busy_span(self.map, self._cave_in_junctions, self.ants,
-                                      minimum=LARGE_MIN_TRAFFIC)
-                if (cells is None and
-                        (not self._cave_in_junctions or self.tick >= OPENING + LARGE_GRACE)):
-                    cells = busy_span(self.map, self._cave_in_spans, self.ants)
+                cells = busy_span(self.map,self._boulder_sites,self.ants,minimum=BOULDER_MIN_TRAFFIC)
                 bridge = self.living_bridge
                 if (cells and (bridge is None or bridge.closed_at is not None
                                or bridge.gap.footprint.isdisjoint(cells))):
-                    self.cave_in = CaveIn(cells, self.tick)
+                    self.cave_in = CaveIn(cells,self.tick)
             return
         if event.fell_at is not None or self.tick != event.warned_at+WARNING:
+            return
+        if not safe_to_close(self.map,event.cells):
+            self.cave_in = None
             return
         blocked = set(event.cells)
         dead = {ant for ant in self.ants if (int(ant.x), int(ant.y)) in blocked}
@@ -696,20 +885,73 @@ class OreSiege(War):
         self.targets.clear()
         self._choose_targets()
 
+    def _post_capture_guards(self, index):
+        fort = self.forts[index]
+        x, y = fort.center
+        candidates = []
+        for ant in self.ants:
+            if (ant.worker or ant.is_hero or ant.garrison is not None or ant.opening
+                    or ant.rally_target is not None or ant in self.hero_fear_routes
+                    or ant.colony["id"] != fort.owner):
+                continue
+            distance = hypot(ant.x-x, ant.y-y)
+            if distance <= fort.radius:
+                candidates.append((distance, ant))
+        # Leave at least half the unposted captors free to keep moving.
+        count = min(CAPTURE_GARRISON_LIMIT, len(candidates)//2)
+        if count:
+            candidates.sort(key=lambda candidate: candidate[0])
+            for _, ant in candidates[:count]:
+                ant.garrison, ant.guard = index, True
+                self.capture_guards[ant] = (index, self.tick+CAPTURE_GARRISON_TICKS)
+            self.garrison_assignments.append((self.tick,index,fort.owner,count))
+
+    def _release_capture_guards(self):
+        if not self.capture_guards:
+            return
+        live = set(self.ants)
+        for ant, (site, expiry) in tuple(self.capture_guards.items()):
+            if (ant not in live or self.tick >= expiry or ant.garrison != site
+                    or self.forts[site].owner != ant.colony["id"]):
+                if ant in live and ant.garrison == site:
+                    ant.garrison, ant.guard = None, False
+                del self.capture_guards[ant]
+
+    def note_external_damage(self, ant, damage, direction):
+        """Rendering telemetry only: don't feed environmental hits into siege logic."""
+        point = (ant.x, ant.y)
+        self.external_hits.append(Hit(self.tick,point,point,ant.colony["id"],
+                                      direction,damage,ant.hp <= 0))
+
     def step(self):
+        self.external_hits.clear()
+        # A spawn happens after that tick's movement. The next 90 movement
+        # ticks are afraid, and normal orders resume on the following tick.
+        if self.hero_fear_weaves and self.tick >= self.hero_fear_until:
+            self.hero_fear_routes.clear()
+            self.hero_fear_weaves.clear()
         if self.truce is not None and self.truce_ended is None and self.tick >= self.truce.tick+TRUCE_TICKS:
             self._end_truce()
         hero = self.hero_unit
-        if (hero is not None and self.hero_exit is None and hero in self.ants
-                and self.tick+1 >= hero.hero_until):
-            self.hero_exit = (self.tick+1, hero.colony["id"], (hero.x, hero.y), "expired")
-            self.noncombat_defeats.append((self.tick+1, hero.x, hero.y, hero.colony["id"]))
-            self.ants.remove(hero)
         super().step()
+        acid = self.acid_volley
+        if (acid is not None and self._acid_volley_opening is not None
+                and acid.fired_at is not None and self.tick == acid.impact_tick and self.finished):
+            # The reel may keep showing an in-flight volley after the last
+            # capture. Land it for art without updating units or combat.
+            advance_acid_volley(self)
+        # The final posted movement tick is inclusive. Release survivors
+        # before the next step, and never retain dead or displaced posts.
+        self._release_capture_guards()
+        if self.stand_guards:
+            # Keep only actual living garrisons. The base capture rule clears
+            # a lost post without deleting a surviving warrior.
+            self.stand_guards = {a:site for a in self.ants if a in self.stand_guards
+                                 and (site := a.garrison) is not None}
         while self.noncombat_defeats and self.tick-self.noncombat_defeats[0][0] >= FPS:
             self.noncombat_defeats.popleft()
         if hero is not None and self.hero_exit is None and hero not in self.ants:
-            self.hero_exit = (self.tick, hero.colony["id"], (hero.x, hero.y), "fallen")
+            self.hero_exit = (self.tick, hero.colony["id"], (hero.x, hero.y))
         if self.truce is not None and self.truce_ended is None:
             alive = self.leaders()
             if any(team not in alive for team in (*self.truce.allies, self.truce.leader)):
@@ -717,8 +959,32 @@ class OreSiege(War):
         if not self.finished:
             self._maybe_start_truce()
             self._maybe_spawn_hero()
+        # flood_step precedes other removal paths, including combat and
+        # colony elimination. Never retain a wake for a vanished actor.
+        if self.flash_flood is not None:
+            self.flash_flood.prune_carried(self.ants,self.tick)
+
+    def _with_slowed_units(self, duel, speed, factor):
+        try:
+            for ant, value in speed:
+                ant.speed = value * factor
+            return self._advance_siege_units(duel)
+        finally:
+            for ant, value in speed:
+                ant.speed = value
 
     def _advance_units(self, duel):
+        volley = self.acid_volley
+        if (volley is not None and volley.fired_at is not None and
+                volley.impact_tick <= self.tick < volley.slow_until and volley.slow_tiles):
+            ally = self._ally(volley.team)
+            speed = [(a, a.speed) for a in self.ants if a.colony["id"] not in (volley.team,ally)
+                     and (int(a.x), int(a.y)) in volley.slow_tiles]
+            for ant,_ in speed:
+                volley.slow_attack_recovery(ant, self.tick)
+            volley.slowed_ticks += len(speed)
+            volley.slowed_units.update(a for a,_ in speed)
+            return self._with_slowed_units(duel,speed,ACID_VOLLEY_SLOW)
         event = self.invader
         if (self.invader_kind == "acid" and event is not None
                 and event.impact <= self.tick < event.end and event.slow_tiles):
@@ -727,26 +993,27 @@ class OreSiege(War):
             speed = [(a, a.speed) for a in self.ants
                      if (int(a.x), int(a.y)) in event.slow_tiles and hostile(self, event.team, a.colony["id"])]
             self.invader_slowed_ticks += len(speed)
-            try:
-                for ant, value in speed:
-                    ant.speed = value * factor
-                return self._advance_siege_units(duel)
-            finally:
-                for ant, value in speed:
-                    ant.speed = value
+            return self._with_slowed_units(duel,speed,factor)
         return self._advance_siege_units(duel)
 
     def _advance_siege_units(self, duel):
-        if (not self._accelerate or self.living_bridge is not None
+        if self.hero_fear_routes and self.map.revision != self.hero_fear_revision:
+            self.hero_fear_revision = self.map.revision
+            self.hero_fear_routes = {a: self._hero_retreat_goal(a) for a in self.ants
+                                     if a in self.hero_fear_routes}
+        if (not self._accelerate or self.living_bridge is not None or self.hero_fear_routes
                 or "_movement" in self.__dict__ or "_fight" in self.__dict__):
             if self._kernels is not None:
                 self._kernels.invalidate_economy()
+                self._kernels.fort_masks = None
             return super()._advance_units(duel)
         if self._kernels is None:
             from reel_siege_accel import SiegeKernels
             self._kernels = SiegeKernels(self)
-        if not self._kernels.native_tick and any(
-                a.garrison is not None or a.opening or a.rally_target is not None for a in self.ants):
+        if (not self._kernels.native_tick and any(
+                (a.garrison is not None and a not in self.stand_guards
+                 and a not in self.capture_guards) or a.opening or
+                a.rally_target is not None for a in self.ants)):
             return super()._advance_units(duel)
         strikes = self._kernels.advance(self, duel)
         if strikes is None:
@@ -758,6 +1025,7 @@ class OreSiege(War):
         self._kernels.update_fort_masks()
 
     def _capture_forts(self):
+        previous = tuple(f.owner for f in self.forts) if self.capture_ore_cooldown else None
         try:
             if (self._kernels is None or self.trapped_nests
                     or not self._kernels.quiet_captures(self, FPS, SIEGE_WARNING)):
@@ -765,6 +1033,14 @@ class OreSiege(War):
         finally:
             if self._kernels is not None:
                 self._kernels.fort_masks = None
+        if previous is not None:
+            for i,(old,fort) in enumerate(zip(previous,self.forts)):
+                if old != fort.owner:
+                    if fort.owner is None:
+                        self._ore_open_at.pop(i,None)
+                    else:
+                        self._ore_open_at[i] = self.tick+CAPTURE_ORE_COOLDOWN_TICKS
+                    self._ore_gate_cache = None
 
     def _replace_capture(self, index, winner):
         fort = self.forts[index]
@@ -825,6 +1101,29 @@ class OreSiege(War):
             cleared += int(distance <= fort.radius < hypot(ant.x-x, ant.y-y))
         self.stand_waves.append((self.tick, index, fort.owner, pushed, cleared))
 
+    def _spawn_stand_guards(self,index):
+        """Muster real garrison units at the defended fort, not free raiders."""
+        fort = self.forts[index]
+        cx,cy = fort.center
+        # Rotate the ten posts to face the siege; no ordinary RNG draw needed.
+        rival = self.forts[fort.siege.owner].center
+        bearing = atan2(rival[1]-cy,rival[0]-cx)
+        for i in range(STAND_GUARDS):
+            angle = bearing+i*2*pi/STAND_GUARDS
+            point = cx,cy
+            for radius in (fort.radius*.73, fort.radius*.52, .6):
+                x,y = cx+radius*cos(angle),cy+radius*sin(angle)
+                if self.map.clear(cx,cy,x,y):
+                    point = x,y
+                    break
+            self._keep_ant(WarAnt(*point,self.nests[fort.owner],True,angle,
+                                  .18*self.movement_scale,self.tick+1,
+                                  garrison=index,hp=STAND_GUARD_HP,max_hp=STAND_GUARD_HP))
+            self.stand_guards[self.ants[-1]] = index
+        if self._kernels is not None:
+            self._kernels.fort_masks = None
+            self._kernels.invalidate_economy()
+
     def _last_stands(self):
         if not self.last_stand_enabled:
             return
@@ -853,3 +1152,4 @@ class OreSiege(War):
                     ant.hp = ant.max_hp
                     ant.healed_at = self.tick
                 ant.surge_until = self.tick + STAND_TICKS
+            self._spawn_stand_guards(i)

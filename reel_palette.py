@@ -59,3 +59,19 @@ def apply_colony_palette(race, seed, cave):
     race.teams = tuple(replace(team, color=color) for team, color in zip(race.teams, colors))
     for nest in race.nests:
         nest["color"] = race.teams[nest["id"]].color
+
+def collapse_material(cave, levels=(), pigment=None):
+    """Newly exposed stone uses the same base and mineral strata as wall tiles.
+
+    The palette's bright edge color is an accent, not the rock material;
+    bring the facet highlight down to the same range as the cave's wall lips.
+    """
+    def mix(a,b,t):
+        return tuple(round(x+(y-x)*t) for x,y in zip(a,b))
+    rock=mix(cave.shadow,cave.rock,.86)
+    if levels and pigment is not None:
+        from reel_stone_veins import mineral_tint
+        samples=[mineral_tint(rock,pigment,level,True) for level in levels]
+        rock=tuple(round(sum(c[i] for c in samples)/len(samples)) for i in range(3))
+    rim=mix(rock,cave.edge,.32)
+    return replace(cave,rock=rock,edge=rim)

@@ -163,3 +163,116 @@ class PoolTests(unittest.TestCase):
         self.assertEqual(canvas.get_at((55,55))[:3],(1,2,3))
         self.assertEqual(canvas.get_at((45,55))[:3],(1,2,3))
         self.assertNotEqual(canvas.get_at((35,55))[:3],(1,2,3))
+
+    def test_ripples_emit_with_motion_and_stop_for_idle_ants(self):
+        import math
+        ant=type("Ant",(),{})()
+        ant.x,ant.y,ant.angle = 5.,5.5,math.pi
+        race=SimpleNamespace(tick=0,ants=[ant],cave=[[0]*12 for _ in range(12)])
+        pool=MineralPool(PoolSite(3,4,5,3),PALETTES["amethyst"],10,directional_wakes=True)
+        pool.observe(race)
+        self.assertEqual(len(pool.wakes),1)
+        for tick in range(1,16):
+            race.tick=tick
+            pool.observe(race)
+        self.assertEqual(len(pool.wakes),1)
+        race.tick=16
+        ant.x+=.25
+        pool.observe(race)
+        self.assertEqual(len(pool.wakes),2)
+        self.assertAlmostEqual(pool.wakes[-1][1],22.5)
+        self.assertFalse(pool.ripples)
+        self.assertEqual((ant.x,ant.y,ant.angle),(5.25,5.5,math.pi))
+
+    def test_ripple_is_clipped_to_visible_water(self):
+        cave=[[0]*12 for _ in range(12)]
+        pool=MineralPool(PoolSite(4,4,3,3),PALETTES["amethyst"],10,directional_wakes=True)
+        race=SimpleNamespace(tick=15,ants=[],cave=cave)
+        pool.wakes.append((5,2,13))
+        a=pg.Surface((120,120));a.fill((1,2,3))
+        b=a.copy()
+        pool.draw(b,race,15)
+        self.assertEqual(b.get_at((39,50)),a.get_at((39,50)))
+        b=a.copy()
+        pool.draw(b,race,15,visible=lambda x,y:False)
+        self.assertEqual(pg.image.tobytes(a,"RGB"),pg.image.tobytes(b,"RGB"))
+
+    def test_different_patches_can_ripple_on_the_same_tick(self):
+        actor=type("Ant",(),{})
+        ants=[actor() for _ in range(5)]
+        for ant,(x,y) in zip(ants,((4.4,4.4),(4.5,4.5),(6.,4.5),(4.5,6.),(6.,6.))):
+            ant.x,ant.y,ant.angle=x,y,0.
+        race=SimpleNamespace(tick=0,ants=ants,cave=[[0]*12 for _ in range(12)])
+        pool=MineralPool(PoolSite(3,3,5,5),PALETTES["amethyst"],10,directional_wakes=True)
+        pool.observe(race)
+        # Four separate patches can emit, one shared spot does not double-emit.
+        self.assertEqual(len(pool.wakes),4)
+        self.assertEqual({w[0] for w in pool.wakes},{0})
+        race.tick=21
+        race.ants.clear()
+        pool.observe(race)
+        self.assertFalse(pool.wakes)
+
+    def test_ring_is_circular_hollow_and_translucent(self):
+        import numpy as np
+        from reel_pond_wake import RIPPLE_ALPHA, draw_ripple
+        surface=pg.Surface((60,60),pg.SRCALPHA)
+        draw_ripple(surface,30,30,8)
+        alpha=pg.surfarray.array_alpha(surface)
+        self.assertEqual(alpha[30,30],0)
+        self.assertGreater(alpha.max(),20)
+        self.assertLessEqual(alpha.max(),RIPPLE_ALPHA)
+        self.assertLess(RIPPLE_ALPHA,100)
+        # Rotation by 90 degrees about the actual center is pixel-identical.
+        sub=alpha[10:51,10:51]
+        np.testing.assert_array_equal(sub,np.rot90(sub))
+        self.assertEqual(surface.get_bounding_rect().width,surface.get_bounding_rect().height)
+        self.assertTrue(any(0<a<10 for a in alpha.flat))
+
+    def test_ring_expands_fades_and_expires(self):
+        from reel_pond_wake import WAKE_TICKS, draw_ripple
+        self.assertEqual(WAKE_TICKS,20)
+        surface=pg.Surface((100,100),pg.SRCALPHA)
+        widths=[]
+        peaks=[]
+        for age in (0,9,18,20):
+            surface.fill((0,0,0,0))
+            draw_ripple(surface,50,50,age)
+            widths.append(surface.get_bounding_rect().width)
+            peaks.append(int(pg.surfarray.array_alpha(surface).max()))
+        self.assertTrue(widths[0]<widths[1]<widths[2])
+        self.assertTrue(peaks[0]>peaks[1]>peaks[2]>0)
+        self.assertEqual(peaks[3],0)
+
+    def test_ring_stays_at_footfall_and_no_new_ring_at_rest(self):
+        ant=type("Ant",(),{})()
+        ant.x,ant.y,ant.angle=5.,5.,0.
+        race=SimpleNamespace(tick=0,ants=[ant],cave=[[0]*12 for _ in range(12)])
+        pool=MineralPool(PoolSite(3,3,6,6),PALETTES["amethyst"],10,directional_wakes=True)
+        pool.observe(race)
+        original=pool.wakes[0]
+        race.tick=1;ant.x+=.2
+        pool.observe(race)
+        self.assertEqual(list(pool.wakes),[original])
+        race.tick=2
+        pool.observe(race)
+        self.assertEqual(list(pool.wakes),[original])
+        race.tick=21
+        pool.observe(race)
+        self.assertFalse(pool.wakes)
+
+    def test_reflection_does_not_cross_bank_or_render_from_hidden_source(self):
+        pool=MineralPool(PoolSite(4,4,3,3),PALETTES["amethyst"],10)
+        race=SimpleNamespace(tick=0,ants=[],cave=[[0]*12 for _ in range(12)])
+        sprite=pg.Surface((17,17),pg.SRCALPHA)
+        pg.draw.rect(sprite,(190,170,120,255),(2,2,13,13))
+        baseline=pg.Surface((120,120)); baseline.fill((1,2,3))
+        frame=baseline.copy()
+        pool.draw(baseline,race,0)
+        pool.draw(frame,race,0,reflections=[(65,62,sprite),(39,50,sprite)])
+        self.assertNotEqual(pg.image.tobytes(frame,"RGB"),pg.image.tobytes(baseline,"RGB"))
+        self.assertEqual(frame.get_at((70,65)),baseline.get_at((70,65)))
+        a=pg.Surface((120,120));b=a.copy()
+        pool.draw(a,race,0,visible=lambda x,y:x<5)
+        pool.draw(b,race,0,visible=lambda x,y:x<5,reflections=[(65,62,sprite)])
+        self.assertEqual(pg.image.tobytes(a,"RGB"),pg.image.tobytes(b,"RGB"))

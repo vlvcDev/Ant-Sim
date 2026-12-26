@@ -212,7 +212,14 @@ are unchanged. This does not affect Ant War or Resource Battle.
 
 Small neutral camps can be captured by warriors. Every camp capture or
 recapture immediately grants four unarmed workers to the new owner. Held
-camps count as forts for survival and ore delivery. A team loses only when
+camps count as forts for survival and ore delivery. In standard Ore Siege
+renders, newly taken forts wait eight seconds before accepting ore, unless
+the site is the colony's only remaining fort. Use
+`--no-capture-ore-cooldown` for the original immediate drop-offs.
+Capturing an enemy site posts up to four existing warriors there for ten
+seconds. First captures of neutral camps don't post guards. Use
+`--no-capture-garrison` for comparison runs. See the [paired balance trial](docs/ore-siege-garrison.md).
+A team loses only when
 it holds neither a starting fort nor a camp. There are no passive warrior
 spawns. Veins replenish after a short pause. Every four seconds, each living
 colony spawns one worker at a held site, regardless of how many sites it owns.
@@ -240,14 +247,18 @@ If multiple captures eliminate the same colony on one tick, a home-fort
 capture takes priority, then the lowest site index breaks ties. Conversion
 does not revive dead ants or create new warriors.
 
-Add `--hero-event` to try an experimental comeback. After 15 seconds, the
+Ore Siege reels enable the Hero by default. Use `--no-hero-event` to disable it. After 15 seconds, the
 first eligible colony whose last site is under siege by at least ten enemy
 warriors and whose army is at most half the attacker's gets one Hero. The
 Hero has 24 HP, can strike up to three nearby enemies for four damage
-each, and lasts up to 18 seconds. It can be killed before then or disappear
-when its colony falls. No other free warriors are added.
+each, and stays until killed or its colony falls. There is no time limit.
+
+Last Stand also musters ten 16-HP guards at the defended fort. The regular
+Last Stand damage boost still ends after eight seconds, but surviving guards
+keep their current health and stay at the fort. If their colony holds another
+site when this fort is captured, surviving guards resume ordinary orders.
 The arrival has a gold burst and landed knockouts flash at the impact point.
-A Hero that expires or falls leaves a separate particle burst at its final
+A fallen Hero leaves a separate particle burst at its final
 position. The compact Ore Siege scoreboard shows warriors and forts, with
 brief event headlines instead of event countdowns or ore totals.
 
@@ -268,19 +279,15 @@ or a close-up, the replay gives its banner, fort pulse, and chime one later
 beat together. The alliance itself still starts on the original tick, and
 a truce that ends before there is room to show it is not announced late.
 
-Add `--cave-in-event` to try a cave-in in Ore Siege. From 16 seconds in,
-a narrow tunnel with at least six ants in the collapse zone can crack.
-After two-thirds of a second, falling rock crushes any ants still inside
-and permanently blocks the shortcut. A selected close-up starts before the warning and holds through impact; falling rubble and
-colony-colored fragments show the losses without changing the simulation.
-The event picks by traffic, not the score, and only closes a route if
-all remaining walkable tiles can still reach each other. Forts and ore
-sites are protected. At most one collapse can happen per match; some
-maps or matches never qualify. A separate seeded roll makes one quarter of
-cave-in-enabled matches eligible for a larger 3×5 collapse at a junction.
-It requires at least 12 ants in the zone and the same connectivity check.
-Eligible maps give the larger event an eight-second head start before
-ordinary cave-ins can trigger.
+Ore Siege reels enable boulder cave-ins by default. Use
+`--no-cave-in-event` to disable them. From 16 seconds in, a large boulder
+can fall wherever at least six ants cross a suitable landing zone.
+It spans up to 21 floor tiles in a chamber and can wedge into a narrower
+passage. After two-thirds of a second it crushes any ants still in its
+footprint and permanently blocks that route. Its collision footprint
+must leave every remaining floor tile connected, protecting forts and ore.
+Only one boulder can fall per match. A rigid impact, bouncing angular
+fragments, rolling dust and colony-colored splashes accompany the landing.
 
 Discovery fog is on by default in Ore Siege. Its pixel-stepped edge fades on
 the explored side without light spilling into undiscovered passages. Ants reveal nearby passages
@@ -298,20 +305,15 @@ Use `--cave-depth` to preview hard-edged wall shadows and narrow rock
 highlights. Ant contact shadows show only in close-ups. This is visual only
 and off by default.
 
-Use `--fort-handoff` to preview a single color sweep while an owned fort or
-camp is being captured. The attacker's color fills the ring with the actual
-siege progress. On capture, the completed ring briefly brightens the fort;
-there is no second sweep or ripple. First-time neutral claims keep their
-usual look. This is visual only and off by default.
+Ore Siege always uses centered, carved forts and smaller stone camps. As
+a site is captured, the attacker's color takes over the inlaid bands and
+capture ring; the ring briefly brightens at the moment of capture. Ant War
+keeps its separate fort artwork.
 
-Use `--carved-forts` to preview stepped stone strongholds and smaller
-low-wall camps, centered on their capture zones. Inlaid stone bands fill with
-the attacking colony's color alongside the siege meter. This includes the
-owned-site handoff preview, leaves gameplay unchanged, and is off by default.
-
-Add `--settling-rubble` with `--cave-in-event` to preview larger rock chips
-that bounce off the tunnel walls and settle beneath the ants. This is
-visual only and off by default, including for automated renders.
+Boulder fragments bounce off tunnel walls and settle beneath ants by
+default. The secondary fragments are cosmetic; only the main boulder
+changes terrain. The previous `--boulder-cave-in` and `--settling-rubble`
+flags remain accepted for older scripts.
 
 Ore Siege rolls 0–4 decorative pools by default, each 50–264 tiles.
 Rolls that do not fit are skipped. A dry tile separates water from walls
@@ -339,10 +341,11 @@ open, and rivals can also cross. The event is experimental and off by default.
 Flash floods are part of the default Ore Siege event mix. A 30% seeded
 roll makes a match eligible, but a pond still needs a contested stretch of
 connected cave floor to spill into. A short warning gives way to
-pond-colored water and a foam front that shoves ants without damage or
-terrain changes. The thin foam lip briefly thickens against the inside of a
-bend, then disappears with the advancing edge. No streaks are drawn across
-the water. There is at most one flood per match.
+pond-colored water and a [physics-driven shallow-water surge](docs/flood-fluid.md).
+Water flows around obstacles, local currents bend carried ants' movement,
+and ants pinned in deep water can drown. The crest produces foam and
+droplets, wall eddies flare near impacts, and the water drains into a wet
+floor aftermath. There is at most one flood per match.
 Use `--no-flash-flood` to disable it, or `--flash-flood` to bypass the
 seed roll without bypassing the pond and fight requirements.
 
@@ -359,14 +362,17 @@ jointed legs attach to the thorax and alternate as the ant walks. Ore markers an
 silhouette remain visible at both scales. Ore Siege also uses theme-colored
 light on exposed rock lips, slow dust away from busy paths, and occasional
 glints on a single occupied crystal facet. These are visual only. In Ore Siege, defeats use
-a short burst of chunky, colony-colored pixels and a ground splat that lingers
-under living ants that fades over five seconds of match time. Both combat and cave-in deaths use splats
-instead of X markers; ordinary hits do not draw white flashes. Converted survivors leave no death effect. Ore deliveries
-send a short spark toward the fort, and newly captured forts and camps get
+a short burst of chunky, colony-colored pixels and a muted ground stain that
+fades under living ants over 25 seconds of match time. Both combat and cave-in deaths use splats
+instead of X markers. Damage throws a few droplets in the struck colony's
+color instead of a white flash. Droplets arc, bounce off rock, and fade as
+they settle. They stay within revealed terrain and do not affect combat.
+Converted survivors leave no death effect. Ore deliveries send a short
+spark toward the fort, and newly captured forts and camps get
 one quick ripple in the new owner's color.
 
 Major events have their own original synth cues in the exported audio:
-Hero arrival, fall and fade; Last Stand; truce beginning and ending;
+Hero arrival and defeat; Last Stand; truce beginning and ending;
 cave and tunnel events; camp and fort captures; and colony eliminations.
 Ore races also cue lead changes, raids, and captured rivals. The sounds
 follow the edited match frames even when quiet travel speeds up. Ordinary
@@ -374,33 +380,88 @@ hits and ore deliveries do not compete with the music. Use `--silent`
 for a reel without music or event sounds.
 
 
-## Experimental Ore Siege reinforcements
+## Ore Siege species events
 
-`--invader fire|bullet|acid` showcases one species fighting for a colony.
-The flag is off by default and is not used in scheduled reels. A squad
-can deploy for an outnumbered colony near a contested front. The HUD
-names its owner, and its abilities leave that colony and any active
-truce partner untouched. These temporary reinforcements do not capture
-forts or deliver ore themselves.
+### Fire Ant Trio: one burst
 
-- `fire`: three Fire Ants sweep enemies with short jets of cartoon flame.
-- `bullet`: one big, slow Bullet Ant lobs a heavy arcade shot.
-- `acid`: five Acid Spitters spray a temporary slow without damage.
+Regular Ore Siege matches have a 25% seeded chance to attempt a Fire Ant
+Trio event; no extra option is needed. Three ants step out of one fort, plant themselves in a fan, then
+fire once and retreat. The overlapping flame fans deal one hit per enemy
+and stop at cave walls. Their own colony and active truce partners are safe.
+The cinematic reveal uses the mid-match cutaway; the burst plays live.
 
-To review one event without other headline event rolls, use:
+To try it without the seed roll, use `--fire-ant-preview` (or `--invader fire`).
+The trio still needs a viable fort and nearby enemies to come out.
 
 ```sh
-python render_reel.py --mode ore-siege --seed 12121765 --theme moss \
-  --carved-forts --no-flash-flood --no-truce --invader fire --output fire-preview.mp4
+python render_reel.py --mode ore-siege --seed 12180130 \
+  --fire-ant-preview --no-flash-flood --output fire-preview.mp4
 ```
 
-Change the species and output filename for the other two previews.
+Fire Ant Trio is enabled by default in regular and scheduled Ore Siege
+reels. Use `--no-fire-ant` to disable it. Selecting an explicit Bullet Ant or
+Acid Spitter showcase suppresses the default Fire Ant roll.
+
+### Acid Spitters: one volley
+
+The impact and pooled acid use a [physics-driven shallow liquid field](docs/acid-fluid.md).
+
+Acid Spitters also roll by default, including in scheduled reels. Five
+ants emerge at one fort, plant their feet, and lob five shots across a
+100-degree fan before retreating. The pools last 30 in-game seconds. Enemies
+inside move at 52% speed and recover between attacks at 50% speed, without taking
+acid damage. Cave walls contain the splash. Allies and active truce partners
+are unaffected. The cutaway ends before the real launch.
+
+Use `--acid-spitters-preview` (or `--invader acid`) to skip the seed roll.
+A suitable fort and nearby targets are still required. Fire and Acid share
+one species slot: Fire keeps its existing 25% seeded roll, and Acid rolls
+at 25% on the remaining matches (about 19% of all seeds). Use
+`--no-acid-spitters` to disable Acid, or `--acid-spitters` for an Acid-only
+seeded showcase. Bullet Ant remains opt-in.
+
+```sh
+python render_reel.py --mode ore-siege --seed 12180146 \
+  --acid-spitters-preview --no-flash-flood --output acid-preview.mp4
+```
+
+### Bullet Ant: one shot
+
+Enable `--bullet-ant` to add a seeded chance of a Bullet Ant event.
+One giant, colony-colored ant emerges from a fort, charges an arena-wide
+five-tile beam, fires once, and retreats underground. It aims at the largest
+colony by live ant count (workers and warriors) when it emerges.
+If no eligible fort can line up a shot at that colony, it waits rather than
+aiming at a smaller colony. The beam eliminates
+enemies along its path, spares its own colony and active truce partners, and
+leaves a permanent scorch on the cave floor. The anime reveal uses the one
+mid-match cutaway slot; the actual shot plays on the battlefield.
+
+Use `--bullet-ant-preview` (or the former `--invader bullet` option) to
+bypass the seed roll for a preview. The match must still reach a viable
+deployment. Use `--no-event-cutscene` to show only the battlefield action.
+The event is not used by default or in scheduled reels.
 
 ## Optional Buffer publishing
 
 The [Buffer publisher setup](docs/buffer-publishing.md) explains how to scout
 and render Ore Siege clips, run an offline dry run, and opt in to automatic
 Instagram Reels and YouTube Shorts twice daily on an Ubuntu/Linux host.
+
+### Ore Siege battle music
+
+The default `--music auto` rotates **March** (the original cave score),
+**Overclock** (136 BPM, half-time electro), **Neon Rush** (148 BPM, trance),
+and **Trip-Hop** (92 BPM, swung keys and bass) by match seed. Pin a track
+with `--music march`, `--music overclock`, `--music neon-rush`, or
+`--music trip-hop`.
+
+Seven original genre previews are selectable with `--music rock`,
+`--music neoclassical`, `--music jungle`, `--music dnb`,
+`--music fault-step`, `--music glass-circuit`, and `--music redline`.
+The last three use drum grooves and quiet chords without a lead or bass.
+Try `--music variety` to rotate all eleven by seed. The opening motif, victory
+fanfare, and cutaway/event sounds are independent of the battle music.
 
 ### Ore Siege acceleration
 
@@ -418,7 +479,7 @@ after installing:
 ```bash
 python -m pip install setuptools Cython
 CC=gcc python build_siege_bridge.py build_ext --inplace
-python render_reel.py --mode ore-siege --seed 1820 --hero-event --cave-in-event --carved-forts
+python render_reel.py --mode ore-siege --seed 1820 --hero-event --cave-in-event
 ```
 
 Use `ANT_SIM_ACCEL=0` to force the reference engine for debugging or
@@ -441,23 +502,31 @@ By default, each completed hostile capture of an occupied Ore Siege site has a
 6% chance to trigger a trap instead. Its captors inside the siege ring die,
 and the site becomes a permanent ruin: no capture, worker spawns, deliveries,
 or defense bonus. Neutral camps and workers cannot trigger a trap. The roll
-uses a separate seeded stream. Use `--no-trapped-nest` to disable it.
+uses a separate seeded stream. The live blast kicks out a low dust ring,
+throws glowing debris, and rises into a brief mushroom-shaped smoke plume.
+The effect does not change the trap radius or timing. Use
+`--no-trapped-nest` to disable the event.
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
-  --no-truce --no-flash-flood --carved-forts --output trapped-nest.mp4
+  --no-truce --no-flash-flood --output trapped-nest.mp4
 ```
 
-### Trapped Nest cutaway
+### Event cutscenes
 
-Ore Siege includes one four-second Trapped Nest vignette by default when
-an actual trap gets a close-up. Use `--no-event-cutscene` to skip the vignette
-without disabling the event. It shows the attacking colony approaching the nest, triggering
-a stone, and an ember running through the cave floor. Then it returns to the
-first existing playback frame of the blast. No simulation tick is advanced
-during the insert; the original soundtrack and event cues resume at the cut.
+Ore Siege reels can insert **one four-second cutaway** for a real flood,
+cave-in, Hero arrival, Last Stand, or Trapped Nest that earns a camera
+close-up. If none qualifies, the match continues without a cutaway. Pick a
+Color still opens the reel, and the flag-raising victory ending remains
+separate. No simulation time is advanced during a cutaway, and the real
+event resumes on its original playback frame.
+
+The `--flood-cutscene`, `--cave-in-cutscene`, `--hero-cutscene`, and
+`--last-stand-cutscene` preview flags prioritize a requested eligible
+scene. Use `--no-event-cutscene` only for an explicit comparison export;
+it leaves the actual game events enabled.
 
 ```sh
-python render_reel.py --mode ore-siege --seed 12143018 --theme moss \
-  --no-truce --no-flash-flood --carved-forts --output cutaway.mp4
+python render_reel.py --mode ore-siege --seed 12143007 --theme moss \
+  --hero-cutscene --output last-guard.mp4
 ```

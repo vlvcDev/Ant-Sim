@@ -1,12 +1,13 @@
 """Seeded cave geometry and wall-aware motion for Ant War."""
 
 from collections import deque
-from functools import lru_cache
+from functools import lru_cache, cached_property
 from math import ceil, hypot
 from random import Random
 
 from map_gen import generate_cave_map
 from reel_layout import HEIGHT, WIDTH
+from reel_cave_layouts import CAVE_LAYOUTS, build_layout
 
 LEFT, RIGHT, TOP, BOTTOM = 1, WIDTH - 2, 20, HEIGHT - 4
 FORTRESS_CLEAR = 5.05
@@ -55,17 +56,38 @@ def _disk(x, y, radius):
 
 
 class WarMap:
-    def __init__(self, seed, fortress_layout="auto"):
+    def __init__(self, seed, fortress_layout="auto", *, cave_layout="classic"):
+        if cave_layout not in CAVE_LAYOUTS:
+            raise ValueError(f"Unknown cave layout: {cave_layout!r}")
+        if cave_layout != "classic" and fortress_layout != "auto":
+            raise ValueError("Experimental caves use their own fortress anchors.")
         if fortress_layout == "auto":
             fortress_layout = Random(f"ant-arena/war/fort-layout/v1/{seed}").choice(FORTRESS_LAYOUTS)
         elif fortress_layout not in FORTRESS_LAYOUTS:
             raise ValueError(f"Unknown fortress layout: {fortress_layout!r}")
         self.fortress_layout = fortress_layout
+        self.elevation_seed = seed
         rng = Random(f"ant-arena/war-cave/v3/{seed}")
         self.revision = 0
         self.routes = {}
         self.distances = {}
         self.route_index = None
+        if cave_layout != "classic":
+            self.fortress_layout = cave_layout
+            design_rng = Random(f"ant-arena/cave-layout/{cave_layout}/v1/{seed}")
+            self.tiles, forts, camps = build_layout(
+                cave_layout, WIDTH, HEIGHT, (LEFT, RIGHT, TOP, BOTTOM), design_rng)
+            self.starts, self.camp_centers = tuple(forts), tuple(camps)
+            floor = {(x,y) for y in range(TOP,BOTTOM+1) for x in range(LEFT,RIGHT+1)
+                     if not self.tiles[y][x]}
+            reachable = self._largest_component(floor)
+            if not set(self.starts+self.camp_centers) <= reachable:
+                raise ValueError(f"Disconnected {cave_layout} sites on seed {seed}")
+            for y in range(TOP, BOTTOM+1):
+                for x in range(LEFT, RIGHT+1):
+                    if (x,y) not in reachable:
+                        self.tiles[y][x] = 1
+            return
         anchor_sets = (_fortress_anchors(rng, fortress_layout), _camp_anchors(rng))
         tries = 0
         while True:
@@ -96,6 +118,11 @@ class WarMap:
             for x, y in centers:
                 for col, row in _disk(x, y, radius):
                     tiles[row][col] = 0
+
+    @cached_property
+    def floor_elevation(self):
+        from reel_cave_elevation import cave_elevation
+        return cave_elevation(self.tiles,self.elevation_seed)
 
     @staticmethod
     def _largest_component(floor):
@@ -211,13 +238,21 @@ class WarMap:
             self.distances[goal] = distance
         return self.routes[goal]
 
+    def _freeze_elevation(self):
+        # Art may request the bed at frame zero. Headless preplay must
+        # preserve that same bed before any later obstacle changes.
+        if hasattr(self,"elevation_seed"):
+            _=self.floor_elevation
+
     def open_tunnel(self, rock):
+        self._freeze_elevation()
         for x, y in rock:
             self.tiles[y][x] = 0
         # Every old distance field may include the sealed wall.
         self.clear_routes()
 
     def close_tunnel(self, floor):
+        self._freeze_elevation()
         for x, y in floor:
             self.tiles[y][x] = 1
         self.clear_routes()

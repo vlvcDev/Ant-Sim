@@ -59,7 +59,7 @@ class ZoomSpriteTests(unittest.TestCase):
         self.match.cave_in = CaveIn(((24, 51), (25, 51)), 100)
         shot = Closeup("cave-in", 100, (25, 51.5), 120, 2.7, 3, payoff=120)
         hero = self.match.ants[0]
-        hero.hero_until = 200
+        hero.is_hero = True
         with patch("reel_art.draw_hero_ant") as draw:
             x, y = FIELD.x + int(hero.x*CELL), FIELD.y + int(hero.y*CELL)
             self.match.tick = 99
@@ -71,7 +71,7 @@ class ZoomSpriteTests(unittest.TestCase):
             self.assertEqual(self.renders_segmented(closeup=shot), self.match.ants[1:])
             self.assertEqual(self.renders_segmented(closeup=shot, show_deliveries=False), [])
             self.assertEqual(self.canvas.get_at((x+9, y))[:3], ORE_LIGHT)
-            hero.hero_until = 0
+            hero.is_hero = False
             self.assertEqual(self.renders_segmented(closeup=shot), self.match.ants)
         self.assertEqual([call.args[3:] for call in draw.call_args_list],
                          [(hero, 117)])
@@ -92,7 +92,7 @@ class ZoomSpriteTests(unittest.TestCase):
     def test_the_hero_hp_bar_still_shows_partial_health(self):
         hero = self.match.ants[0]
         self.match.tick = 100
-        hero.hero_until = 200
+        hero.is_hero = True
         hero.max_hp = 24
         hero.hp = 12
         self.art.cave(self.canvas, self.match)

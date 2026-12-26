@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pygame
 
+from reel_ant_sprites import layered_sprite
+
 PORTRAIT_DIR = Path(__file__).resolve().parent / "assets" / "portraits"
 PORTRAITS = ("forager", "major", "runner", "digger")
 
@@ -33,3 +35,22 @@ def ant_portrait(index, color):
            .replace("SHADOW_PALETTE", _hex(shadow))
            .replace("LIGHT_PALETTE", _hex(light)))
     return pygame.image.load(BytesIO(svg.encode("utf-8")), "portrait.svg")
+
+
+# Authored poses. The nearest-neighbor 2x keeps the same sharp pixels as the
+# cave, while the rig's 4x internal grid gives the large shells clean edges.
+INTRO_POSES = (("worker",20),("warrior",16),("warrior",21),("worker",15))
+FEELER_POSES = (0., .45, .83, .45, 0., -.45, -.83, -.45)
+
+
+@lru_cache(maxsize=128)
+def layered_portrait(index, color, pose, *, look=None):
+    role, facing = INTRO_POSES[index]
+    # Anchor every portrait on the thorax, so moving antennae never resize
+    # the ant or jitter its placement relative to the label.
+    small = layered_sprite(color, role, facing, -1, density=4, pitch=.82,
+                           feelers=FEELER_POSES[pose], look=look)
+    tile = pygame.transform.scale_by(small,2)
+    portrait = pygame.Surface((168,175),pygame.SRCALPHA)
+    portrait.blit(tile,tile.get_rect(center=(84+(0,0,-6,6)[index],99)))
+    return portrait

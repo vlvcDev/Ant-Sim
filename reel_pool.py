@@ -9,8 +9,9 @@ import pygame as pg
 
 from reel_event_light import clear_path, HERO_RADIUS
 from reel_timing import FPS
+from reel_pond_wake import (LOCAL_WAKE_SPACING, MAX_PER_TICK, MAX_WAKES, STEP_TICKS,
+                            WAKE_TICKS, draw_ripple)
 
-RIPPLE_TICKS = 4*FPS//5
 RIPPLE_SPACING = FPS//6
 MAX_RIPPLES = 7
 POOL_TILE_TARGET = 52
@@ -257,7 +258,7 @@ def tint_pool_floor(surface, rect=None):
 
 
 class MineralPool:
-    def __init__(self, site, palette, cell, *, terrain=None, cave=None):
+    def __init__(self, site, palette, cell, *, terrain=None, cave=None, directional_wakes=False):
         self.site, self.cell = site, cell
         self.origin = site.x*cell, site.y*cell
         self.size = w,h = site.w*cell,site.h*cell
@@ -266,6 +267,10 @@ class MineralPool:
         self.motion = pg.Surface(self.size,pg.SRCALPHA)
         self.cells = site.cells
         self.ripples = deque(maxlen=MAX_RIPPLES)
+        self.directional_wakes = directional_wakes
+        self.wakes = deque(maxlen=MAX_WAKES) if directional_wakes else None
+        self.waders = {}
+        self.wake_bins = {}
         self.inside = set()
         self.tick = -1
         self.last_ripple = -RIPPLE_SPACING
@@ -300,35 +305,71 @@ class MineralPool:
         ox,oy = self.origin
         w,h = self.size
         inside = set()
+        waders = {} if self.directional_wakes else None
+        emitted = 0
+        if self.wakes is not None:
+            while self.wakes and race.tick-self.wakes[0][0]>WAKE_TICKS:
+                self.wakes.popleft()
         for ant in race.ants:
             x,y = int(ant.x*self.cell)-ox,int(ant.y*self.cell)-oy
             if (not (0 <= x < w and 0 <= y < h and self.mask.get_at((x,y)).a)
                     or not dry_bank(race.cave,self.site.x+x//self.cell,self.site.y+y//self.cell)):
                 continue
             inside.add(ant)
-            if ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
+            if waders is not None:
+                ax,ay=ant.x*self.cell-ox,ant.y*self.cell-oy
+                prior=self.waders.get(ant)
+                if prior is None:
+                    last,moving = -STEP_TICKS, ant not in self.inside
+                else:
+                    px,py,last=prior
+                    dx,dy=ax-px,ay-py
+                    moving=hypot(dx,dy)>=self.cell*.055
+                # Only ants sharing a small patch compete for a ripple; ants
+                # crossing different parts of the pond can emit together.
+                patch = (int(ax/(self.cell*.85)),int(ay/(self.cell*.85)))
+                prior_patch = self.wake_bins.get(patch,-LOCAL_WAKE_SPACING)
+                if (moving and race.tick-last>=STEP_TICKS and emitted<MAX_PER_TICK
+                        and race.tick-prior_patch>=LOCAL_WAKE_SPACING):
+                    self.wakes.append((race.tick,ax,ay))
+                    self.wake_bins[patch] = last = race.tick
+                    emitted += 1
+                waders[ant]=(ax,ay,last)
+            elif ant not in self.inside and race.tick-self.last_ripple >= RIPPLE_SPACING:
                 self.ripples.append((race.tick,x,y))
                 self.last_ripple = race.tick
         self.inside = inside
+        if waders is not None:
+            self.waders = waders
 
-    def draw(self,surface,race,visual_tick,*,animate=True,event_lighting=False,visible=None):
+    def draw(self,surface,race,visual_tick,*,animate=True,event_lighting=False,visible=None,reflections=()):
         covered = {(x,y) for x,y in self.cells if not dry_bank(race.cave,x,y)}
         if len(covered) == len(self.cells):
             return
         self.motion.fill((0,0,0,0))
         w,h = self.size
         if animate:
+            def visible_source(x,y):
+                return visible is None or visible(self.site.x+int(x)//self.cell,
+                                                  self.site.y+int(y)//self.cell)
+            if reflections:
+                from reel_pond_reflection import draw_reflection
+                for px,py,sprite in reflections:
+                    x,y=px-self.origin[0],py-self.origin[1]
+                    if not (0 <= x < w and 0 <= y < h and self.mask.get_at((int(x),int(y))).a):
+                        continue
+                    cell=(self.site.x+int(x)//self.cell,self.site.y+int(y)//self.cell)
+                    if cell in covered or not visible_source(x,y):
+                        continue
+                    draw_reflection(self.motion,sprite,x,y)
+            if self.wakes is not None:
+                for then,x,y in self.wakes:
+                    if not visible_source(x,y):
+                        continue
+                    draw_ripple(self.motion,x,y,visual_tick-then,self.cell)
             for then,x,y in self.ripples:
-                age = max(0,visual_tick-then)
-                if age >= RIPPLE_TICKS:
-                    continue
-                width = 4+round(age*1.34)
-                height = 3+round(age*.60)
-                alpha = round(202*(1-age/RIPPLE_TICKS)**1.2)
-                rx,ry = width//2,height//2
-                ring = ((x-rx,y),(x-rx//2,y-ry),(x+rx//2,y-ry),(x+rx,y),
-                        (x+rx//2,y+ry),(x-rx//2,y+ry))
-                pg.draw.lines(self.motion,(159,226,226,alpha),True,ring)
+                if visible_source(x,y):
+                    draw_ripple(self.motion,x,y,visual_tick-then,self.cell)
             arrival = getattr(race,"hero_arrival",None)
             if event_lighting and arrival:
                 when,_,fort,*_ = arrival

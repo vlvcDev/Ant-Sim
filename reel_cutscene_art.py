@@ -1,12 +1,18 @@
 """A three-shot pixel vignette for the fictional Ore Siege Trapped Nest."""
 
-from math import atan2, cos, pi, sin
+from math import atan2, pi
 from random import Random
 
 import pygame as pg
 
+from reel_cinematic import ShotLens, contact_shadow
+
+from reel_ant_gen import ant_look
+from reel_ant_sprites import direction_frame, layered_sprite
 from reel_cutscene import FRAMES
+from reel_cutscene_props import dress
 from reel_timing import FPS
+from reel_scene_lettering import inscribe, reveal
 from reel_event_camera import smoothstep
 
 W, H = 270, 480
@@ -37,68 +43,40 @@ def glow(s, at, r, color, strength):
     s.blit(stamp, (round(at[0])-r-1, round(at[1])-r-1), special_flags=pg.BLEND_ALPHA_SDL2)
 
 
-def walker(s, center, size, bearing, phase, coat, *, planted=False):
-    """Three cutout shells; front/rear and middle legs form two tripods."""
-    x, y = center
-    c, q = cos(bearing), sin(bearing)
-    dark = mix(INK, coat, .4)
-    shine = mix(coat, (251, 230, 185), .55)
-    pg.draw.ellipse(s, (11, 22, 24),
-                   (round(x-14*size), round(y-4*size), round(28*size), round(10*size)))
+def walker_shadow(s, center, size, color=(11,22,24,187)):
+    contact_shadow(s,center,size,color)
 
-    def project(u, v, z=0):
-        return round(x+(c*u-q*v)*size), round(y+(q*u+c*v)*size*.68-z*size)
 
-    def limb(path, shade, width):
-        coords = [project(*point) for point in path]
-        pg.draw.lines(s, INK, False, coords, max(2, round(width*size)))
-        pg.draw.lines(s, shade, False, coords, max(1, round(size*.72)))
-
-    legs = []
-    for side in (-1, 1):
-        for i, root in enumerate((-3., 0., 3.)):
-            tripod = -1 if (i+(side<0)) % 2 else 1
-            stroke = 0 if planted else sin(phase) * tripod
-            lift = 0 if planted else max(0, cos(phase)*tripod)
-            legs.append(((root, side*1.8, 2), (root+stroke, side*5.3, 2.6+lift),
-                         (root*1.9+stroke*2.25, side*(7.8 if i==1 else 7.), lift)))
-    for i, path in enumerate(sorted(legs, key=lambda l: project(*l[-1])[1])):
-        limb(path, mix(dark, shine, .23 if i < 3 else .56), 2)
-    for side in (-1, 1):
-        curl = .8*sin(phase*.44 + side)
-        limb(((10,side*1.8,3.),(14.4,side*4.5,4.2),(18,side*(4+curl),3.5)),
-             shine, 1.5)
-    limb(((-10,0,2.),(-4,0,2.5),(8,0,2.5)), dark, 4)
-
-    def shell(points, low, high, color):
-        bottom = [project(a,b,low) for a,b in points]
-        top = [project(a,b,high) for a,b in points]
-        for j in range(len(points)):
-            poly(s, dark, (bottom[j-1], bottom[j], top[j], top[j-1]))
-        poly(s, INK, top)
-        lx = sum(a for a, _ in top)/len(top)
-        ly = sum(b for _, b in top)/len(top)
-        inset = [(lx+(a-lx)*.85, ly+(b-ly)*.81) for a,b in top]
-        poly(s, color, inset)
-        pg.draw.line(s, mix(color, shine, .70), inset[1], inset[2], max(1, round(size*.6)))
-
-    shell(((-16,0),(-13,-3.4),(-8,-3.7),(-5,-1.4),(-5,1.4),(-8,3.7),(-13,3.4)),
-          1.5,4.,coat)
-    shell(((-4,0),(-2,-2.7),(3,-2.8),(5,0),(3,2.8),(-2,2.7)), 1.5,4.5,coat)
-    shell(((5,0),(7,-3.1),(11,-2.8),(13,-1.1),(13,1.1),(11,2.8),(7,3.1)),
-          1.6,3.9,mix(coat,shine,.3))
-    for side in (-1,1):
-        pg.draw.circle(s, INK, project(10.5,side*1.8,4.), max(1,round(size*.55)))
+def walker(s, center, size, bearing, phase, coat, *, planted=False, gait=1.,
+           look_up=0., shadow=True, look=None, role="warrior", jaw_open=0., leg_pose=None):
+    """Stage the same stacked sprite used in gameplay, with cinematic poses."""
+    if not (-24*size <= center[0] <= W+24*size and -24*size <= center[1] <= H+24*size):
+        return
+    if shadow:
+        walker_shadow(s,center,size)
+    density = 4
+    hold = planted or gait <= .025
+    accent = ant_look("Ant") if look is None else look
+    tile = layered_sprite(coat,role,direction_frame(bearing),-1 if hold else 0,
+                          density=density,pitch=.78 if role=="hero" else .68,look=accent,
+                          gait_phase=round((phase%(2*pi))*8)/8,
+                          look_up=round(look_up*16)/16,jaw_open=round(jaw_open*16)/16,
+                          leg_pose=leg_pose,den_light=(role=="hero"))
+    width = max(1,round(tile.get_width()*size*1.48/density))
+    tile = pg.transform.scale(tile,(width,width))
+    s.blit(tile,tile.get_rect(center=(round(center[0]),round(center[1]))))
 
 
 class TrappedNestCutaway:
-    def __init__(self, palette, attacker, defender):
+    def __init__(self, palette, attacker, defender, *, attacker_look=None):
         self.floor = mix(palette.floor, (24, 46, 42), .47)
         self.stone = mix(palette.rock, (28, 37, 37), .54)
         self.light = mix(palette.edge, (147, 169, 125), .55)
         self.dark = mix(palette.shadow, INK, .50)
         self.attacker = attacker
+        self.attacker_look = attacker_look
         self.defender = defender
+        self.lens = ShotLens("trapped-nest")
         self.canvas = pg.Surface((W,H)).convert()
         rng=Random(439)
         self.dust=tuple((rng.randrange(10,260),rng.randrange(58,453),rng.randrange(2,10))
@@ -152,6 +130,12 @@ class TrappedNestCutaway:
         for x,y in [(37,281),(229,216),(214,355)]:
             poly(s,self.stone,((x-7,y),(x-4,y-11),(x+2,y-13),(x+4,y-4),(x+8,y+1)))
             pg.draw.line(s,mix(self.light,self.stone,.54),(x-4,y-8),(x+2,y-12))
+        dress(s, (
+            ('fern', 46, 227, 0.92), ('caps', 219, 246, 0.83),
+            ('scree', 70, 307, 0.95), ('bones', 211, 347, 1.0),
+            ('fern', 22, 420, 1.36), ('scree', 242, 442, 1.34),
+            ('caps', 47, 450, 0.92),
+        ), self.stone, self.light, self.dark, 630)
         return s
 
     def _macro_set(self,rng):
@@ -164,6 +148,10 @@ class TrappedNestCutaway:
         for pts in [((37,297),(61,265),(98,258),(127,279),(120,320),(69,345),(18,347)),
                     ((202,208),(245,204),(270,185),(270,247),(249,253),(219,245))]:
             poly(s,self.stone,pts)
+        dress(s, (
+            ('caps', 231, 263, 1.14), ('scree', 40, 374, 1.2),
+            ('bones', 75, 381, 1.32), ('fern', 245, 403, 1.55),
+        ), self.stone, self.light, self.dark, 218)
         return s
 
     def _under_set(self,rng):
@@ -177,6 +165,10 @@ class TrappedNestCutaway:
             poly(s,mix(self.dark,self.stone,rng.uniform(.22,.79)),p)
             if i%2==0:
                 pg.draw.lines(s,mix(self.dark,self.light,.23),False,p[:3],2)
+        dress(s, (
+            ('fossil', 46, 139, 1.18), ('fossil', 219, 208, 0.77),
+            ('fossil', 64, 348, 1.45), ('scree', 31, 435, 0.94),
+        ), self.stone, self.light, self.dark, 484)
         return s
 
     def _paint_approach(self,s,t):
@@ -188,7 +180,7 @@ class TrappedNestCutaway:
             xa=x0+(x1-x0)*u
             ya=y0+(y1-y0)*u
             walker(s,(xa,ya),scale*(1-.2*u),atan2(y1-y0,(x1-x0)*.68),
-                   t*25+i*1.6,mix(self.attacker,self.floor,.08*i),planted=path>.975)
+                   t*25+i*1.6,mix(self.attacker,self.floor,.08*i),planted=path>.975,look=self.attacker_look)
         for x,y,p in self.dust:
             y=round(y-t*p)
             s.fill(mix(self.floor,self.light,.30),(x,y,1 if p<6 else 2,1))
@@ -203,7 +195,7 @@ class TrappedNestCutaway:
         poly(s,self.stone,near)
         pg.draw.lines(s,self.light,False,near[:4],2)
         drift=smoothstep(clamped(t/.66))
-        walker(s,(42+72*drift,250+31*drift),4.1,.59,t*21,self.attacker,planted=t>.60)
+        walker(s,(42+72*drift,250+31*drift),4.1,atan2(31/.68,72),t*21,self.attacker,planted=t>.60,look=self.attacker_look)
         if t >= .57:
             crack=[(147,310),(162,317),(174,315),(190,330),(205,332),(224,348)]
             pg.draw.lines(s,INK,False,crack,3)
@@ -232,6 +224,9 @@ class TrappedNestCutaway:
         pg.draw.lines(s,INK,False,branch,3)
         if phase>5.1:
             pg.draw.lines(s,mix(AMBER,self.dark,.64),False,branch,1)
+        inscribe(s,"IT'S A TRAP!",(41,268),(248,199,133),
+                 reveal(t,.19,1.23),tilt=-.6,
+                 sweep=lambda i: .22+.018*i+.40*clamped((t-(.93-i*.035))/.24))
         if t>1.27:
             fade=round(235*smoothstep(clamped((t-1.27)/.18)))
             veil=pg.Surface((W,H),pg.SRCALPHA)
@@ -248,8 +243,8 @@ class TrappedNestCutaway:
         else:
             self._paint_under(s,t-2.64)
         # Edge framing only; the battle HUD is not drawn over the cutaway.
-        s.fill(INK,(0,0,W,14))
-        s.fill(INK,(0,H-14,W,14))
-        pg.transform.scale(s,target.get_size(),target)
+        # Three shots; the macro and under-rock inserts each start a new push.
+        reset=2.64 if t>=2.64 else 1.56 if t>=1.56 else 0.
+        self.lens.present(s,target,t,push_t=reset)
 
 

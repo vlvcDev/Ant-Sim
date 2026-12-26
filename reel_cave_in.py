@@ -2,18 +2,12 @@
 
 from collections import Counter, deque
 from dataclasses import dataclass
-from random import Random
 
 from reel_timing import FPS
 from reel_war_map import BOTTOM, LEFT, RIGHT, TOP
 
 OPENING = 16 * FPS
 WARNING = 2 * FPS // 3
-DUST = FPS
-MIN_TRAFFIC = 6
-LARGE_MIN_TRAFFIC = 12
-LARGE_ROLL_CHANCE = .25
-LARGE_GRACE = 8 * FPS
 POLL = 6
 NEIGHBORS = ((-1, 0), (1, 0), (0, -1), (0, 1))
 
@@ -24,11 +18,7 @@ class CaveIn:
     warned_at: int
     fell_at: int | None = None
     losses: tuple = ()
-
-
-def large_roll(seed):
-    """Independent of the RNG used for spawning, maps, and combat."""
-    return Random(f"ant-arena/ore-siege/large-cave-in/v1/{seed}").random() < LARGE_ROLL_CHANCE
+    boulder: bool = True
 
 
 def _terrain(cave, forts, veins):
@@ -47,54 +37,40 @@ def _terrain(cave, forts, veins):
     return floor, protected
 
 
-def spans(cave, forts, veins):
-    """Find short cross-sections with rock on both sides, away from sites."""
-    floor, protected = _terrain(cave, forts, veins)
-    candidates = set()
-    for along, across in (((1, 0), (0, 1)), ((0, 1), (1, 0))):
-        ax, ay = along
-        bx, by = across
-        for x, y in sorted(floor):
-            if (x-bx, y-by) in floor or (x+ax-bx, y+ay-by) in floor:
-                continue
-            for width in range(1, 5):
-                cells = tuple((x+ax*i+bx*j, y+ay*i+by*j)
-                              for i in range(2) for j in range(width))
-                if not all(cell in floor for cell in cells):
-                    break
-                if (x+bx*width, y+by*width) in floor or (x+ax+bx*width, y+ay+by*width) in floor:
-                    continue
-                if (all(cell not in protected for cell in cells)
-                        and any((x-ax+bx*j, y-ay+by*j) in floor for j in range(width))
-                        and any((x+2*ax+bx*j, y+2*ay+by*j) in floor for j in range(width))):
-                    candidates.add(tuple(sorted(cells)))
-                break
-    return tuple(sorted(candidates))
+BOULDER_MASK = tuple((x,y) for y in range(-2,3) for x in range(-2,3)
+                     if abs(x)+abs(y) < 4)
+BOULDER_MIN_TRAFFIC = 6
 
 
-def junctions(cave, forts, veins):
-    """Find 15-tile footprints where at least three lanes meet beside rock."""
-    floor, protected = _terrain(cave, forts, veins)
-    eligible = floor - protected
-    candidates = set()
-    for x, y in eligible:
-        for w, h in ((3, 5), (5, 3)):
-            corners = ((x+w-1, y), (x, y+h-1), (x+w-1, y+h-1))
-            if any(pt not in eligible for pt in corners):
-                continue
-            cells = tuple((x+i, y+j) for i in range(w) for j in range(h))
-            if not all(pt in eligible for pt in cells):
-                continue
-            entrances = (
-                sum((x+i, y-1) in floor for i in range(w)),
-                sum((x+i, y+h) in floor for i in range(w)),
-                sum((x-1, y+j) in floor for j in range(h)),
-                sum((x+w, y+j) in floor for j in range(h)),
-            )
-            # Skip open-room rectangles and require at least three distinct approaches.
-            if sum(n > 0 for n in entrances) >= 3 and sum(entrances) <= 2*(w+h)-4:
-                candidates.add(cells)
-    return tuple(sorted(candidates))
+def boulder_sites(cave, forts, veins):
+    """One large rock footprint, full in a chamber or wedged in a tunnel.
+
+    Old rock may intersect the nominal footprint, but only a connected
+    component of currently open cells is blocked. Keep forts/ore untouched.
+    """
+    floor,protected=_terrain(cave,forts,veins)
+    eligible=floor-protected
+    sites=set()
+    for x,y in sorted(eligible):
+        body={(x+dx,y+dy) for dx,dy in BOULDER_MASK}
+        if body&protected&floor:continue
+        footprint=body&floor
+        if len(footprint)<7:continue
+        reached={(x,y)};pending=[(x,y)]
+        while pending:
+            px,py=pending.pop()
+            for dx,dy in NEIGHBORS:
+                p=(px+dx,py+dy)
+                if p in footprint and p not in reached:
+                    reached.add(p);pending.append(p)
+        # Require a substantial single footprint, never a few unrelated
+        # stones on opposite sides of a wall.
+        if reached!=footprint:continue
+        xs,ys=zip(*footprint)
+        if max(max(xs)-min(xs)+1,max(ys)-min(ys)+1)<4:continue
+        if min(max(xs)-min(xs)+1,max(ys)-min(ys)+1)<2:continue
+        sites.add(tuple(sorted(footprint,key=lambda p:(p[1],p[0]))))
+    return tuple(sorted(sites))
 
 
 def safe_to_close(cave, cells):
@@ -120,8 +96,10 @@ def safe_to_close(cave, cells):
     return not remaining
 
 
-def busy_span(cave, candidates, ants, *, minimum=MIN_TRAFFIC):
+def busy_span(cave, candidates, ants, *, minimum=BOULDER_MIN_TRAFFIC):
     traffic = Counter((int(ant.x), int(ant.y)) for ant in ants)
-    ranked = sorted(((-sum(traffic[cell] for cell in cells), cells) for cells in candidates))
-    return next((cells for count, cells in ranked
-                 if count <= -minimum and safe_to_close(cave, cells)), None)
+    ranked=[]
+    for cells in candidates:
+        count=sum(traffic[cell] for cell in cells)
+        if count>=minimum:ranked.append((-count,-len(cells),cells))
+    return next((cells for _,_,cells in sorted(ranked) if safe_to_close(cave,cells)),None)

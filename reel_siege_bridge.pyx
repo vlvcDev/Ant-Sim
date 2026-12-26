@@ -7,11 +7,14 @@ import numpy as np
 
 TICK_API = 1
 STATE_API = 2
+GARRISON_API = 1
+HERO_FLAG_API = 1
+LIFESTEAL_CUTOFF_API = 1
 
 cdef enum Unit:
     X, Y, TEAM, WORKER, SPEED, ANGLE, RX, RY, CARGO, CELL, SCENT, CAMP, READY, HERO
 
-def pack(list ants, double[:, ::1] units, int width, int64_t[:, ::1] economy=None):
+def pack(list ants, double[:, ::1] units, int width, int64_t[:, ::1] economy=None, object posted=None):
     cdef int i
     cdef object a, cell, camp, site
     cdef bint worker
@@ -23,7 +26,7 @@ def pack(list ants, double[:, ::1] units, int width, int64_t[:, ::1] economy=Non
         a = ants[i]
         worker = a.worker
         if economy is not None:
-            if a.garrison is not None or a.opening or a.rally_target is not None:
+            if (a.garrison is not None and (posted is None or a not in posted)) or a.opening or a.rally_target is not None:
                 return False
             if worker:
                 site = a.site
@@ -39,7 +42,7 @@ def pack(list ants, double[:, ::1] units, int width, int64_t[:, ::1] economy=Non
         units[i,<int>CELL] = -1 if cell is None else <int>cell[1]*width + <int>cell[0]
         units[i,<int>SCENT] = a.scent_steps if worker else 0
         units[i,<int>CAMP] = -1 if camp is None else camp
-        units[i,<int>READY], units[i,<int>HERO] = a.ready, a.hero_until
+        units[i,<int>READY], units[i,<int>HERO] = a.ready, a.is_hero
     return True
 
 def draw_randoms(list ants, int64_t[::1] scouts, double[:, ::1] draws, object random):
@@ -99,7 +102,7 @@ def collect_strikes(list ants, int64_t[:, ::1] hits, object randrange, int tick)
             victim = ants[j]
             strikes.setdefault(victim, []).append(attacker)
             indices[victim] = j
-        attacker.ready = tick + (randrange(5, 8) if attacker.hero_until else randrange(10, 17))
+        attacker.ready = tick + (randrange(5, 8) if attacker.is_hero else randrange(10, 17))
     return strikes, indices
 
 
@@ -230,11 +233,13 @@ def resolve_combat(object race, dict strikes, object capture_type, object hit_ty
                 dx, dy = cos(victim.angle), sin(victim.angle)
             victim.x, victim.y = race.map.shove(x, y, .83*dx, .83*dy)
             victim.recoil_x, victim.recoil_y = .24*dx, .24*dy
-            race.hit_marks.append(hit_type(tick, (x, y), (victim.x, victim.y), other))
+            race.hit_marks.append(hit_type(tick, (x, y), (victim.x, victim.y), other, (dx, dy), damage[victim]))
     if race.lifesteal and not race.overtime:
+        excluded = race._lifesteal_excluded_ant()
         for attackers in strikes.values():
             for attacker in attackers:
-                if 0 < attacker.hp < attacker.max_hp and race.heal_rng.random() < race.lifesteal:
+                if (0 < attacker.hp < attacker.max_hp and race.heal_rng.random() < race.lifesteal
+                        and attacker is not excluded):
                     attacker.hp += 1
                     attacker.healed_at = tick
     if dead:
@@ -353,11 +358,11 @@ cdef class NativeAnt:
         def __set__(self, value):
             self.store.unit_view[self.slot,<int>READY] = value
 
-    property hero_until:
+    property is_hero:
         def __get__(self):
-            return <int>self.store.unit_view[self.slot,<int>HERO]
+            return bool(self.store.unit_view[self.slot,<int>HERO])
         def __set__(self, value):
-            self.store.unit_view[self.slot,<int>HERO] = value
+            self.store.unit_view[self.slot,<int>HERO] = bool(value)
 
     property camp_target:
         def __get__(self):
@@ -450,7 +455,7 @@ cdef class NativeState:
                 counts[team] += 1
         return counts[0], counts[1], counts[2], counts[3]
 
-    def order(self, list ants, int64_t[::1] indices):
+    def order(self, list ants, int64_t[::1] indices, object posted=None):
         cdef Py_ssize_t i
         cdef NativeAnt ant
         if indices.shape[0] < len(ants):
@@ -459,7 +464,8 @@ cdef class NativeState:
             if type(ants[i]) is not NativeAnt:
                 return False
             ant = <NativeAnt>ants[i]
-            if ant.store is not self or ant.garrison is not None or ant.opening or ant.rally_target is not None:
+            if (ant.store is not self or (ant.garrison is not None and (posted is None or ant not in posted))
+                    or ant.opening or ant.rally_target is not None):
                 return False
             indices[i] = ant.slot
         return True
@@ -589,11 +595,13 @@ def resolve_indexed_combat(NativeState store, object race, dict strikes,
             else:
                 dx,dy = cos(victim.angle),sin(victim.angle)
             units[v,<int>RX],units[v,<int>RY] = .24*dx,.24*dy
-            race.hit_marks.append(hit_type(tick,(x,y),(tx,ty),other))
+            race.hit_marks.append(hit_type(tick,(x,y),(tx,ty),other,(dx,dy),damage[victim]))
     if race.lifesteal and not race.overtime:
+        excluded = race._lifesteal_excluded_ant()
         for attackers in strikes.values():
             for attacker in attackers:
-                if 0 < attacker.hp < attacker.max_hp and race.heal_rng.random() < race.lifesteal:
+                if (0 < attacker.hp < attacker.max_hp and race.heal_rng.random() < race.lifesteal
+                        and attacker is not excluded):
                     attacker.hp += 1
                     attacker.healed_at = tick
     if dead:
