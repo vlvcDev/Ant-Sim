@@ -6,7 +6,7 @@ import pygame as pg
 class FloodSurface:
     """Broad downstream swells; no instantaneous velocity/normal sparkling.
 
-    The arrival clock gives an obstacle-aware, continuous phase coordinate.
+    The physical first-wetting time gives a continuous phase coordinate.
     It follows the spillway around bends rather than resetting a sine pattern
     with each changing velocity. Physics is read-only; the wet mask is exact.
     """
@@ -27,7 +27,7 @@ class FloodSurface:
         weights=tuple(w*flow.legal[p] for p,w in zip(self.coords,self.weights))
         total=sum(weights)
         self.weights=tuple(np.divide(w,total,out=np.zeros_like(w),where=total>0) for w in weights)
-        self.arrival=self._sample(np.where(flow.legal,flow.arrival,0).astype(np.float32))
+
 
     def _sample(self,a):
         return sum(a[p]*w for p,w in zip(self.coords,self.weights))
@@ -51,7 +51,9 @@ class FloodSurface:
         # Opaque pond-colored body, with only low-contrast broad swells
         # moving along the connected route (about five tiles per period).
         # Each crest leaves a broad trough, then fades out behind the surge.
-        lag=np.maximum(0.,age-self.arrival)
+        times=frame.arrival if frame.arrival is not None else self.flow.arrival
+        arrival=self._sample(np.where(times>=0,times,age).astype(np.float32))
+        lag=np.maximum(0.,age-arrival)
         phase=lag*(2*np.pi/22.)
         swell=(.5+.5*np.cos(phase-2.2))**2
         live=np.clip(1.-lag/64.,0.,1.)
@@ -65,7 +67,7 @@ class FloodSurface:
         b=101+21*wave-6*deep
         # Fixed stable base opacity plus a slow depth/wave accent. Avoid
         # high-contrast individual cells breathing with the raw solver.
-        opacity=(105+18*deep+18*wave)*fade
+        opacity=(105+18*deep+18*wave)*fade*np.clip(.45+.55*h/.42,0,1)
         mask=np.repeat(np.repeat(frame.wet,self.res,axis=0),self.res,axis=1)
         rgba=np.stack((r,g,b,opacity),axis=-1).clip(0,255).astype(np.uint8)
         rgba[~mask]=0

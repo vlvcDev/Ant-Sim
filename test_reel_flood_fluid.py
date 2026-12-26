@@ -57,6 +57,27 @@ class FloodFluidTests(unittest.TestCase):
         event2,_=self.fixture()
         np.testing.assert_array_equal(flow_for(event2,18,open_tile).depth,wave.depth)
 
+    def test_unreached_tiles_receive_no_scripted_water(self):
+        event,cave=self.fixture()
+        # Plug the only outlet; even well beyond its nominal arrival,
+        # every other cell remains dry and contains exactly zero water.
+        source=event.lane.source
+        cave[4][3]=1
+        opened=lambda x,y:not cave[y][x]
+        frame=flow_for(event,40,opened)
+        field=event.fluid
+        self.assertEqual(int(frame.wet.sum()),1)
+        self.assertEqual(int((frame.arrival>=0).sum()),1)
+        self.assertAlmostEqual(float(frame.depth.sum()),float(frame.depth[field.source]))
+        cave[4][3]=0
+        # The front now physically propagates from the reservoir, and the
+        # previously scheduled cell does not claim an invented arrival.
+        for tick in range(41,52):
+            frame=flow_for(event,tick,opened)
+        self.assertGreater(int(frame.wet.sum()),5)
+        self.assertGreaterEqual(field.arrival_at((3,4),frame),41)
+        self.assertAlmostEqual(field.supplied-field.drained,float(frame.depth.sum()),places=3)
+
     def test_new_boulder_removes_water_and_reflects_flow_at_its_face(self):
         event,cave=self.fixture()
         open_tile=lambda x,y:not cave[y][x]
@@ -100,7 +121,7 @@ class FloodFluidTests(unittest.TestCase):
         event,cave=self.fixture()
         frame=flow_for(event,18,lambda x,y:not cave[y][x])
         skin=FloodSurface(event.fluid,10)
-        reverse=FloodFrame(frame.depth,-frame.u,-frame.v,frame.flux,frame.wet)
+        reverse=FloodFrame(frame.depth,-frame.u,-frame.v,frame.flux,frame.wet,frame.arrival)
         a=pg.surfarray.array3d(skin.surface(frame,18,1)).astype(int)
         b=pg.surfarray.array3d(skin.surface(reverse,18,1)).astype(int)
         self.assertLessEqual(np.max(np.abs(a-b)),6)

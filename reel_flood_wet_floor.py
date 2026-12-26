@@ -3,20 +3,22 @@ from random import Random
 
 import pygame as pg
 
-from reel_flash_flood import FRONT_TICKS,HOLD,WARNING
+from reel_flash_flood import HOLD,WARNING
 
 
 def wet_floor_alpha(event, point, visual_tick):
     if event.burst_at is None:
         return 0
-    depth = event.arrivals.get(point)
-    if depth is None:
+    if event.fluid is None or point not in event.arrivals:
+        return 0
+    reached=event.fluid.arrival_at(point)
+    if reached is None:
         return 0
     x,y=point
-    arrival = event.burst_at+depth*FRONT_TICKS
+    arrival = event.burst_at+reached
     # Outlying foam disappears early, while the deepest part stays slick.
     draw_from = max(arrival+7,event.warned_at+WARNING+event.crest+HOLD
-                    - (event.crest-depth*FRONT_TICKS)//5)
+                    - max(0,event.crest-reached)//5)
     age=visual_tick-draw_from
     dry_for=113+((x//3)*29+(y//3)*43+x*y)%71+(23 if point in event.deep else 0)
     if not 0 <= age < dry_for:

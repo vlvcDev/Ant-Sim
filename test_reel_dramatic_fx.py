@@ -32,6 +32,8 @@ class DramaticFxTests(TestCase):
         self.assertEqual(wet_floor_alpha(e,(1,1),t),0)
         e.burst_at=e.warned_at+WARNING
         self.assertEqual(wet_floor_alpha(e,(1,1),e.burst_at),0)
+        from reel_flood_fluid import flow_for
+        flow_for(e,e.crest+HOLD+19,lambda x,y:(x,y)!=(2,2))
         self.assertGreater(wet_floor_alpha(e,(1,1),t),0)
         self.assertEqual(wet_floor_alpha(e,(1,1),t+220),0)
         self.assertEqual(wet_floor_alpha(e,(4,4),t),0)
@@ -51,8 +53,10 @@ class DramaticFxTests(TestCase):
         from reel_flood_art import draw_spray, spray_packets, SPRAY_LIFE
 
         event=FlashFlood(Spillway((0,1),(1,0),(((1,1),),((2,1),(2,2)))),10)
-        packets=spray_packets(event,10)
-        self.assertEqual(packets,spray_packets(event,10))
+        from reel_flood_fluid import flow_for
+        frame=flow_for(event,0,lambda x,y:True)
+        packets=spray_packets(event,10,frame,0)
+        self.assertEqual(packets,spray_packets(event,10,frame,0))
         self.assertTrue(packets)
         self.assertTrue(all((p[1],p[2])==(1,1) and (p[3],p[4])==(1,0) for p in packets))
         def snap(t, visible):

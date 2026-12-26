@@ -15,7 +15,7 @@ MIN_TICK = OPENING_TRAFFIC_SECONDS * FPS + 1
 LAST_TICK = 57 * FPS
 POLL_TICKS = FPS // 2
 WARNING = 26
-FRONT_TICKS = 4
+FRONT_TICKS = 4  # Per-layer time budget only; fluid depth determines arrival.
 HOLD = 52
 DRAIN = 57
 PUSH_TICKS = 22
@@ -64,7 +64,6 @@ class FlashFlood:
     crossed: dict = field(default_factory=dict)
     burst_at: int | None = None
     fluid: object = field(default=None,init=False,repr=False,compare=False)
-    front_ticks = FRONT_TICKS
     hold_ticks = HOLD
     drain_ticks = DRAIN
 
@@ -186,8 +185,9 @@ def flood_step(match):
     dead = set()
     for ant in match.ants:
         point = cell(ant.x,ant.y)
-        front = event.arrivals.get(point)
-        if (front is not None and 0 <= age-front*FRONT_TICKS <= 8
+        front = event.fluid.arrival_at(point,flow) if point in event.arrivals else None
+        present=front is not None and event.fluid.water_at(point,flow)
+        if (present and 0 <= age-front <= 8
                 and ant not in event.crossed):
             dx,dy = event.current[point]
             sx,sy = -dy,dx
@@ -199,12 +199,12 @@ def flood_step(match):
         if motion is None:
             continue
         left,turn,dx,dy = motion
-        if front is None or not match.map.open(ant.x, ant.y):
+        if not present or not match.map.open(ant.x, ant.y):
             # Once washed onto a bank the ant can move under its own power.
             event.carried.pop(ant, None)
             event.submerged.pop(ant, None)
             continue
-        if point in event.deep and age >= front*FRONT_TICKS:
+        if point in event.deep and age >= front:
             exposure = event.submerged.get(ant, 0)+1
             event.submerged[ant] = exposure
             damage = SUBMERSION_DAMAGE.get(exposure, 0)

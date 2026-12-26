@@ -4,7 +4,7 @@ from math import atan2, sin
 
 import pygame as pg
 
-from reel_flash_flood import CARDINAL, WARNING, FRONT_TICKS, HOLD, DRAIN
+from reel_flash_flood import CARDINAL, WARNING, HOLD, DRAIN
 from reel_pool import tint_pool_floor
 from reel_flood_fluid import flow_for
 from reel_flood_surface import FloodSurface
@@ -15,15 +15,18 @@ SPRAY_LIFE = 15
 SPRAY_LIMIT = 18
 
 
-def foam_edges(arrivals, layers_wet):
-    """Edges of water still advancing, not shoreline or interior streaks."""
-    for (x,y),depth in arrivals.items():
-        if depth > layers_wet:
-            continue
+def foam_edges(wet, legal):
+    """Trace the physical wet/dry interface, not the scripted route."""
+    for x,y in sorted(wet):
         for dx,dy in CARDINAL:
-            later = arrivals.get((x+dx,y+dy))
-            if later is not None and later > layers_wet:
-                yield (x,y,dx,dy)
+            nxt=x+dx,y+dy
+            if nxt in legal and nxt not in wet:
+                yield x,y,dx,dy
+
+
+def wet_points(event, frame):
+    field=event.fluid
+    return {p for p in event.arrivals if field.water_at(p,frame)}
 
 
 def edge_line(x,y,dx,dy,size):
@@ -67,23 +70,24 @@ def draw_crest(surface, edge, size, bend, phase):
                      (px-dx*(width-1),py-dy*(width-1)))
 
 
-def spray_packets(event, cell):
-    """Stable visual-only droplets, sampled from each moving foam edge."""
-    packets = []
-    for layer in range(len(event.lane.layers)-1):
-        edges = list(foam_edges(event.arrivals,layer))
-        rng = Random(f"ore-flood-spray/v1/{event.warned_at}/{layer}")
-        rng.shuffle(edges)
-        for x,y,dx,dy in edges[:min(SPRAY_LIMIT, (len(edges)+2)//2)]:
-            start,end = edge_line(x,y,dx,dy,cell)
-            for _ in range(3):
-                along = rng.uniform(.16,.86)
-                px,py = (a+(b-a)*along for a,b in zip(start,end))
-                forward,side = rng.uniform(.35,1.15),rng.uniform(-.85,.85)
-                when = layer*FRONT_TICKS+rng.randrange(FRONT_TICKS)
-                packets.append((when,x,y,dx,dy,px,py,forward,side,
-                                rng.uniform(1.7,3.3),rng.randrange(1,4)))
-    return tuple(sorted(packets,key=lambda p:p[0]))
+def spray_packets(event, cell, frame, tick):
+    """Droplets emitted from the physical advancing front on this solver tick."""
+    wet=wet_points(event,frame)
+    field=event.fluid
+    edges=[edge for edge in foam_edges(wet,event.arrivals)
+           if (first:=field.arrival_at(edge[:2],frame)) is not None
+           and 0<=tick-first<4]
+    rng=Random(f"ore-flood-spray/v2/{event.warned_at}/{tick}")
+    rng.shuffle(edges)
+    packets=[]
+    for x,y,dx,dy in edges[:min(SPRAY_LIMIT, (len(edges)+2)//3)]:
+        start,end=edge_line(x,y,dx,dy,cell)
+        for _ in range(2):
+            along=rng.uniform(.16,.86)
+            px,py=(a+(b-a)*along for a,b in zip(start,end))
+            packets.append((tick,x,y,dx,dy,px,py,rng.uniform(.35,1.15),
+                            rng.uniform(-.85,.85),rng.uniform(1.7,3.3),rng.randrange(1,4)))
+    return tuple(packets)
 
 
 def draw_spray(s, packets, wave, cell, open_tile):
@@ -114,7 +118,8 @@ class FloodPainter:
         self.event = None
         self.tiles = {}
         self.spray = spray
-        self.packets = ()
+        self.packets = []
+        self.spray_tick = -1
         self.skin = None
 
     def draw(self,s,event,visual_tick,cell,terrain,cave,visible=None,*,ants=(),ant_poses=None):
@@ -136,21 +141,22 @@ class FloodPainter:
         if self.event is not event:
             self.event = event
             self.tiles.clear()
-            self.packets = spray_packets(event,cell) if self.spray else ()
+            self.packets = []
+            self.spray_tick=-1
             self.skin = None
         wave = age-WARNING
-        layers_wet = int(wave//FRONT_TICKS)
         drain = max(0.,(wave-event.crest-HOLD)/DRAIN)
         fade=max(0.,(1-drain)**1.3) if drain<1 else 0.
         if not fade:return
         flow=flow_for(event,wave,lambda x,y:0<=y<len(cave) and 0<=x<len(cave[y]) and not cave[y][x])
         if self.skin is None:self.skin=FloodSurface(event.fluid,cell)
         field=event.fluid
+        wet=wet_points(event,flow)
         filtered=self.skin.filtered_fields(flow,wave)
         smooth_depth,smooth_u,smooth_v=filtered
         shading=self.skin.surface(flow,wave,fade,filtered)
-        for (x,y),depth in event.arrivals.items():
-            if depth > layers_wet or not open_tile(x,y):
+        for x,y in sorted(wet):
+            if not open_tile(x,y):
                 continue
             tile = self.tiles.get((x,y))
             if tile is None:
@@ -159,13 +165,15 @@ class FloodPainter:
                 self.tiles[x,y] = tile
             # A stable tint keeps the whole surge visually connected.
             # The first film settles rapidly; the solver never pumps opacity.
-            settled=min(1.,max(0.,(wave-depth*FRONT_TICKS)/5.))
-            alpha=round((180+52*settled)*fade)
+            first=field.arrival_at((x,y),flow)
+            j,i=y-field.top,x-field.left
+            settled=min(1.,max(0.,(wave-first)/5.))
+            depth_gain=min(1.,max(.28,float(smooth_depth[j,i])/.48))
+            alpha=round((180+52*settled)*fade*depth_gain)
             tile.set_alpha(alpha)
             s.blit(tile,(x*cell,y*cell))
             area=pg.Rect(x*cell,y*cell,cell,cell)
             s.blit(shading,area,area.move(-self.skin.box.x,-self.skin.box.y))
-        phase = (wave % FRONT_TICKS)/FRONT_TICKS
         # Small foam rings mark where an ant went under. They fade into the
         # water, with no persistent marks or extra HUD elements.
         for tick,x,y,_ in reversed(event.drowned):
@@ -185,9 +193,11 @@ class FloodPainter:
                     if not open_tile(tx,ty):continue
                     area=rect.clip(pg.Rect(tx*cell,ty*cell,cell,cell))
                     s.blit(foam,area,area.move(-rect.x,-rect.y))
-        for edge in foam_edges(event.arrivals,layers_wet):
+        for edge in foam_edges(wet,event.arrivals):
             x,y,dx,dy = edge
             if open_tile(x,y) and open_tile(x+dx,y+dy):
+                first=field.arrival_at((x,y),flow)
+                if wave-first>12:continue
                 bend = bend_side(edge,event.current[x,y],cave)
                 j,i=y-field.top,x-field.left
                 pressure=float(smooth_depth[j,i])
@@ -205,12 +215,12 @@ class FloodPainter:
                         alpha=round((1-n/(w+.1))*212*fade)
                         lay.set_at((px,py),(*FOAM,alpha))
                 s.blit(lay,(x*cell,y*cell))
-                draw_crest(s,edge,cell,bend,phase)
+                draw_crest(s,edge,cell,bend,min(1.,(wave-first)/4.))
         # Where the pressure front hits rock, small attached eddies boil
         # at the actual collision face rather than outlining every shore.
         if wave<event.crest+14:
-            for (x,y),depth in event.arrivals.items():
-                if depth>layers_wet or not open_tile(x,y):continue
+            for x,y in sorted(wet):
+                if not open_tile(x,y):continue
                 j,i=y-field.top,x-field.left
                 u,v=float(smooth_u[j,i]),float(smooth_v[j,i])
                 h=float(smooth_depth[j,i])
@@ -229,7 +239,12 @@ class FloodPainter:
                     pg.draw.circle(lay,(*FOAM,round(min(105,force*240)*fade)),
                                    (center[0]-x*cell,center[1]-y*cell),r)
                     s.blit(lay,(x*cell,y*cell))
-        if self.packets and wave < event.crest + SPRAY_LIFE:
+        if self.spray:
+            # Each solver tick produces a deterministic set, independent
+            # of video frame rate and whether the camera is slowed down.
+            for tick in range(self.spray_tick+1,min(int(wave)+1,len(field.frames))):
+                self.packets.extend(spray_packets(event,cell,field.frames[tick],tick))
+                self.spray_tick=tick
             draw_spray(s,self.packets,wave,cell,open_tile)
         # Actual ants being swept along the current leave small local bow
         # waves and foam behind them, under the sprite. Limit to one per
@@ -254,6 +269,6 @@ class FloodPainter:
             rect=stamp.get_rect(center=(int(ax*cell),int(ay*cell)))
             for ty in range(rect.top//cell,(rect.bottom-1)//cell+1):
                 for tx in range(rect.left//cell,(rect.right-1)//cell+1):
-                    if (tx,ty) not in event.arrivals or event.arrivals[tx,ty]>layers_wet or not open_tile(tx,ty):continue
+                    if (tx,ty) not in wet or not open_tile(tx,ty):continue
                     area=rect.clip(pg.Rect(tx*cell,ty*cell,cell,cell))
                     s.blit(stamp,area,area.move(-rect.x,-rect.y))

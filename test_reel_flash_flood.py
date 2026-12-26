@@ -162,8 +162,8 @@ class FloodArtTests(unittest.TestCase):
     def test_foam_traces_only_the_leading_edge(self):
         from reel_flood_art import foam_edges
         arrivals = {(4,5): 0,(5,5): 1,(5,6): 2,(6,5): 2}
-        self.assertEqual(set(foam_edges(arrivals,1)),{(5,5,0,1),(5,5,1,0)})
-        self.assertEqual(set(foam_edges(arrivals,2)),set())
+        self.assertEqual(set(foam_edges({(4,5),(5,5)},arrivals)),{(5,5,0,1),(5,5,1,0)})
+        self.assertEqual(set(foam_edges(set(arrivals),arrivals)),set())
 
     def test_crest_widens_only_where_it_turns_against_a_wall(self):
         import pygame as pg
@@ -214,12 +214,12 @@ class FloodArtTests(unittest.TestCase):
         terrain = pg.Surface((60,60))
         terrain.fill((42,69,53))
         painter = FloodPainter()
-        point = (39,37)
+        point = (39,39)
         before = terrain.copy()
-        painter.draw(before,event,start+2,10,terrain,cave)
+        painter.draw(before,event,start,10,terrain,cave)
         self.assertEqual(before.get_at(point)[:3], FOAM)
         for tick,visible in ((start+FRONT_TICKS,None),
-                             (start+2,lambda x,y: (x,y)!=(3,4))):
+                             (start,lambda x,y: (x,y)!=(3,4))):
             out = terrain.copy()
             painter.draw(out,event,tick,10,terrain,cave,visible=visible)
             self.assertNotEqual(out.get_at(point)[:3], FOAM)

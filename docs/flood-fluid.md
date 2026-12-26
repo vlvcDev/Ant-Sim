@@ -6,23 +6,25 @@ The design is inspired by [Mei, Decaudin and Hu (2007)](https://evasion.inrialpe
 The flood uses stronger downhill pressure, lower viscosity and a supplied
 pond outlet, whereas acid uses a thicker, slowly settling liquid.
 
-A deterministic preselected spillway still determines the eligible
-connected cave floor and original arrival schedule. An incoming thin film
-is admitted as each layer becomes active; stronger volume and momentum
-enter from the pond mouth and flow through shared cell faces. Each face
-uses equal and opposite volume transfers, with a donor limit preventing
-negative depths. Rock, dry/unreached tiles, and newly blocked tiles stop
-the flow. Once supply stops, water drains and the original wet-floor
-aftermath remains. Supply and drainage are explicitly accounted for.
+A deterministic preselected spillway defines only the eligible connected
+cave floor and the event time budget. The reservoir at the pond mouth is
+the sole source. A depth contour with wet/dry hysteresis (0.18/0.065) follows
+the pressure-driven face flux into initially dry cells. Each face uses
+equal and opposite volume transfers with a donor limit preventing negative
+depths. Rock and new boulders stop flow. Each tile's recorded first actual
+wetting time controls the gameplay and art; a disconnected cell never
+receives a scripted film or magically becomes wet. Once supply stops, water
+drains and only the actual wetted floor remains dark. Source and drainage
+mass are explicitly accounted for.
 
 The actual calculated velocity bends the movement of ants being carried
 by the flood. The original downstream impulse, carry speed, drowning
-damage, timing, source selection and connectivity constraints remain in
-place. Match RNG is unchanged; match outcomes can change due to the local
-current. Neither fog nor rendering controls the physics.
+damage, source selection and connectivity constraints remain in
+place. The first wetting time and retreat of the physical water now set
+the carry/damage start and end. Match RNG is unchanged; outcomes can change. Neither fog nor rendering controls the physics.
 
 The surface retains the original pond-tinted cave texture with
-stable opacity, broad low-contrast swells following the spillway arrival
+stable opacity, broad low-contrast swells following the physical arrival
 coordinate, and spatially fixed foamy crest shoulders and wall-contact
 eddies. Depth and current shading use a causal seven-tick filter of cached
 physics frames; they cannot change wave phase. Small directional wakes
