@@ -27,6 +27,7 @@ from reel_fire_trio_art import FireTrioPainter
 from reel_acid_volley_art import AcidVolleyPainter
 from reel_rubble import draw_rubble, make_rubble, make_dust, draw_dust as _boulder_dust
 from reel_stone_veins import stone_layers, mineral_tint, stone_look
+from reel_stone_bevel import stone_bevel
 from reel_pool import MineralPool
 from reel_cave_in import WARNING as CAVE_WARNING
 from reel_ore import draw_site, site_styles
@@ -331,11 +332,14 @@ def stand_ring(surface, fort, cave, age, team_color, *, visible=None):
             surface.blit(edge, cell, cell.move(-x, -y))
 
 
-def _boulder(surface, box, palette, lift=0, fracture=0.):
+def _boulder(surface, box, palette, lift=0, fracture=0., *, bevel=True):
     """Draw one faceted stone, its resting silhouette inside the collision tiles."""
+    # Compose into a transparent native-pixel sprite so the wall bevel
+    # follows the actual silhouette instead of the camera rectangle.
+    target=surface
+    surface=pg.Surface(box.size,pg.SRCALPHA)
     def xy(x,y):
-        return (round(box.left + x*box.w),
-                round(box.top + y*box.h - lift))
+        return (round(x*box.w),round(y*box.h))
 
     def facet(color, points):
         pg.draw.polygon(surface,color,[xy(x,y) for x,y in points])
@@ -374,6 +378,8 @@ def _boulder(surface, box, palette, lift=0, fracture=0.):
                 pg.draw.lines(surface,mix(stone,palette.shadow,.73),False,pts,2)
                 pg.draw.lines(surface,mix(stone,palette.edge,.40),False,
                               [(x+1,y+1) for x,y in pts],1)
+    if bevel:stone_bevel(surface,palette,width=2)
+    target.blit(surface,(box.x,box.y-lift))
 
 
 def _boulder_rebound(age,height):
@@ -399,7 +405,15 @@ def _landed_boulder(surface,box,palette,age,visible,*,cave=None,cells=()):
     bounds=box.move(0,-hop).clip(surface.get_clip())
     if not bounds:return
     sprite=pg.Surface(box.size,pg.SRCALPHA)
-    _boulder(sprite,sprite.get_rect(),palette,fracture=fracture)
+    _boulder(sprite,sprite.get_rect(),palette,fracture=fracture,bevel=False)
+    if cave is not None and hop==0:
+        # Clip open corners before the bevel so the visible edge has the
+        # very same lip even where the collision footprint is tile-stepped.
+        for ty in range(box.top//CELL,(box.bottom-1)//CELL+1):
+            for tx in range(box.left//CELL,(box.right-1)//CELL+1):
+                if 0<=ty<len(cave) and 0<=tx<len(cave[0]) and not cave[ty][tx] and (tx,ty) not in cells:
+                    sprite.fill((0,0,0,0),pg.Rect(tx*CELL-box.x,ty*CELL-box.y,CELL,CELL))
+    stone_bevel(sprite,palette,width=2)
     for ty in range(bounds.top//CELL,(bounds.bottom-1)//CELL+1):
         for tx in range(bounds.left//CELL,(bounds.right-1)//CELL+1):
             if visible is not None and not visible(tx,ty):continue

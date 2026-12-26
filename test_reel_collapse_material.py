@@ -17,7 +17,7 @@ class CollapseMaterialTests(unittest.TestCase):
                 self.assertEqual(material.edge,tuple(round(x+(y-x)*.32) for x,y in zip(material.rock,cave.edge)))
                 self.assertLess(max(material.edge),max(cave.edge))
                 self.assertNotEqual(collapse_material(cave,(1,2,3),(130,102,80)).rock,material.rock)
-    def test_boulder_facets_extend_to_silhouette_without_ink_ring(self):
+    def test_boulder_has_directional_wall_lip_without_ink_ring(self):
         from reel_art import _boulder, INK, mix
         for cave in PALETTES.values():
             material=collapse_material(cave)
@@ -30,6 +30,9 @@ class CollapseMaterialTests(unittest.TestCase):
             self.assertFalse(any(tuple(p)[:3]==old_outline for p in opaque))
             self.assertTrue(s.get_at((3,12)).a)
             self.assertNotEqual(s.get_at((3,12))[:3],old_outline)
+            top_rim=mix(material.rock,material.edge,.18/.32)
+            self.assertEqual(s.get_at((20,2))[:3],top_rim)
+            self.assertEqual(s.get_at((20,48))[:3],material.edge)
 
     def test_warning_landing_fragments_and_dust_share_one_material(self):
         pg.display.init()

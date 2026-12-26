@@ -12,6 +12,7 @@ from random import Random
 import pygame as pg
 
 from reel_event_light import fall_light
+from reel_stone_bevel import stone_bevel
 from reel_timing import FPS
 
 MAX_CHUNKS=42
@@ -220,6 +221,7 @@ def draw_rubble(surface,chunks,age,palette,cell,*,lit=False,visible=None,cave=No
             tone=mix(stone,palette.edge,.62*light)
             tone=mix(tone,palette.shadow,.29*(1-light))
             pg.draw.polygon(layer,tone,((center,center),a,b))
+        if r>=3:stone_bevel(layer,palette,width=1)
         _tile_blit(surface,layer,layer.get_rect(center=(x,fy-round(pose.lift))),cave,cell,visible,
                    floor_only=pose.lift<.5)
 
