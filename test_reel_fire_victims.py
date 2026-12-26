@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace as NS
 import pygame as pg
 from reel_fire_trio import BurnImpact
-from reel_fire_victims import FireVictims, ASH_TICKS, BODY_TICKS, BODY_OPACITY, burn_body, ash_grains
+from reel_fire_victims import FireVictims, ASH_TICKS, BODY_TICKS, BODY_OPACITY, ASH_OPACITY, AshGrain, burn_body, ash_grains
 from reel_hit_spray import HitSpray
 
 class FireVictimTests(unittest.TestCase):
@@ -59,6 +59,17 @@ class FireVictimTests(unittest.TestCase):
         blocked=ash_grains(wall,10,100,0,self.dead)
         self.assertTrue(all(0<=x<50 for g in blocked for x,y,z in g.positions))
         self.assertEqual(ash_grains(self.cave,10,100,0,self.alive),())
+
+    def test_ash_pixel_opacity_is_capped_at_quarter(self):
+        p=FireVictims(self.event,self.cave,10)
+        grain=AshGrain(0,((40.,50.,0.),),1,1.)
+        self.assertEqual(ASH_OPACITY,64)
+        self.target.fill((0,0,0))
+        p._ash_pixel(self.target,self.cave,self.target.get_rect(),None,grain,40,50,(255,255,255),1.)
+        self.assertEqual(tuple(self.target.get_at((40,50)))[:3],(64,64,64))
+        self.target.fill((0,0,0))
+        p._ash_pixel(self.target,self.cave,self.target.get_rect(),None,grain,40,50,(255,255,255),.5)
+        self.assertEqual(tuple(self.target.get_at((40,50)))[:3],(32,32,32))
 
     def test_generic_blood_spray_is_not_added_for_fire_contacts(self):
         hit=NS(tick=169,contact=(4.,5.),displaced=(4.,5.),team=0,direction=(1.,0.),damage=6,fatal=True)

@@ -10,6 +10,7 @@ from reel_siege_fx import blend
 
 BODY_TICKS=25
 ASH_TICKS=180
+ASH_OPACITY=64  # Maximum alpha per ash grain (25%); bodies and embers are unchanged.
 ASH_DRIFT_TICKS=40
 ASH_MAX_DELAY=8
 COAL=(24,18,23)
@@ -142,7 +143,7 @@ class FireVictims:
             if not clip.inflate(100,100).collidepoint(cx,cy):continue
             radius=round(self.cell*.55)
             layer=pg.Surface((radius*2+1,radius*2+1),pg.SRCALPHA)
-            pg.draw.ellipse(layer,(*COAL,round(128*fade)),(1,radius//2,radius*2-1,radius+2))
+            pg.draw.ellipse(layer,(*COAL,round(ASH_OPACITY*fade)),(1,radius//2,radius*2-1,radius+2))
             rect=layer.get_rect(center=(cx,cy))
             # A faint residue stays at the point of contact; most ash now
             # settles downwind instead of piling up in the same spot.
@@ -156,7 +157,7 @@ class FireVictims:
     def _ash_pixel(self,surface,cave,clip,visible,grain,x,y,color,fade):
         px,py=round(x),round(y)
         layer=pg.Surface((grain.size,grain.size),pg.SRCALPHA)
-        layer.fill((*color,round(175*grain.shade*max(0.,min(1.,fade)))))
+        layer.fill((*color,round(ASH_OPACITY*grain.shade*max(0.,min(1.,fade)))))
         _sprite_mask_blit(surface,layer,layer.get_rect(center=(px,py)),
                           cave,self.cell,clip,visible)
 
