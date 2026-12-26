@@ -5,7 +5,7 @@ from math import atan2, sin
 import pygame as pg
 import numpy as np
 
-from reel_flash_flood import CARDINAL, WARNING, HOLD, DRAIN
+from reel_flash_flood import CARDINAL, WARNING
 from reel_pool import tint_pool_floor
 from reel_flood_fluid import flow_for
 from reel_flood_surface import FloodSurface
@@ -165,11 +165,10 @@ class FloodPainter:
             self.spray_tick=-1
             self.skin = None
         wave = age-WARNING
-        drain = max(0.,(wave-event.crest-HOLD)/DRAIN)
-        fade=max(0.,(1-drain)**1.3) if drain<1 else 0.
-        if not fade:return
+        # Actual depth and recession replace the old synchronized fade.
+        fade=1.
         flow=flow_for(event,wave,lambda x,y:0<=y<len(cave) and 0<=x<len(cave[y]) and not cave[y][x])
-        if self.skin is None:self.skin=FloodSurface(event.fluid,cell)
+        if self.skin is None:self.skin=FloodSurface(event.fluid,cell,terrain)
         field=event.fluid
         wet=wet_points(event,flow)
         filtered=self.skin.filtered_fields(flow,wave)
@@ -188,31 +187,16 @@ class FloodPainter:
             first=field.arrival_at((x,y),flow)
             j,i=y-field.top,x-field.left
             settled=min(1.,max(0.,(wave-first)/5.))
-            depth_gain=min(1.,max(.28,float(smooth_depth[j,i])/.48))
-            alpha=round((180+52*settled)*fade*depth_gain)
+            depth_gain=min(1.,max(0.,(float(flow.depth[j,i])-.065)/.38))
+            # Fresh advancing film is slightly more visible than retreating
+            # thin water; fully flooded ground exactly matches the pond tint.
+            if wave<field.source_end and wave-first<3:
+                depth_gain=max(.44,depth_gain)
+            alpha=round((220+35*settled)*depth_gain)
             tile.set_alpha(alpha)
             s.blit(tile,(x*cell,y*cell))
             area=pg.Rect(x*cell,y*cell,cell,cell)
             s.blit(shading,area,area.move(-self.skin.box.x,-self.skin.box.y))
-        # Small foam rings mark where an ant went under. They fade into the
-        # water, with no persistent marks or extra HUD elements.
-        for tick,x,y,_ in reversed(event.drowned):
-            loss_age = visual_tick-tick
-            if loss_age >= 12:
-                break
-            if loss_age < 0 or not open_tile(int(x),int(y)):
-                continue
-            radius = max(2, round(cell*(.20+loss_age*.062)))
-            at = round(x*cell),round(y*cell)
-            foam = pg.Surface((2*radius+3,2*radius+3),pg.SRCALPHA)
-            pg.draw.circle(foam,(*FOAM,round(205*(1-loss_age/12))),
-                           (radius+1,radius+1),radius,max(1,3-round(loss_age/5)))
-            rect=foam.get_rect(topleft=(at[0]-radius-1,at[1]-radius-1))
-            for ty in range(rect.top//cell,(rect.bottom-1)//cell+1):
-                for tx in range(rect.left//cell,(rect.right-1)//cell+1):
-                    if not open_tile(tx,ty):continue
-                    area=rect.clip(pg.Rect(tx*cell,ty*cell,cell,cell))
-                    s.blit(foam,area,area.move(-rect.x,-rect.y))
         for edge in foam_edges(wet,event.arrivals):
             x,y,dx,dy = edge
             if open_tile(x,y) and open_tile(x+dx,y+dy):

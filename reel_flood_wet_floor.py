@@ -3,7 +3,7 @@ from random import Random
 
 import pygame as pg
 
-from reel_flash_flood import HOLD,WARNING
+from reel_flash_flood import WARNING
 
 
 def wet_floor_alpha(event, point, visual_tick):
@@ -11,14 +11,18 @@ def wet_floor_alpha(event, point, visual_tick):
         return 0
     if event.fluid is None or point not in event.arrivals:
         return 0
-    reached=event.fluid.arrival_at(point)
-    if reached is None:
-        return 0
+    field=event.fluid
+    wave_age=visual_tick-event.burst_at
+    if wave_age<0 or not field.frames:return 0
+    frame=field.frames[min(int(wave_age),len(field.frames)-1)]
     x,y=point
-    arrival = event.burst_at+reached
-    # Outlying foam disappears early, while the deepest part stays slick.
-    draw_from = max(arrival+7,event.warned_at+WARNING+event.crest+HOLD
-                    - max(0,event.crest-reached)//5)
+    j,i=y-field.top,x-field.left
+    if not (0<=j<field.height and 0<=i<field.width):return 0
+    if frame.last_wet is None or frame.last_wet[j,i]<0:return 0
+    if frame.wet[j,i] and visual_tick<event.warned_at+event.duration:return 0
+    # Dark rock is revealed as each *individual* tile drains. The film
+    # remains for a while, then dries rather than fading the whole wave.
+    draw_from=event.burst_at+int(frame.last_wet[j,i])+1
     age=visual_tick-draw_from
     dry_for=113+((x//3)*29+(y//3)*43+x*y)%71+(23 if point in event.deep else 0)
     if not 0 <= age < dry_for:

@@ -8,6 +8,7 @@ from random import Random
 
 from reel_timing import FPS
 from reel_flood_tumble import Tumble
+from reel_flood_deaths import WallCrush, wall_contact, sinking_snapshot
 
 CARDINAL = ((1, 0), (0, 1), (-1, 0), (0, -1))
 FLOOD_ROLL_CHANCE = .30
@@ -20,7 +21,7 @@ FRONT_TICKS = 4  # Per-layer time budget only; fluid depth determines arrival.
 HOLD = 52
 DRAIN = 57
 PUSH_TICKS = 22
-SUBMERSION_DAMAGE = {1: 2, 5: 2, 11: 2}
+SUBMERSION_DAMAGE = {1:3, 2:2, 5:3, 9:4, 14:4, 19:4}
 MIN_FOOTPRINT = 100
 MAX_FOOTPRINT = 240
 MAX_REACH = 24
@@ -61,6 +62,8 @@ class FlashFlood:
     submerged: dict = field(default_factory=dict)
     tumbles: dict = field(default_factory=dict,repr=False,compare=False)
     drowned: list = field(default_factory=list)
+    sinking: list = field(default_factory=list,repr=False)
+    crushed: list = field(default_factory=list)
     deep: frozenset = field(init=False)
     displacement: dict = field(default_factory=dict)
     crossed: dict = field(default_factory=dict)
@@ -172,6 +175,11 @@ def choose_spill(match):
     return best
 
 
+def dangerous_water(depth, speed):
+    """Submersion risk follows actual water depth and current, not route shape."""
+    return depth>=.26 or (depth>=.18 and speed>=.055)
+
+
 def flood_step(match):
     event = match.flash_flood
     if event is None:
@@ -219,10 +227,17 @@ def flood_step(match):
             tumble=event.tumbles.get(ant)
             if tumble is not None:tumble.release_at(match.tick)
             continue
-        if point in event.deep and age >= front:
+        j,i=point[1]-event.fluid.top,point[0]-event.fluid.left
+        depth=float(flow.depth[j,i])
+        current=hypot(float(flow.u[j,i]),float(flow.v[j,i]))
+        if dangerous_water(depth,current):
             exposure = event.submerged.get(ant, 0)+1
             event.submerged[ant] = exposure
             damage = SUBMERSION_DAMAGE.get(exposure, 0)
+            # A high head or fast arrival can overcome a normal soldier on
+            # contact; only briefly swept / shallow units get a chance out.
+            if exposure==1 and (depth>=.48 or current>=.17):
+                damage=4
             if damage:
                 ant.hp -= damage
                 ant.hit_at = match.tick
@@ -231,6 +246,9 @@ def flood_step(match):
                     team = ant.colony["id"]
                     loss = (match.tick, ant.x, ant.y, team)
                     event.drowned.append(loss)
+                    event.sinking.append(sinking_snapshot(
+                        ant,event.tumbles.get(ant),match.tick,
+                        event.fluid.direction(point,flow,event.current[point])))
                     match.noncombat_defeats.append(loss)
                     match.last_loss[team] = match.tick
                     dead.add(ant)
@@ -238,6 +256,7 @@ def flood_step(match):
                     event.submerged.pop(ant, None)
                     event.tumbles.pop(ant,None)
                     continue
+        # Shallow patches pause exposure; leaving the flood clears it.
         # Follow the current as it bends, including at the edges of the lane.
         # slide() still prevents movement through rock.
         dx,dy = event.fluid.direction(point,flow,event.current[point])
@@ -245,7 +264,27 @@ def flood_step(match):
         strength=event.fluid.carry_strength(point,flow)
         speed = (.19 + .52*left/PUSH_TICKS)*strength
         x,y = ant.x,ant.y
-        xx,yy = match.map.slide(x,y,x+speed*(dx+.18*turn*sx),y+speed*(dy+.18*turn*sy))
+        tx,ty=x+speed*(dx+.18*turn*sx),y+speed*(dy+.18*turn*sy)
+        xx,yy = match.map.slide(x,y,tx,ty)
+        collision=wall_contact(match.map,x,y,tx,ty,xx,yy)
+        if collision is not None:
+            (cx,cy),normal,rock=collision
+            # A substantial rush straight into a solid bank is lethal.
+            # Gentle glancing movement is still handled by ordinary slide.
+            team=ant.colony["id"]
+            event.crushed.append(WallCrush(match.tick,cx,cy,team,normal,rock))
+            damage=ant.hp
+            ant.x,ant.y=cx-.03*normal[0],cy-.03*normal[1]
+            ant.hp=0
+            ant.hit_at=match.tick
+            match.note_external_damage(ant,damage,normal)
+            match.noncombat_defeats.append((match.tick,ant.x,ant.y,team))
+            match.last_loss[team]=match.tick
+            dead.add(ant)
+            event.carried.pop(ant,None)
+            event.submerged.pop(ant,None)
+            event.tumbles.pop(ant,None)
+            continue
         ant.x,ant.y = xx,yy
         traveled=hypot(xx-x,yy-y)
         event.displacement[ant] = event.displacement.get(ant,0.)+traveled

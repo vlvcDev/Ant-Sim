@@ -29,12 +29,15 @@ class FloodFrame:
     arrival: np.ndarray | None = None
     impacts: np.ndarray | None = None
     foam: np.ndarray | None = None
+    last_wet: np.ndarray | None = None
 
 
 class FloodFlow:
     def __init__(self,lane,arrivals,crest,hold,drain,elevation=None):
         self.lane=lane
         self.crest,self.hold,self.drain=crest,hold,drain
+        self.source_end=max(10,crest)
+        self.end=crest+hold+drain
         self.cells=tuple(sorted(set(arrivals)|{lane.source}))
         xs,ys=zip(*self.cells)
         self.left,self.top=min(xs),min(ys)
@@ -57,10 +60,21 @@ class FloodFlow:
             bed=-.024*along-.036*route+.07*np.sin(xx*.79+yy*.53)+.05*np.sin(xx*1.29-yy*.91)
         else:
             bed=np.array(elevation[self.top:self.top+self.height,self.left:self.left+self.width],dtype=np.float32,copy=True)
+        # Gravity-driven recession: spaced sinks on genuinely lower
+        # terrain within the legal footprint, not a uniform alpha fade.
+        self.sinks=[]
+        ranked=sorted(((float(bed[j,i]),j,i) for _,_,j,i in self.local
+                       if (j,i)!=self.source),key=lambda row:row)
+        count=max(1,min(7,len(self.cells)//31+1))
+        for _,j,i in ranked:
+            if all((j-y)**2+(i-x)**2>=3.5**2 for y,x in self.sinks):
+                self.sinks.append((j,i))
+                if len(self.sinks)>=count:break
         self.field=LiquidField(np.zeros(mask.shape,bool),bed,np.zeros(mask.shape,np.float32),
                                gravity=.32,drag=.91,max_transfer=.78,restitution=.75)
         self.frames=[]
         self.wet=np.zeros(mask.shape,bool)
+        self.last_wet=np.full(mask.shape,-1,np.int32)
         self.foam_mass=np.zeros(mask.shape,np.float32)
         self.supplied=0.
         self.drained=0.
@@ -80,9 +94,10 @@ class FloodFlow:
                 self.field.set_mask(active)
                 self.drained+=max(0.,before-float(self.field.depth.sum(dtype=np.float64)))
                 sy,sx=self.source
-                draining=tick>self.crest+self.hold
+                draining=tick>=self.source_end
                 if not draining and active[sy,sx]:
-                    inflow=min(SOURCE_RATE,max(0.,SOURCE_HEAD-float(self.field.depth[sy,sx])))
+                    release=min(1.,max(0.,(self.source_end-tick)/10.))
+                    inflow=min(SOURCE_RATE*release,max(0.,SOURCE_HEAD-float(self.field.depth[sy,sx])))
                     before_source=float(self.field.depth[sy,sx])
                     self.field.depth[sy,sx]+=inflow
                     self.supplied+=float(self.field.depth[sy,sx])-before_source
@@ -90,8 +105,14 @@ class FloodFlow:
                 for _ in range(SUBSTEPS):
                     old_depth=self.field.depth.copy()
                     if draining:
-                        self.field.depth[sy,sx]*=.72
-                        self.field.step(.916,solid_faces=solid)
+                        # Turn off the outlet and lower the head at local
+                        # basin outlets. Nearby liquid is pulled into those
+                        # sinks by the shared-face pressure solver.
+                        for sink_y,sink_x in self.sinks:
+                            self.field.depth[sink_y,sink_x]*=.18
+                        remaining=self.end-tick
+                        seep=.990 if remaining>35 else .955
+                        self.field.step(seep,solid_faces=solid)
                     else:self.field.step(solid_faces=solid)
                     self._advect_foam(old_depth)
                 if draining:
@@ -103,10 +124,12 @@ class FloodFlow:
                 self.wet=active&((h>=WET_DEPTH)|(self.wet&(h>=DRY_DEPTH)))
                 first=self.wet&(self.arrival<0)
                 self.arrival[first]=tick
+                self.last_wet[self.wet]=tick
                 u,v=self.field.velocity()
                 self.frames.append(FloodFrame(h.copy(),u,v,self.field.velocity_strength(),
                                               self.wet.copy(),self.arrival.copy(),self.field.impacts.copy(),
-                                              np.clip(self.foam_mass/np.maximum(h,.18),0,1)))
+                                              np.clip(self.foam_mass/np.maximum(h,.18),0,1),
+                                              self.last_wet.copy()))
         return self.frames[i]
 
     def _advect_foam(self,prior_depth):
@@ -131,7 +154,7 @@ class FloodFlow:
         if age<=lo or lo+1>=len(self.frames):return a
         b=self.frames[lo+1];t=age-lo
         return FloodFrame(*(x+(y-x)*t for x,y in zip((a.depth,a.u,a.v,a.flux),
-                                                      (b.depth,b.u,b.v,b.flux))),a.wet,a.arrival,a.impacts,a.foam)
+                                                      (b.depth,b.u,b.v,b.flux))),a.wet,a.arrival,a.impacts,a.foam,a.last_wet)
 
     def arrival_at(self,point,frame=None):
         x,y=point

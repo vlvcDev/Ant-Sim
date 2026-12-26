@@ -100,7 +100,7 @@ class FloodFluidTests(unittest.TestCase):
         source=event.lane.source
         cave[4][3]=1
         opened=lambda x,y:not cave[y][x]
-        frame=flow_for(event,40,opened)
+        frame=flow_for(event,8,opened)
         field=event.fluid
         self.assertEqual(int(frame.wet.sum()),1)
         self.assertEqual(int((frame.arrival>=0).sum()),1)
@@ -108,10 +108,10 @@ class FloodFluidTests(unittest.TestCase):
         cave[4][3]=0
         # The front now physically propagates from the reservoir, and the
         # previously scheduled cell does not claim an invented arrival.
-        for tick in range(41,52):
+        for tick in range(9,20):
             frame=flow_for(event,tick,opened)
         self.assertGreater(int(frame.wet.sum()),5)
-        self.assertGreaterEqual(field.arrival_at((3,4),frame),41)
+        self.assertGreaterEqual(field.arrival_at((3,4),frame),9)
         self.assertAlmostEqual(field.supplied-field.drained,float(frame.depth.sum()),places=3)
 
     def test_new_boulder_removes_water_and_reflects_flow_at_its_face(self):
@@ -125,6 +125,40 @@ class FloodFluidTests(unittest.TestCase):
         self.assertFalse(frame.wet[3-field.top,4-field.left])
         self.assertFalse(field.field.edge_x[3-field.top,3-field.left])
         self.assertFalse(field.field.edge_y[3-field.top,4-field.left])
+
+    def test_recession_stops_source_and_drains_into_terrain_sinks(self):
+        event,cave=self.fixture()
+        opened=lambda x,y:not cave[y][x]
+        flow_for(event,0,opened)
+        field=event.fluid
+        peak=flow_for(event,field.source_end-1,opened)
+        supplied=field.supplied
+        later=flow_for(event,field.end-1,opened)
+        self.assertEqual(field.supplied,supplied)
+        self.assertTrue(field.sinks)
+        self.assertLess(float(later.depth.sum()),float(peak.depth.sum())*.25)
+        self.assertLess(int(later.wet.sum()),int(peak.wet.sum()))
+        wet_times=later.last_wet[later.last_wet>=0]
+        self.assertGreater(int(wet_times.max()-wet_times.min()),3)
+
+    def test_pond_tint_is_preserved_when_water_settles(self):
+        from reel_pool import tint_pool_floor
+        from reel_flood_fluid import FloodFrame
+        event,cave=self.fixture()
+        frame=flow_for(event,8,lambda x,y:not cave[y][x])
+        field=event.fluid
+        terrain=pg.Surface((120,100));terrain.fill((98,43,76))
+        pond=terrain.copy();tint_pool_floor(pond)
+        skin=FloodSurface(field,10,terrain)
+        steady=FloodFrame(np.ones_like(frame.depth),np.zeros_like(frame.u),np.zeros_like(frame.v),
+                          np.zeros_like(frame.flux),frame.wet,frame.arrival,None,None)
+        overlay=skin.surface(steady,90,1)
+        base=pond.subsurface(skin.box).copy()
+        base.blit(overlay,(0,0))
+        x,y=next((x,y) for y in range(field.height) for x in range(field.width) if frame.wet[y,x])
+        expected=pond.get_at((0,0))[:3]
+        actual=base.get_at((x*10+5,y*10+5))[:3]
+        self.assertLessEqual(max(abs(a-b) for a,b in zip(actual,expected)),4)
 
     def test_surface_stays_on_legal_water_and_changes_with_motion(self):
         event,cave=self.fixture()

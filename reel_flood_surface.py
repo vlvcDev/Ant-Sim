@@ -10,11 +10,23 @@ class FloodSurface:
     It follows the spillway around bends rather than resetting a sine pattern
     with each changing velocity. Physics is read-only; the wet mask is exact.
     """
-    def __init__(self,flow,cell):
+    def __init__(self,flow,cell,terrain=None):
         self.flow=flow
         self.cell=cell
         self.box=pg.Rect(flow.left*cell,flow.top*cell,flow.width*cell,flow.height*cell)
         self.res=max(1,cell//2)
+        # Exactly the same local cave-floor tint as a decorative pond.
+        # Render the pressure and foam as lighting on that tint, never an
+        # arbitrarily teal overlay independent of the cave's palette.
+        if terrain is not None:
+            from reel_pool import tint_pool_floor
+            base=terrain.subsurface(self.box).copy()
+            tint_pool_floor(base)
+            tiny=pg.transform.scale(base,(flow.width*self.res,flow.height*self.res))
+            self.pigment=pg.surfarray.array3d(tiny).transpose(1,0,2).astype(np.float32)
+        else:
+            self.pigment=np.broadcast_to(np.array([32,86,101],np.float32),
+                                         (flow.height*self.res,flow.width*self.res,3))
         yy,xx=np.indices((flow.height*self.res,flow.width*self.res),dtype=np.float32)
         gx=np.clip((xx+.5)/self.res-.5,0,flow.width-1)
         gy=np.clip((yy+.5)/self.res-.5,0,flow.height-1)
@@ -75,14 +87,17 @@ class FloodSurface:
                     foam+=past.foam*w;total+=w
             foam/=total
         rebound=np.clip(self._sample(foam)*2.6,0,1)
-        r=32+12*wave-5*deep+43*rebound
-        g=86+21*wave-8*deep+52*rebound
-        b=101+21*wave-6*deep+49*rebound
-        # Fixed stable base opacity plus a slow depth/wave accent. Avoid
-        # high-contrast individual cells breathing with the raw solver.
-        opacity=(105+18*deep+18*wave+25*rebound)*fade*np.clip(.45+.55*h/.42,0,1)
+        tint=self.pigment
+        shade=tint*(1-.04*deep[...,None])
+        light=(.055*wave+.20*rebound)[...,None]
+        rgb=shade+(255-shade)*light
+        # Receding water becomes locally transparent as its depth falls.
+        # At rest the color is the original pond-tinted floor, not a new hue.
+        raw=self._sample(frame.depth)
+        coverage=np.clip((raw-.065)/.38,0,1)
+        opacity=(42+32*wave+60*rebound)*fade*coverage
         mask=np.repeat(np.repeat(frame.wet,self.res,axis=0),self.res,axis=1)
-        rgba=np.stack((r,g,b,opacity),axis=-1).clip(0,255).astype(np.uint8)
+        rgba=np.concatenate((rgb,opacity[...,None]),axis=-1).clip(0,255).astype(np.uint8)
         rgba[~mask]=0
         tiny=pg.image.frombuffer(rgba.tobytes(),(rgba.shape[1],rgba.shape[0]),"RGBA")
         return pg.transform.scale(tiny,self.box.size)

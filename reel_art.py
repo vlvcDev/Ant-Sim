@@ -18,6 +18,7 @@ from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
 from reel_cave_depth import paint_contacts, paint_depth_tile
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
+from reel_flood_death_art import draw_flood_deaths
 from reel_flood_tumble import paint_tumble
 from reel_fort_art import draw_carved_site
 from reel_trapped_nest_art import BLAST_FRAMES, blast as trap_blast, ruin as trap_ruin
@@ -910,6 +911,8 @@ class Art:
         if flood is not None and show_deliveries:
             self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible,
                                     ants=race.ants,ant_poses=ant_poses)
+            draw_flood_deaths(s,flood,art_tick,CELL,race.cave,terrain_visible,
+                              race.teams,self.ant_looks,segmented)
         invader = getattr(race, "invader", None)
         show_invader = invader is not None and show_deliveries and invader.start <= art_tick < invader.end
         if show_invader and race.invader_kind == "acid":
