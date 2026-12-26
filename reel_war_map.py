@@ -238,13 +238,21 @@ class WarMap:
             self.distances[goal] = distance
         return self.routes[goal]
 
+    def _freeze_elevation(self):
+        # Art may request the bed at frame zero. Headless preplay must
+        # preserve that same bed before any later obstacle changes.
+        if hasattr(self,"elevation_seed"):
+            _=self.floor_elevation
+
     def open_tunnel(self, rock):
+        self._freeze_elevation()
         for x, y in rock:
             self.tiles[y][x] = 0
         # Every old distance field may include the sealed wall.
         self.clear_routes()
 
     def close_tunnel(self, floor):
+        self._freeze_elevation()
         for x, y in floor:
             self.tiles[y][x] = 1
         self.clear_routes()

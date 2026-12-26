@@ -13,6 +13,11 @@ the pressure-driven face flux into initially dry cells. Every WarMap has a
 reusable lazy elevation field: seeded broad shelves, clearance-derived
 chamber depressions and several lower basins. It is rendered independently
 of cave art and remains stable when a boulder becomes a solid obstacle.
+Ore Siege now grades the existing floor color very slightly by the same
+physical elevations (subtle cool shadows in low areas, warmer upper
+shelves). Walls stay identical, pond coloring uses the graded floor,
+and a lazy bed is frozen before changes to solid geometry in both
+headless preplay and rendered matches.
 Each face uses
 equal and opposite volume transfers with a donor limit preventing negative
 depths. Rock and new boulders stop flow. Incoming normal momentum

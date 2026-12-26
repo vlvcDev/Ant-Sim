@@ -16,6 +16,7 @@ from reel_ant_sprites import (direction_frame, draw_hero_ant, draw_segmented_ant
 from reel_atmosphere import (WALL_LIGHT, active_glint, draw_dust, dust_sites,
                              glint_order, wall_light_strength)
 from reel_cave_depth import paint_contacts, paint_depth_tile
+from reel_cave_elevation import floor_elevation_levels, tint_elevation
 from reel_event_camera import follow_center, smoothstep
 from reel_flood_art import FloodPainter
 from reel_flood_death_art import draw_flood_deaths
@@ -515,7 +516,7 @@ def hero_impact(surface, position, age, team_color):
 
 class Art:
     def __init__(self, race, seed, palette=PALETTES["classic"], *, truce_presentation=None, event_lighting=False, settling_rubble=False, discovery_fog=False, pool_sites=(), stone_veins=True, cave_depth=False,
-                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False, shaft_count=None, shaft_temperature=None, ant_hats=None):
+                 hero_strike_ticks=None, hero_foot_dust=False, animate_hero_strikes=True, flood_wet_floor=False, flood_spray=False, directional_wakes=False, pond_ant_reflections=False, ore_pickup_art=False, ant_cave_lighting=False, light_shafts=False, large_light_shafts=False, cave_skylight=False, ceiling_skylight=False, shaft_count=None, shaft_temperature=None, ant_hats=None, elevation_tint=True):
         self.ant_looks = (tuple(ant_look(team.name, hats=ant_hats) for team in race.teams)
                           if getattr(race,"ore_siege",False) else ())
 
@@ -554,6 +555,9 @@ class Art:
         self.boulder_material = palette
         self.boulder_material_key = None
         self.atmosphere = getattr(race, "ore_siege", False)
+        elevation = getattr(getattr(race,"map",None),"floor_elevation",None) if self.atmosphere and elevation_tint else None
+        self.elevation_levels=(floor_elevation_levels(elevation,race.cave)
+                               if elevation is not None else None)
         self.cave_depth = self.atmosphere and cave_depth
         self.ant_cave_lighting = self.atmosphere and ant_cave_lighting
         self.contact_mask = (pg.Surface(FIELD.size).convert()
@@ -601,6 +605,8 @@ class Art:
                     rng.uniform(.67, 1))
         if self.stone:
             color = mineral_tint(color, self.stone_look.pigment, self.stone[y][x], tile == 1)
+        if not tile and self.elevation_levels is not None:
+            color=tint_elevation(color,self.elevation_levels[y,x])
         self.terrain.fill(color, (xx, yy, CELL, CELL))
         if tile == 1 and war:
             # A shallow lip keeps tunnel mouths readable at phone size.

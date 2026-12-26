@@ -44,3 +44,27 @@ def cave_elevation(cave, seed):
     bed[wall]=float(bed[~wall].max()+1.0) if np.any(~wall) else 0.
     bed.setflags(write=False)
     return bed
+
+
+def floor_elevation_levels(elevation, cave):
+    """Robust, continuous -1..1 visual grade from the *same* physics bed."""
+    wall=np.asarray(cave,dtype=bool)
+    bed=np.asarray(elevation,dtype=np.float32)
+    floor=bed[~wall]
+    if not floor.size:return np.zeros(bed.shape,np.float32)
+    low,middle,high=np.percentile(floor,(8,50,92))
+    span=max(float(middle-low),float(high-middle),.01)
+    return np.clip((bed-middle)/span,-1.,1.)
+
+
+def tint_elevation(color, level):
+    """A whisper of cool lowland shadow and warmer upper shelf lighting.
+
+    This is a bounded palette grading, not a new rock noise or contour map.
+    """
+    level=float(np.clip(level,-1.,1.))
+    low=max(0.,-level)
+    high=max(0.,level)
+    factor=1.-.055*low+.045*high
+    shift=(-1.5*low+1.5*high,0.,1.4*low-.3*high)
+    return tuple(max(0,min(255,round(c*factor+d))) for c,d in zip(color,shift))
