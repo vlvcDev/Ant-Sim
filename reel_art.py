@@ -37,7 +37,7 @@ from reel_siege_fx import (DefeatHistory, SPLAT_FRAMES, ORE_FLASH_FRAMES, fort_r
                             truce_forts, truce_rim_pulse)
 from reel_hit_spray import HitSpray
 from reel_timing import FPS
-from reel_palette import PALETTES
+from reel_palette import PALETTES, collapse_material
 from reel_race import CAPTURE_FLASH, DELIVERY_FLASH, HEIGHT, WIDTH
 from reel_war_tunnel import CRACK_TICKS, DUST_TICKS
 from reel_war import (HEAL_FLASH, HIT_FLASH, RALLY_FLASH,
@@ -540,6 +540,8 @@ class Art:
         self.settling_rubble = settling_rubble and getattr(race, "ore_siege", False)
         self.rubble = ()
         self.boulder_dust = ()
+        self.boulder_material = palette
+        self.boulder_material_key = None
         self.atmosphere = getattr(race, "ore_siege", False)
         self.cave_depth = self.atmosphere and cave_depth
         self.ant_cave_lighting = self.atmosphere and ant_cave_lighting
@@ -703,6 +705,11 @@ class Art:
             self._repaint_terrain(race, tunnel.rock)
             self.tunnel_painted = True
         collapse = getattr(race, "cave_in", None)
+        if collapse is not None and self.boulder_material_key!=collapse.cells:
+            levels=tuple(self.stone[y][x] for x,y in collapse.cells) if self.stone else ()
+            pigment=self.stone_look.pigment if self.stone_look else None
+            self.boulder_material=collapse_material(self.palette,levels,pigment)
+            self.boulder_material_key=collapse.cells
         view = self._camera_view(race, closeup, show_deliveries, motion_tick)
         art_tick = race.tick if motion_tick is None else motion_tick
         siege = getattr(race, "ore_siege", False)
@@ -870,11 +877,11 @@ class Art:
                 age = max(0,art_tick-collapse.fell_at)
                 if show_deliveries:
                     _boulder_splash(s,box,collapse,age,race.teams,terrain_visible)
-                    draw_rubble(s,self.rubble,age,self.palette,CELL,
+                    draw_rubble(s,self.rubble,age,self.boulder_material,CELL,
                                 lit=self.event_light is not None,visible=terrain_visible,cave=race.cave)
                 # Ground stains and the new spray both sit behind the rock
                 # during the bounce and after it settles.
-                _landed_boulder(s,box,self.palette,age,terrain_visible,cave=race.cave,cells=collapse.cells)
+                _landed_boulder(s,box,self.boulder_material,age,terrain_visible,cave=race.cave,cells=collapse.cells)
         if getattr(race, "ore_siege", False):
             for tick, owner, position in reversed(race.hero_impacts):
                 if race.tick-tick >= HERO_IMPACT_FRAMES:
@@ -1052,12 +1059,12 @@ class Art:
                 text(s, f"+{deliveries}", x, y + 2, 20, WHITE, "mono", "center")
         if collapse:
             event_start = collapse.fell_at if collapse.fell_at is not None else collapse.warned_at
-            cave_in_mark(s, collapse, max(event_start, art_tick), self.palette,
+            cave_in_mark(s, collapse, max(event_start, art_tick), self.boulder_material,
                          event_lighting=self.event_light is not None and show_deliveries,
                          dust_visible=terrain_visible, settling_rubble=self.settling_rubble)
             if show_deliveries and collapse.fell_at is not None:
                 _boulder_dust(s,self.boulder_dust,max(0,art_tick-collapse.fell_at),
-                              self.palette,CELL,race.cave,terrain_visible)
+                              self.boulder_material,CELL,race.cave,terrain_visible)
         if show_deliveries and getattr(race, "bullet_ant", None) is not None:
             self.bullet_ant_painter.air(s, race, art_tick, CELL, visible=terrain_visible,
                                         view=view, looks=self.ant_looks)

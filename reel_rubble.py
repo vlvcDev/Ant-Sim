@@ -209,7 +209,7 @@ def draw_rubble(surface,chunks,age,palette,cell,*,lit=False,visible=None,cave=No
         shape=chunk.shape or ((-1,0),(0,-1),(1,0),(0,1))
         pts=[(round(center+r*(a*c-b*s)),round(center+r*(a*s+b*c))) for a,b in shape]
         stone=mix(palette.rock,palette.edge,.40-.16*settled)
-        stone=mix(stone,(255,194,130),.25*flash)
+        stone=mix(stone,palette.edge,.30*flash)
         pg.draw.polygon(layer,palette.shadow,pts)
         # Each face rotates with the same rigid body. Its upward-facing
         # normal controls the highlights, giving clear angular tumbling.
@@ -237,7 +237,10 @@ def draw_dust(surface,puffs,age,palette,cell,cave,visible=None):
         # Chunky soft dust, built on a little pixel grid rather than a
         # smooth overlay. Secondary puffs expand as the rocks come to rest.
         tile=pg.Surface((9,9),pg.SRCALPHA)
-        color=mix(palette.rock,(221,194,153),.48+.30*puff.shade)
+        # Dust scatters light but keeps the same mineral hue as the rock.
+        # A neutral lift preserves visibility even in the darkest cave.
+        dust_highlight=mix(palette.edge,(199,199,199),.34)
+        color=mix(palette.rock,dust_highlight,.52+.24*puff.shade)
         pg.draw.ellipse(tile,(*color,alpha//3),(0,1,9,7))
         pg.draw.ellipse(tile,(*color,alpha),(2,2,5,5))
         pg.draw.ellipse(tile,(*color,alpha//2),(1,3,4,4))
