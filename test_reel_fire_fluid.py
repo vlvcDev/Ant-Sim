@@ -5,7 +5,7 @@ from unittest.mock import patch
 import numpy as np
 from pygame import Rect
 from reel_fire_fluid import (CPUFluid, GLFluid, FluidBurst, FIRE_FRAMES, HOT_FRAMES, create_solver, source_fields)
-from reel_fire_trio_art import _Fan, fire_domain
+from reel_fire_trio_art import _Fan, _bake_scar, fire_domain
 from reel_war_pace import closeup_slow_windows
 from reel_event_camera import Closeup
 
@@ -84,6 +84,25 @@ class FireFluidTests(unittest.TestCase):
         self.assertEqual(old.frame(0)[5,24,3],0)
         self.assertTrue(np.all(extra.frame(0)[:,30:,3]==0))
         extra.close();old.close()
+
+    def test_scorch_mark_tapers_and_fades_at_tip(self):
+        import pygame as pg
+        box=Rect(0,0,320,100)
+        fan=_Fan(30,50,1,0,250,4.5,24.5)
+        char,heat=_bake_scar((fan,),box,CELL,42)
+        a=pg.surfarray.array_alpha(char)
+        h=pg.surfarray.array_alpha(heat)
+        # A substantial core, decreasing alpha/width in the final tiles,
+        # and no abrupt, nontransparent end line beyond the jet.
+        self.assertGreater(a[175,50],180)
+        self.assertGreater(a[220,50],a[250,50])
+        self.assertGreater(a[250,50],a[270,50])
+        self.assertLess(a[275:280].max(),12)
+        self.assertFalse(a[280:].any())
+        self.assertFalse(h[280:].any())
+        self.assertLess(np.count_nonzero(a[270]),np.count_nonzero(a[220]))
+        self.assertFalse(a[:30].any())
+        self.assertTrue(np.array_equal(a,pg.surfarray.array_alpha(_bake_scar((fan,),box,CELL,42)[0])))
 
     def test_auto_falls_back_without_gl(self):
         f,b,m=self.fixture()

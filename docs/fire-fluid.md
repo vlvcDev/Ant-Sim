@@ -20,8 +20,11 @@ only. These are render-only records, not additional damage.
 One fluid cell equals one 10-by-10 logical cave tile (20-by-20 at 1080p before
 camera enlargement). The local grid extends eight tiles beyond the original
 blast box. Cave rock is an impermeable obstacle; the original hit fan is
-used only for line-of-sight emission and the existing scar. Heat and smoke
-can flow outside the hit fan into connected open cave tiles, but do no damage.
+used only for line-of-sight emission and the ground scorch mark. The soot
+and glowing ground fragments share a narrowing nine-tile distal fade,
+with a short fade at the nozzle; wall and fog masking are unchanged. Heat
+and smoke can flow outside the hit fan into connected open cave tiles, but
+do no damage.
 Backtraced advection stops at solid cells and normalizes its fluid-only
 bilinear samples; pressure has a solid-wall boundary condition. Any newly
 solid tile is excluded from the composite. Discovered tiles alone receive

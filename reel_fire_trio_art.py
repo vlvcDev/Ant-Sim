@@ -80,6 +80,34 @@ def _masked_blit(surface, layer, box, tiles, cell, clip, visible=None, wet=()):
             surface.blit(layer,tile.topleft,tile.move(-box.x,-box.y))
 
 
+def _scar_envelope(fans, box, cell):
+    """Ground heat exposure tapers gradually to a narrow, irregular tip."""
+    x,y=np.indices(box.size,dtype=np.float32)
+    x+=box.x+.5
+    y+=box.y+.5
+    fade=np.zeros(box.size,np.float32)
+    for i,fan in enumerate(fans):
+        dx,dy=x-fan.x,y-fan.y
+        along=dx*fan.dx+dy*fan.dy
+        side=-dx*fan.dy+dy*fan.dx
+        p=np.clip(along/fan.length,0.,1.)
+        # The last ~9 tiles of the 25-tile jet progressively lose heat;
+        # the exact endpoint is fully transparent. A small nozzle fade
+        # avoids a second rectangular cutoff at the base.
+        q=np.clip((fan.length-along)/min(9.*cell,.36*fan.length),0.,1.)
+        distal=q*q*(3.-2.*q)
+        start=np.clip(along/(.75*cell),0.,1.)
+        start=start*start*(3.-2.*start)
+        width=(fan.mouth+(fan.tip-fan.mouth)*p)*(.25+.75*np.sqrt(q))
+        # A subtle ragged tip, varied per lane, rather than three aligned
+        # straight bands. The modulation vanishes toward the full scar.
+        offset=np.sin(p*31.+i*2.17)*cell*.20*(1.-q)
+        rim=np.clip((width-np.abs(side-offset))/(.45*cell),0.,1.)
+        rim=rim*rim*(3.-2.*rim)
+        fade=np.maximum(fade,start*distal*rim)
+    return fade
+
+
 def _bake_scar(fans, box, cell, seed):
     char = pg.Surface(box.size,pg.SRCALPHA)
     heat = pg.Surface(box.size,pg.SRCALPHA)
@@ -99,6 +127,13 @@ def _bake_scar(fans, box, cell, seed):
             heat.fill(col,pg.Rect(*pos,*grain))
             if rng.random() < .67:
                 char.fill((77,40,38,191),pg.Rect(*pos,*grain))
+    # Apply the same geographic falloff to both the persistent soot and
+    # its temporary glowing fragments. Do not affect flames or damage.
+    fade=_scar_envelope(fans,box,cell)
+    for layer in (char,heat):
+        alpha=pg.surfarray.pixels_alpha(layer)
+        alpha[:]=np.round(alpha.astype(np.float32)*fade).astype(np.uint8)
+        del alpha
     return char,heat
 
 
