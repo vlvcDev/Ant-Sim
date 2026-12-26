@@ -82,6 +82,22 @@ def _wake_stamp(direction, age, head):
                       for rear, width in ((4,1.5),(7,3.5),(10,5.5),(13,8))]
             strengths = tuple(v*(1-age/10) for v in (174,150,101,38))
             strokes.append((points, (198,238,229), strengths, 1.6))
+        # A moving ant pushes water ahead of itself as well as leaving
+        # the previously approved split wake behind. This small bow wave
+        # is a leading arc attached to the ant's actual travel direction.
+        # It uses the same soft profile, faded tips and pond/fog masking.
+        span=1.08
+        bow_scale=max(.76,cross_scale)
+        strength=(1-age/10)**.75
+        for outward,color,peak,radius in ((1.8,(13,42,50),103,1.55),
+                                           (0.,(179,234,229),149,1.45)):
+            points=[]
+            for i in range(11):
+                t=(i-5)*span/5
+                forward=1.6+(7.2+outward)*cos(t)
+                side=(6.5+outward*.3)*sin(t)*bow_scale
+                points.append((fx*forward-fy*side,fy*forward+fx*side))
+            strokes.append((points,color,tuple(peak*strength*t for t in _TIP_TAPER),radius))
     else:
         strength = (1-age/WAKE_TICKS)**.92
         for delay, gain in ((0,1.),(5,.57)):
@@ -123,6 +139,6 @@ def draw_wake(surface, x, y, heading, age):
 
 
 def draw_wake_head(surface, x, y, heading, age):
-    """Connect the dispersing crescents to the ant as a short split wake."""
+    """Leading bow wave and short split wake attached to a moving ant."""
     if 0 <= age < 9:
         _draw(surface, x, y, heading, age, True)

@@ -406,19 +406,13 @@ def _landed_boulder(surface,box,palette,age,visible,*,cave=None,cells=()):
     if not bounds:return
     sprite=pg.Surface(box.size,pg.SRCALPHA)
     _boulder(sprite,sprite.get_rect(),palette,fracture=fracture,bevel=False)
-    if cave is not None and hop==0:
-        # Clip open corners before the bevel so the visible edge has the
-        # very same lip even where the collision footprint is tile-stepped.
-        for ty in range(box.top//CELL,(box.bottom-1)//CELL+1):
-            for tx in range(box.left//CELL,(box.right-1)//CELL+1):
-                if 0<=ty<len(cave) and 0<=tx<len(cave[0]) and not cave[ty][tx] and (tx,ty) not in cells:
-                    sprite.fill((0,0,0,0),pg.Rect(tx*CELL-box.x,ty*CELL-box.y,CELL,CELL))
+    # Collision cells are intentionally independent of the visible body.
+    # The rock retains its slanted corners during the entire fall/rebound
+    # and at rest; a slight overhang can sit above walkable corner tiles.
     stone_bevel(sprite,palette,width=2)
     for ty in range(bounds.top//CELL,(bounds.bottom-1)//CELL+1):
         for tx in range(bounds.left//CELL,(bounds.right-1)//CELL+1):
             if visible is not None and not visible(tx,ty):continue
-            if cave is not None and hop==0 and 0<=ty<len(cave) and 0<=tx<len(cave[0]):
-                if not cave[ty][tx] and (tx,ty) not in cells:continue
             dest=bounds.clip((tx*CELL,ty*CELL,CELL,CELL))
             surface.blit(sprite,dest,dest.move(-box.left,hop-box.top))
 

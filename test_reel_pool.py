@@ -248,6 +248,21 @@ class PoolTests(unittest.TestCase):
         self.assertTrue(any(0 < a < 30 for a in bands))
         self.assertGreater(max(bands), 90)
 
+    def test_bow_wave_is_ahead_and_rotates_with_travel(self):
+        from math import pi
+        from reel_pond_wake import draw_wake_head
+        east=pg.Surface((70,70),pg.SRCALPHA)
+        west=east.copy()
+        draw_wake_head(east,35,35,0.,0)
+        draw_wake_head(west,35,35,pi,0)
+        # The forward ridge is distinct from the previous split wake.
+        self.assertGreater(east.get_at((44,35)).a,80)
+        self.assertGreater(west.get_at((26,35)).a,80)
+        self.assertEqual(east.get_at((26,35)).a,0)
+        self.assertEqual(west.get_at((44,35)).a,0)
+        self.assertGreater(east.get_bounding_rect().right,35)
+        self.assertLess(east.get_bounding_rect().left,35)
+
     def test_wake_starts_half_as_wide_without_thinning_the_strokes(self):
         from unittest.mock import patch
         from reel_pond_wake import _wake_stamp, WAKE_SPREAD_TICKS

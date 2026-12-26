@@ -93,15 +93,23 @@ class DefeatLayerTests(unittest.TestCase):
         self.assertEqual(s.get_at((11*CELL+CELL//2,box.centery))[:3],(0,0,0))
         self.assertNotEqual(s.get_at(box.center)[:3],(0,0,0))
 
-    def test_landed_boulder_does_not_paint_over_still_walkable_corners(self):
+    def test_landed_boulder_preserves_diagonal_corners_without_changing_collision(self):
+        from reel_art import _boulder
         s=pg.Surface(SIZE)
+        expected=pg.Surface(SIZE)
         box=pg.Rect(10*CELL,10*CELL,5*CELL,5*CELL)
         cave=[[0]*54 for _ in range(100)]
         cells=tuple((x,y) for x in range(10,15) for y in range(10,15)
-                    if (x,y)!=(10,11))
+                    if not (x in (10,14) and y in (10,14)))
         for x,y in cells:cave[y][x]=1
+        before=tuple(map(tuple,cave))
+        # At rest, the identical angular sprite is drawn, not a clipped
+        # block silhouette, even if the corner cell is still walkable.
         _landed_boulder(s,box,self.art.palette,12,None,cave=cave,cells=cells)
-        self.assertEqual(s.get_at((10*CELL+5,11*CELL+5))[:3],(0,0,0))
+        _boulder(expected,box,self.art.palette,fracture=1.)
+        self.assertEqual(pg.image.tobytes(s,"RGB"),pg.image.tobytes(expected,"RGB"))
+        self.assertEqual(tuple(map(tuple,cave)),before)
+        self.assertEqual(s.get_at(box.topleft)[:3],(0,0,0))
         self.assertNotEqual(s.get_at(box.center)[:3],(0,0,0))
 
     def test_boulder_spray_uses_victim_colors_and_expires(self):
