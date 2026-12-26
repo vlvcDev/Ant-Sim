@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace as NS
 import pygame as pg
 from reel_fire_trio import BurnImpact
-from reel_fire_victims import FireVictims, ASH_TICKS, BODY_TICKS, burn_body
+from reel_fire_victims import FireVictims, ASH_TICKS, BODY_TICKS, BODY_OPACITY, burn_body
 from reel_hit_spray import HitSpray
 
 class FireVictimTests(unittest.TestCase):
@@ -40,6 +40,8 @@ class FireVictimTests(unittest.TestCase):
         for v,limit in ((self.dead,13),(BurnImpact(4.,5.,0,True,False,0.,(1.,0.),True),11)):
             initial=burn_body(v,self.teams[0].color,10,0)
             cooled=burn_body(v,self.teams[0].color,10,12)
+            self.assertEqual(initial.get_alpha(),155)
+            self.assertLess(burn_body(v,self.teams[0].color,10,17).get_alpha(),BODY_OPACITY)
             self.assertLessEqual(max(initial.get_size()),limit)
             self.assertLess(cooled.get_width(),initial.get_width())
             self.assertLess(cooled.get_height(),initial.get_height())

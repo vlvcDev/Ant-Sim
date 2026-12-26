@@ -14,6 +14,7 @@ RED=(196,42,15)
 GOLD=(255,154,37)
 HOT=(255,203,105)
 BODY_FADE=18
+BODY_OPACITY=155
 
 
 def _floor(cave,cell,x,y,visible):
@@ -54,7 +55,7 @@ def burn_body(v,team_color,cell,age):
         pg.draw.polygon(layer,tint,((cx,1),(2*radius+1,cy),(cx,2*height+1),(1,cy)))
     if age<8:
         layer.set_at((cx,cy-1),blend(tint,HOT,.45*(1-age/8)))
-    layer.set_alpha(round(218*min(1.,(BODY_FADE-age)/5)))
+    layer.set_alpha(round(BODY_OPACITY*min(1.,(BODY_FADE-age)/5)))
     return layer
 
 
