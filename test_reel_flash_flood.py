@@ -139,6 +139,18 @@ class FlashFloodTests(unittest.TestCase):
         self.assertTrue(all(hit.damage > 0 for hit in match.external_hits))
         self.assertNotIn(3, {hit.team for hit in match.external_hits})
 
+    def test_external_removal_prunes_only_live_flood_motion(self):
+        a=WarAnt(24.5,40.5,{"id":0},False,0.,.1,0)
+        b=WarAnt(24.5,40.5,{"id":1},False,0.,.1,0)
+        event=FlashFlood(Spillway((23,40),(1,0),(((24,40),),)),100)
+        event.carried={a:(20,1,1,0),b:(20,1,1,0)}
+        event.submerged={a:3,b:2}
+        event.crossed={a:(0,True),b:(1,True)}
+        event.prune_carried([b])
+        self.assertEqual(event.carried,{b:(20,1,1,0)})
+        self.assertEqual(event.submerged,{b:2})
+        self.assertIn(a,event.crossed)  # Flood statistics still count casualties.
+
     def test_dry_map_never_triggers(self):
         match = OreSiege(900)
         match.configure_flood(())
@@ -231,6 +243,30 @@ class FloodArtTests(unittest.TestCase):
         hidden = terrain.copy()
         painter.draw(hidden,event,start+4,10,terrain,cave,visible=lambda x,y: False)
         self.assertEqual(pg.image.tobytes(hidden,"RGB"),pg.image.tobytes(terrain,"RGB"))
+
+    def test_flood_wake_only_draws_for_a_living_ant_at_its_render_pose(self):
+        import pygame as pg
+        from reel_flood_art import FloodPainter
+        start=100+WARNING
+        event=FlashFlood(Spillway((2,3),(1,0),(((3,3),),((4,3),))),100)
+        cave=[[0]*8 for _ in range(8)]
+        terrain=pg.Surface((80,80));terrain.fill((42,69,53))
+        a=WarAnt(4.5,3.5,{"id":0},False,0.,.1,0)
+        event.carried[a]=(20,1,1,0)
+        painter=FloodPainter()
+        tick=start+8
+        absent=terrain.copy()
+        with patch("reel_flood_art.draw_wake_head") as wake:
+            painter.draw(absent,event,tick,10,terrain,cave,ants=[])
+            wake.assert_not_called()
+        # The game's current pose is in tile 4; the sprite's interpolated
+        # pose is still in tile 3. The wake must follow the latter.
+        live=terrain.copy()
+        painter.draw(live,event,tick,10,terrain,cave,ants=[a],ant_poses={a:(3.5,3.5)})
+        self.assertNotEqual(pg.image.tobytes(absent,"RGB"),pg.image.tobytes(live,"RGB"))
+        with patch("reel_flood_art.draw_wake_head",wraps=__import__("reel_flood_art").draw_wake_head) as wake:
+            painter.draw(terrain.copy(),event,tick,10,terrain,cave,ants=[a],ant_poses={a:(2.5,3.5)})
+            wake.assert_not_called()  # Render position outside flood, even if current ant is wet.
 
     def test_flood_tiles_use_the_same_tint_as_the_pond(self):
         import pygame as pg

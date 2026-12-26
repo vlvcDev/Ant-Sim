@@ -117,7 +117,7 @@ class FloodPainter:
         self.packets = ()
         self.skin = None
 
-    def draw(self,s,event,visual_tick,cell,terrain,cave,visible=None):
+    def draw(self,s,event,visual_tick,cell,terrain,cave,visible=None,*,ants=(),ant_poses=None):
         age = visual_tick-event.warned_at
         if not 0 <= age < event.duration:
             return
@@ -235,8 +235,14 @@ class FloodPainter:
         # waves and foam behind them, under the sprite. Limit to one per
         # tile so a crowded army never becomes a large white patch.
         touched=set()
-        for ant in getattr(event,"carried",{}):
-            x,y=int(ant.x),int(ant.y)
+        # Render only authoritative living actors. Use precisely the same
+        # interpolated pose as the sprite, including fractional slow-mo.
+        carried=event.carried
+        live=set(ants) if carried else ()
+        for ant in carried:
+            if ant not in live:continue
+            ax,ay=ant_poses.get(ant,(ant.x,ant.y)) if ant_poses is not None else (ant.x,ant.y)
+            x,y=int(ax),int(ay)
             if (x,y) in touched or (x,y) not in event.arrivals or not open_tile(x,y):continue
             j,i=y-field.top,x-field.left
             if not flow.wet[j,i] or flow.depth[j,i]<.25:continue
@@ -245,7 +251,7 @@ class FloodPainter:
             stamp=pg.Surface((cell*4,cell*4),pg.SRCALPHA)
             draw_wake_head(stamp,cell*2,cell*2,atan2(dy,dx),2)
             stamp.set_alpha(round(124*fade))
-            rect=stamp.get_rect(center=(round(ant.x*cell),round(ant.y*cell)))
+            rect=stamp.get_rect(center=(int(ax*cell),int(ay*cell)))
             for ty in range(rect.top//cell,(rect.bottom-1)//cell+1):
                 for tx in range(rect.left//cell,(rect.right-1)//cell+1):
                     if (tx,ty) not in event.arrivals or event.arrivals[tx,ty]>layers_wet or not open_tile(tx,ty):continue

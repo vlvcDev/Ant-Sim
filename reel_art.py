@@ -907,7 +907,8 @@ class Art:
                            floor=lambda x,y: not race.cave[y][x])
         # The crest can visibly wash over a fort decal; ants still draw above it.
         if flood is not None and show_deliveries:
-            self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible)
+            self.flood_painter.draw(s,flood,art_tick,CELL,self.terrain,race.cave,terrain_visible,
+                                    ants=race.ants,ant_poses=ant_poses)
         invader = getattr(race, "invader", None)
         show_invader = invader is not None and show_deliveries and invader.start <= art_tick < invader.end
         if show_invader and race.invader_kind == "acid":

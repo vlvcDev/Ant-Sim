@@ -959,6 +959,10 @@ class OreSiege(War):
         if not self.finished:
             self._maybe_start_truce()
             self._maybe_spawn_hero()
+        # flood_step precedes other removal paths, including combat and
+        # colony elimination. Never retain a wake for a vanished actor.
+        if self.flash_flood is not None:
+            self.flash_flood.prune_carried(self.ants)
 
     def _with_slowed_units(self, duel, speed, factor):
         try:

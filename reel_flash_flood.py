@@ -81,6 +81,15 @@ class FlashFlood:
                 self.current[x,y] = max(parents,key=lambda p:p[0]*dx+p[1]*dy,default=(dx,dy))
             previous = set(row)
 
+    def prune_carried(self, ants):
+        """Combat, cave-ins and elimination can remove a carried ant outside flood_step."""
+        if self.carried or self.submerged:
+            live = set(ants)
+            for ant in self.carried.keys() - live:
+                del self.carried[ant]
+            for ant in self.submerged.keys() - live:
+                del self.submerged[ant]
+
     @property
     def crest(self):
         return (len(self.lane.layers)-1)*FRONT_TICKS
