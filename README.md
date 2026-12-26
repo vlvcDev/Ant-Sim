@@ -408,7 +408,7 @@ Acid Spitter showcase suppresses the default Fire Ant roll.
 
 The impact and pooled acid use a [physics-driven shallow liquid field](docs/acid-fluid.md).
 
-Enable `--acid-spitters` for a seeded chance of an Acid Spitter event. Five
+Acid Spitters also roll by default, including in scheduled reels. Five
 ants emerge at one fort, plant their feet, and lob five shots across a
 100-degree fan before retreating. The pools last 30 in-game seconds. Enemies
 inside move at 52% speed and recover between attacks at 50% speed, without taking
@@ -416,8 +416,11 @@ acid damage. Cave walls contain the splash. Allies and active truce partners
 are unaffected. The cutaway ends before the real launch.
 
 Use `--acid-spitters-preview` (or `--invader acid`) to skip the seed roll.
-A suitable fort and nearby targets are still required. The event is off by
-default and not included in scheduled reels.
+A suitable fort and nearby targets are still required. Fire and Acid share
+one species slot: Fire keeps its existing 25% seeded roll, and Acid rolls
+at 25% on the remaining matches (about 19% of all seeds). Use
+`--no-acid-spitters` to disable Acid, or `--acid-spitters` for an Acid-only
+seeded showcase. Bullet Ant remains opt-in.
 
 ```sh
 python render_reel.py --mode ore-siege --seed 12180146 \

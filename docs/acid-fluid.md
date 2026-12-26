@@ -25,4 +25,6 @@ the landing creates gravity-driven parcels with drag and wall collision.
 The renderer interpolates cached ticks during slow-motion footage. No
 simulation RNG, movement or hit points are altered. Rock and fog clipping
 are respected. The small local grid uses portable NumPy on the CPU; no GPU
-is required. Use `--acid-spitters-preview` to force a match showcase.
+is required. Acid Spitters rotate by default with Fire Trio; use
+`--no-acid-spitters` to disable them or `--acid-spitters-preview` to force a
+match showcase.

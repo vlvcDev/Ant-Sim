@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 import unittest
 
 from reel_fire_trio import (DAMAGE, EMERGE_TICKS, FIRST_TICK, LAST_TICK,
-                            FireTrioEvent, REACH, _formation, advance_fire_trio, fan_ground, opening_tick, fire_trio_enabled)
+                            FireTrioEvent, REACH, _formation, advance_fire_trio, fan_ground, opening_tick)
 
 
 class FireTrioTests(unittest.TestCase):
@@ -128,11 +128,6 @@ class FireTrioTests(unittest.TestCase):
     def test_regular_match_default_and_explicit_species_overrides(self):
         from reel_hybrid import OreSiege
         seed=next(s for s in range(100) if opening_tick(s,True) is not None)
-        self.assertTrue(fire_trio_enabled())
-        self.assertFalse(fire_trio_enabled(hybrid=False))
-        self.assertFalse(fire_trio_enabled(other_species=True))
-        self.assertFalse(fire_trio_enabled(False))
-        self.assertTrue(fire_trio_enabled(force=True))
         self.assertEqual(OreSiege(seed)._fire_trio_opening,opening_tick(seed,True))
         self.assertIsNone(OreSiege(seed,fire_trio=False)._fire_trio_opening)
         self.assertIsNone(OreSiege(seed,bullet_ant_force=True)._fire_trio_opening)
@@ -148,7 +143,7 @@ class FireTrioTests(unittest.TestCase):
                  patch("render_reel.render",return_value=[]) as preview:
                 main()
                 self.assertIs(preview.call_args.kwargs["fire_trio"],expected)
-        for kwargs,expected in (({},True),({"fire_trio":False},False),
+        for kwargs,expected in (({},opening_tick(12190225,True) is not None),({"fire_trio":False},False),
                                 ({"bullet_ant_force":True},False),
                                 ({"acid_volley_force":True},False),
                                 ({"invader_kind":"fire"},True)):

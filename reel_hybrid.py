@@ -11,7 +11,8 @@ from sys import implementation, platform, version_info
 import numpy as np
 
 from reel_acid_volley import SLOW_FACTOR as ACID_VOLLEY_SLOW, advance_acid_volley, opening_tick as acid_volley_opening
-from reel_fire_trio import advance_fire_trio, fire_trio_enabled, opening_tick as fire_trio_opening
+from reel_fire_trio import advance_fire_trio, opening_tick as fire_trio_opening
+from reel_species_rotation import species_rotation
 from reel_bullet_ant import advance_bullet_ant, opening_tick as bullet_ant_opening
 from reel_cave_shelves import add_shelf_chamber
 from reel_war_map import BOTTOM, CAMP_CLEAR, FORTRESS_CLEAR, LEFT, RIGHT, TOP, _disk
@@ -141,14 +142,16 @@ class OreSiege(War):
                  shelf_chambers=False, living_bridge=False, invader_kind=None, trapped_nest=True,
                  cave_layout="classic", boulder_cave_in=False, home_muster=False, capture_ore_cooldown=False,
                  capture_garrison=False, bullet_ant=False, bullet_ant_force=False,
-                 fire_trio=None, fire_trio_force=False, acid_volley=False, acid_volley_force=False):
+                 fire_trio=None, fire_trio_force=False, acid_volley=None, acid_volley_force=False):
+        fire_trio,acid_volley=species_rotation(seed,fire_trio,acid_volley,
+            other_species=bool(bullet_ant or bullet_ant_force or invader_kind),
+            fire_force=fire_trio_force,acid_force=acid_volley_force)
+        if sum((bool(bullet_ant or bullet_ant_force or invader_kind),fire_trio,acid_volley))>1:
+            raise ValueError("Choose only one species showcase.")
         self.acid_volley = None
         self._acid_volley_force = acid_volley_force
         self._acid_volley_opening = acid_volley_opening(seed,acid_volley,acid_volley_force)
         self.fire_trio = None
-        fire_trio=fire_trio_enabled(fire_trio,other_species=bool(
-            bullet_ant or bullet_ant_force or acid_volley or acid_volley_force or invader_kind),
-            force=fire_trio_force)
         self._fire_trio_force = fire_trio_force
         self._fire_trio_opening = fire_trio_opening(seed,fire_trio,fire_trio_force)
         self.bullet_ant = None
